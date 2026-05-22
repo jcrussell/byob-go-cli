@@ -26,7 +26,11 @@ block that invokes `syft` to emit a CycloneDX SBOM per artifact, and
 a `signs:` block that invokes `cosign` in keyless mode — GitHub's
 OIDC token authenticates to Sigstore, so there are no long-lived
 keys to manage. Both SBOM and signature upload as release assets
-alongside the binary and checksum files.
+alongside the binary and checksum files. cosign's new bundle format
+emits a single JSON per artifact embedding the signature,
+certificate, and Rekor transparency log entry, so there is one
+`.cosign.bundle` file per artifact rather than separate `.sig` and
+`.pem` files.
 
 Consumers verify with `cosign verify-blob --certificate-identity
 <workflow-url> --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -52,15 +56,13 @@ sboms:
 
 signs:
   - cmd: cosign
+    artifacts: all
+    signature: "${artifact}.cosign.bundle"
     args:
       - "sign-blob"
       - "--yes"
-      - "--output-signature=${signature}"
-      - "--output-certificate=${certificate}"
+      - "--bundle=${signature}"
       - "${artifact}"
-    artifacts: all
-    signature: "${artifact}.sig"
-    certificate: "${artifact}.pem"
 ```
 
 ```yaml
@@ -74,8 +76,7 @@ User-side verification:
 
 ```bash
 cosign verify-blob \
-  --certificate mytool_v1.2.3_linux_amd64.tar.gz.pem \
-  --signature mytool_v1.2.3_linux_amd64.tar.gz.sig \
+  --bundle mytool_v1.2.3_linux_amd64.tar.gz.cosign.bundle \
   --certificate-identity-regexp "https://github.com/<org>/<repo>/.+" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   mytool_v1.2.3_linux_amd64.tar.gz
