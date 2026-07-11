@@ -65,6 +65,9 @@ it on later is a data migration, not a refactor.
 // internal/storage/store.go
 type RootStore struct{ db *sql.DB }
 
+// If entities are defined by a config file, widen the unique key to
+// (slug, config_id) and reject an empty config ID — two configs that
+// define the same slug must not share a row (see byob-config.4).
 func (r *RootStore) EnsureEntity(ctx context.Context, slug, name string) (int64, error) {
     _, err := r.db.ExecContext(ctx,
         `INSERT INTO entities (slug, name) VALUES (?, ?)
@@ -82,8 +85,9 @@ func (r *RootStore) ForEntity(id int64) Store {
 }
 
 type scopedStore struct {
-    db       *sql.DB
-    entityID int64
+    db         *sql.DB
+    entityID   int64
+    snapshotID int64 // 0 = unpinned; set by WithSnapshot
 }
 
 func (s *scopedStore) ListItems(ctx context.Context) ([]Item, error) {
@@ -104,6 +108,7 @@ func (s *scopedStore) WithSnapshot(id int64) Store {
 // Factory wiring — commands depend on the tier they need:
 f.RootDB = sync.OnceValues(func() (*storage.RootStore, error) { ... })
 f.EntityDB = func() (storage.Store, error) {
+    ctx := context.Background() // factory closures have no caller ctx
     ent, err := f.CurrentEntity() // flag override or config default
     if err != nil { return nil, err }
     root, err := f.RootDB()

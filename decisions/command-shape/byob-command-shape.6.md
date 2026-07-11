@@ -43,9 +43,11 @@ exit-code contract for exactly the errors that are most obviously
 usage errors. Until cobra types them, classify by message prefix in
 the top-level runner: `"if any flags in the group "` covers
 mutually-exclusive and required-together; `"at least one of the
-flags in the group "` covers one-required. Keep the prefixes in one
-`classifyUsageError` helper next to the runner so a cobra upgrade
-that changes the wording breaks one function, not scattered checks.
+flags in the group "` covers one-required. `MarkFlagRequired`
+violations bypass the hook the same way — add `"required flag(s) "`
+as a third prefix. Keep the prefixes in one `classifyUsageError`
+helper next to the runner so a cobra upgrade that changes the
+wording breaks one function, not scattered checks.
 
 Tradeoffs: the helpers cover the three most common
 flag-relationship shapes. Rarer ones ("A and B require C, but not D")

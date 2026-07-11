@@ -22,8 +22,9 @@ CLI run inside CI with cloud credentials makes this a real
 credential-theft vector, not a theoretical one.
 
 Idea: validate every operator-controlled URL at the boundary —
-after config load, before the client touches it — and again on
-every redirect hop:
+after config load, before the client touches it
+(byob-input-validation.5's boundary discipline applied to URLs) —
+and again on every redirect hop:
 
 - **Scheme allowlist**: `http`/`https` only.
 - **Address check**: if the host is an IP literal, check it
@@ -31,7 +32,10 @@ every redirect hop:
   address. Reject loopback, link-local (unicast and multicast —
   link-local covers the metadata endpoint), private (RFC 1918),
   unspecified (`0.0.0.0`), and multicast. `net/netip` has a
-  predicate for each; no hand-rolled CIDR tables.
+  predicate for each of those categories — but the predicates don't
+  exhaust special-purpose address space; add explicit checks for
+  CGNAT (`100.64.0.0/10`) and benchmarking (`198.18.0.0/15`) ranges
+  if your threat model includes them.
 - **Redirect layer**: the initial-URL check alone is defeated by a
   302 — a hostile or MITM'd upstream redirects the validated public
   URL to `127.0.0.1` and the stdlib client follows it. Set
@@ -77,6 +81,10 @@ func ValidatePublicHTTPURL(ctx context.Context, urlStr string) error {
     }
     addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
     if err != nil { return fmt.Errorf("resolve %q: %w", host, err) }
+    if len(addrs) == 0 { // a successful-but-empty answer must not pass:
+        // the dial later re-resolves independently of this check
+        return fmt.Errorf("resolve %q: no addresses returned", host)
+    }
     for _, a := range addrs {
         if err := checkPublicAddr(a, host); err != nil { return err }
     }

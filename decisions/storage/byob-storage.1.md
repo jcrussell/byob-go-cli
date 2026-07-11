@@ -30,9 +30,9 @@ startup (see the `{Driver, DSN}` config decision).
 
 Multi-tenant variant: if the CLI is multi-tenant (one binary serving
 multiple users/projects/cities), consider a two-tier `RootStore` +
-`RootStore.ForTenant(id) Store` pattern so the tenant ID doesn't
-thread through every method. Skip it if you're single-tenant; most
-CLIs are.
+`RootStore.ForEntity(id) Store` pattern so the tenant ID doesn't
+thread through every method — byob-storage.7 is the full write-up.
+Skip it if you're single-tenant; most CLIs are.
 
 When to graduate: if the schema crosses ~10 tables, the same method
 diverges across backends twice, or a second contributor starts editing

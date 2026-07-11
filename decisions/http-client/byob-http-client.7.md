@@ -47,7 +47,11 @@ Layer the guards in this order:
 
 When the API offers a total-count query, a cheap cross-check
 (fetched == reported total) turns any residual pagination bug from
-silent data loss into a visible error.
+silent data loss into a visible error. For a source with **no**
+continuation signal at all, note that fallback (2) is exactly the
+heuristic the problem statement opens with — against such a server
+the cross-check isn't optional hygiene, it's the only defense left;
+treat it as required there.
 
 Tradeoffs: parsing the continuation signal is per-API work — some
 put the flag at the top level, some nest it, some only give a next

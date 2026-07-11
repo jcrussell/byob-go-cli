@@ -28,9 +28,12 @@ way: keep the one wide interface, and make its *fake* cheap.
 Idea: one shared fake in a sibling test package
 (`internal/storage/storagetest/`), shaped as a struct with **one
 exported func field per interface method**. Each method delegates
-to its field if set, otherwise returns a benign zero-value success.
-Tests set only the one or two fields they care about; everything
-else no-ops.
+to its field if set, otherwise returns a benign zero-value success —
+with one carve-out: get-one lookups default to the domain's
+not-found sentinel (`nil, storage.ErrNotFound`), not `(nil, nil)`.
+Zero-value "success" from a lookup is a nil pointer that batched
+fallbacks and not-found branches trip over. Tests set only the one
+or two fields they care about; everything else no-ops.
 
 ```go
 var _ storage.Store = (*FakeStore)(nil) // compile-time drift check
@@ -99,9 +102,18 @@ func (f *FakeStore) ListItems(ctx context.Context) ([]storage.Item, error) {
     return []storage.Item{}, nil // non-nil: "not mocked" ≠ "no rows"
 }
 
+// Get-one lookups default to the not-found sentinel, not (nil, nil):
+// zero-value "success" here would poison every batched fallback and
+// not-found branch with a nil *Item.
+func (f *FakeStore) GetItem(ctx context.Context, id string) (*storage.Item, error) {
+    if f.GetItemFunc != nil { return f.GetItemFunc(ctx, id) }
+    return nil, storage.ErrNotFound
+}
+
 // GetItems routes through GetItemFunc when the batched field is
 // unset, so tests written against the singular method survive the
-// batching refactor.
+// batching refactor. Not-found means "absent from the map"; the nil
+// guard keeps a sloppy stub from planting nil values.
 func (f *FakeStore) GetItems(ctx context.Context, ids []string) (map[string]*storage.Item, error) {
     if f.GetItemsFunc != nil { return f.GetItemsFunc(ctx, ids) }
     out := make(map[string]*storage.Item, len(ids))
@@ -109,7 +121,7 @@ func (f *FakeStore) GetItems(ctx context.Context, ids []string) (map[string]*sto
         it, err := f.GetItem(ctx, id)
         if errors.Is(err, storage.ErrNotFound) { continue }
         if err != nil { return nil, err }
-        out[id] = it
+        if it != nil { out[id] = it }
     }
     return out, nil
 }

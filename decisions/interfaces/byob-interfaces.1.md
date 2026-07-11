@@ -29,7 +29,10 @@ Common seams:
   proxmox, ...
 
 Tradeoffs: slightly more types. Huge payoff the first time you add a second
-backend or write a test that needs a fake.
+backend or write a test that needs a fake. Known limit: when one shared
+interface grows genuinely wide anyway (a 20-method store used across many
+commands), per-consumer interfaces stop paying — see byob-testing.5 for
+the fake pattern that scales there.
 
 ## Design
 

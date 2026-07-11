@@ -32,9 +32,11 @@ stdout/stderr contents after running the command. Interface fakes
 are tiny (often <50 lines) and can record calls, script canned
 responses, or both.
 
-Tradeoffs: you write the fakes. For high-churn or wide interfaces,
-code generators (`mockery`, `counterfeiter`) pay off; for narrow
-interfaces used by a few tests, hand-rolling stays clearer.
+Tradeoffs: you write the fakes. For narrow interfaces used by a few
+tests, hand-rolling per-test fakes stays clearest; once an interface
+grows wide, reach for one shared func-field fake (byob-testing.5)
+rather than codegen (`mockery`, `counterfeiter`), whose expectation
+DSLs pull tests toward asserting call sequences.
 TTY-dependent code paths need explicit `SetStdoutTTY(true)` calls on
 the test IOStreams — that's a feature, not a bug (TTY behavior
 should be exercised deliberately).

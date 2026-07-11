@@ -44,9 +44,12 @@ release artifact, packaging audits), the missing piece is pinning
 `Date` to the *commit* timestamp instead of the wall clock:
 
 ```sh
-iso=$(date -u -d "@$(git show -s --format=%ct HEAD)" +%Y-%m-%dT%H:%M:%SZ)
+iso=$(TZ=UTC0 git show -s --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD)
 make build DATE="$iso"
 ```
+
+(git formats the timestamp itself — the GNU-date `-d "@epoch"` form
+doesn't exist on macOS/BSD, so keep `date` out of the recipe.)
 
 With `-trimpath` already on and the same pinned toolchain, that one
 substitution is verified sufficient for byte-identical rebuilds of a

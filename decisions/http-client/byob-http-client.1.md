@@ -36,7 +36,9 @@ innermost (nearest the wire) so it records raw wire-level events
 before retry semantics interpret them.
 
 Auth is out of scope for this pass; when added, it slots between
-UserAgent and Retry (401 triggers a refresh-then-retry).
+UserAgent and Retry (401 triggers a refresh-then-retry). A disk
+cache, when adopted, sits outermost of all — ahead of UserAgent —
+so cache hits skip the entire chain; see byob-http-client.6.
 
 Secrets: the Logging transport MUST redact `Authorization`,
 `Cookie`, `Proxy-Authorization`, `Proxy-Authenticate`, and

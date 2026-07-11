@@ -10,5 +10,4 @@ in the DB, and there's no zero-value poisoning where an uninitialized
 field silently means the first enum variant. Prefix the consts
 (`KindRoads`, `KindParking`) when bare names would collide with type
 names in the package — the stdlib's `http.MethodGet` is the pattern.
-Validate at the boundary (parse/config layer) so internal code can
-trust the value.
+Validate the value at the boundary per `validate-at-boundaries`.

@@ -21,7 +21,9 @@ stdlib-only live prompter is doable (~120 lines + `golang.org/x/term`
 for no-echo passwords) but ships an underwhelming Select/MultiSelect
 UX compared to an arrow-key picker.
 
-Idea: ship `charmbracelet/huh` as the default `prompt.NewLive` impl.
+Idea: ship huh as the default `prompt.NewLive` impl —
+`charm.land/huh/v2` alongside today's charm v2 stack; match the
+major to your bubbletea/lipgloss major (see Tradeoffs).
 It covers Confirm / Input / Password / Select / MultiSelect with a
 consistent TTY UX, degrades deterministically when stdin isn't a
 terminal (coordinated with byob-prompter.3's `ErrNotTTY` sentinel), and
@@ -50,19 +52,21 @@ Tradeoffs:
   the user hits a key (or the process exits); the *caller* gets
   `ctx.Err()` immediately, which is what matters for command
   shutdown.
-- **Known conflict: huh v1 pins the charm v1 dep tree.** huh v1.x
-  depends on `charmbracelet/bubbletea` v1 and `lipgloss` v1, while
-  the charm ecosystem's current major is v2 (`bubbletea/v2`,
-  `lipgloss/v2`) — the stack to prefer for any repo building its own
-  TUI features. Adopting huh v1 in a v2-stack repo forks the charm
-  dependency tree: two major versions of the same rendering stack in
-  one binary. In that situation, don't take huh v1. Either implement
-  the live prompter stdlib-only behind the same narrow interface
-  (verified in the field: a bubbletea/v2 project shipped a 5-method
-  stdlib Live impl and lost only the arrow-key Select UX), or — if
-  the repo already maintains bubbletea/v2 views — build the prompt
-  forms on bubbletea/v2 directly. Swap to huh when it ships v2
-  support; the narrow interface keeps that move mechanical.
+- **Match huh's major to the repo's charm stack.** huh's widgets
+  are bubbletea models compiled against a specific bubbletea API, so
+  each huh major hard-pins the matching charm majors in its go.mod:
+  huh v1.x → `github.com/charmbracelet/bubbletea` v1 + `lipgloss`
+  v1; `charm.land/huh/v2` → `charm.land/bubbletea/v2` +
+  `lipgloss/v2` (the v2 modules live under the `charm.land` vanity
+  path, not `github.com/charmbracelet/...`). Go's semantic import
+  versioning treats the two majors as *separate modules*, so pulling
+  huh v1 into a bubbletea/v2 repo doesn't upgrade or conflict —
+  it silently compiles **both** rendering stacks into the binary.
+  Prefer the v2 pair for new repos; take huh v1 only in a repo
+  already committed to charm v1. A stdlib-only Live impl
+  (`bufio.Scanner` + `golang.org/x/term`) behind the narrow
+  interface remains the zero-charm-dep option — verified in the
+  field: 5 methods, losing only the arrow-key Select UX.
 - **Fallback if the above risks bite.** Switch to a stdlib-only
   impl (`bufio.Scanner` + `golang.org/x/term` for no-echo
   passwords) or `AlecAivazis/survey/v2` (stable API, maintenance-

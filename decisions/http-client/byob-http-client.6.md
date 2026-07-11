@@ -22,7 +22,8 @@ client just has to use it.
 
 Idea: a caching `RoundTripper` at the **outermost** position of the
 middleware chain (byob-http-client.1), backed by a directory under
-the XDG cache dir:
+the user cache dir (byob-runtime-directories.1 — regenerable,
+safe to delete):
 
 ```
 Cache → UserAgent → Retry → Logging → transport
@@ -56,8 +57,10 @@ entirely — a hit does no network work at all. Mechanics:
   re-fetches.
 - **Discipline**: cache only 200s. Cap the body read with an
   `io.LimitReader` (a hostile or broken server shouldn't fill the
-  disk). Cache writes are best-effort — a failed write must never
-  fail the request.
+  disk) — and read one byte past the cap so an over-limit body
+  fails loudly instead of being silently truncated into the cache
+  as a valid entry. Cache writes are best-effort — a failed write
+  must never fail the request.
 
 Tradeoffs: this is for slow-changing, unauthenticated upstream data
 (public geodata, package indexes, published datasets) — never for
@@ -129,7 +132,7 @@ func cacheKey(method, url string, body []byte) string {
 ```
 
 The Factory wires it in the lazy HTTPClient closure
-(byob-http-client.2), with the cache dir resolved under the XDG
-cache path and the TTL as a constructor argument so tests can pass
-0.
+(byob-http-client.2), with the cache dir resolved through the
+Factory's `Paths` (byob-runtime-directories.1/.2) and the TTL as a
+constructor argument so tests can pass 0.
 

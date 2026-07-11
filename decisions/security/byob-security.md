@@ -10,5 +10,5 @@ labels:
 
 ## Description
 
-Supply-chain and secret-handling posture: pin by hash not tag, scan for known CVEs on every push, ship SBOMs and signatures from the release pipeline, and refuse to accept secrets as flag values.
+Supply-chain, secret-handling, and network-boundary posture: pin by hash not tag, scan for known CVEs on every push, ship SBOMs and signatures from the release pipeline, refuse to accept secrets as flag values, and SSRF-check user-configurable URLs before the client touches them.
 

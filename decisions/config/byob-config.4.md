@@ -44,6 +44,13 @@ invalidates, including comments and whitespace. That's the right
 default — a hash that tries to be clever about "semantic" changes
 will eventually miss one that matters.
 
+One interaction to settle explicitly: env-var overrides
+(byob-config.2) change the *effective* config without touching the
+file bytes. Hashing file bytes alone is safe only when the env layer
+is limited to display/output knobs that can't affect derived data;
+if an env var can change a compute input, fold the resolved values
+into the fingerprint or the staleness guarantee is silently gone.
+
 **Never persist a host path as identity.** Where a stable
 cross-machine key is needed (the same logical config checked out at
 different paths, or renamed), give users an explicit optional
@@ -86,6 +93,9 @@ func (c *Config) Hash() string {
     if err := toml.NewEncoder(&buf).Encode(c); err == nil {
         return hashBytes(buf.Bytes())
     }
+    // Unreachable in practice: guards only an encoder error — a
+    // Config is always TOML-encodable. Never the primary path; see
+    // the pointer-address caveat above.
     return hashBytes(fmt.Appendf(nil, "%+v", c))
 }
 
