@@ -41,6 +41,23 @@ When not to use: a single-command tool with one dependency. At that
 scale the factory is ceremony; a plain struct literal in `main()` is
 fine.
 
+How it ages (field report from an 18-command CLI): the shape holds
+at 17 factory fields — lazy closures kept `--help`/`--version`
+instant throughout, and no command ever grew a global. Two
+refinements emerge at that scale:
+
+- **Post-parse mutation.** Some cross-cutting values are only known
+  after the root command parses persistent flags (`-v` verbosity, a
+  unit-system or output-mode override). Model these as `func() T`
+  getter fields — or a `*slog.LevelVar` handle for log level — that
+  the root's `PersistentPreRunE` wires *before* any subcommand's
+  Options snapshot them. Commands still read through the factory;
+  nothing re-parses flags.
+- **The eager logger exception.** The logger is the one dependency
+  that's justified eager-but-mutable: it must exist before any lazy
+  closure runs (so factory errors have somewhere to go), while its
+  *level* stays adjustable afterward via the shared `LevelVar`.
+
 ## Design
 
 ```go

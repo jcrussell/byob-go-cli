@@ -39,6 +39,19 @@ byte-reproducibility; it aims for small, path-free release binaries
 and fully debuggable dev binaries. Pursue full reproducibility only
 if downstream distributors require it.
 
+When you do need two builds to come out byte-identical (verifying a
+release artifact, packaging audits), the missing piece is pinning
+`Date` to the *commit* timestamp instead of the wall clock:
+
+```sh
+iso=$(date -u -d "@$(git show -s --format=%ct HEAD)" +%Y-%m-%dT%H:%M:%SZ)
+make build DATE="$iso"
+```
+
+With `-trimpath` already on and the same pinned toolchain, that one
+substitution is verified sufficient for byte-identical rebuilds of a
+pure-Go binary — no goreleaser reproducibility mode required.
+
 ## Design
 
 ```makefile

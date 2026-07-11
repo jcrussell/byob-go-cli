@@ -28,7 +28,9 @@ the type. The runner already maps `*FlagError` to exit code 2; without
 the wrapper, a plain `fmt.Errorf` is indistinguishable from a runtime
 error and lands as exit code 1. (For flag *relationships* — mutually
 exclusive, required-together, one-of-N-required — use cobra's declarative
-helpers instead. See `byob-command-shape.6`.)
+helpers instead, but note they bypass `SetFlagErrorFunc` and need
+message-prefix classification in the runner to reach exit code 2.
+See `byob-command-shape.6`.)
 
 Tradeoffs: one more tiny package (`cmdutil/errors.go`). You stop writing
 `os.Exit(1)` anywhere except in `main()`, which is correct anyway.

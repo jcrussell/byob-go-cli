@@ -34,6 +34,19 @@ declarative helper — a runFunc check is appropriate. Wrap the error
 with `cmdutil.FlagErrorf` so the top-level runner maps it to exit
 code 2 (usage error) instead of 1 (generic error).
 
+Exit-code caveat (learned in the field): the flag-group helpers
+**bypass `SetFlagErrorFunc`**. Their violations surface from
+`Execute()` as plain `*errors.errorString` values — not pflag parse
+errors — so the byob-errors.1 runner maps them to exit code 1
+(generic failure) instead of 2 (usage error), silently breaking the
+exit-code contract for exactly the errors that are most obviously
+usage errors. Until cobra types them, classify by message prefix in
+the top-level runner: `"if any flags in the group "` covers
+mutually-exclusive and required-together; `"at least one of the
+flags in the group "` covers one-required. Keep the prefixes in one
+`classifyUsageError` helper next to the runner so a cobra upgrade
+that changes the wording breaks one function, not scattered checks.
+
 Tradeoffs: the helpers cover the three most common
 flag-relationship shapes. Rarer ones ("A and B require C, but not D")
 still need runFunc validation — and that's fine; don't contort a

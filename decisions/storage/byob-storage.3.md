@@ -37,6 +37,17 @@ from both applying migration 001. If the team ever edits a migration
 file after it's been applied in the field, the missing-checksum gap
 becomes a real bug class; switch to goose then too.
 
+Before-first-release caveat: while the tool is pre-v1 and nobody but
+its authors runs it, don't accrete `002_add_foo.sql`,
+`003_rename_bar.sql` on top of `001_init.sql` — edit 001 in place and
+let developers delete the DB and re-ingest. Migration discipline
+exists to protect *other people's* data; with no other people it's
+pure ceremony, and a squashed init file keeps the schema readable as
+one document. The append-only rule starts the day the first external
+user installs a release. (A reviewer reflexively demanding
+ALTER TABLE migrations on every schema change is right for shipped
+tools and wrong before then.)
+
 Tradeoffs: no down-migrations (intentional — they're usually
 write-offs in practice). No advisory locks (single-instance only). No
 checksum verification (don't edit applied migrations). Scope: a

@@ -50,6 +50,16 @@ Tradeoffs:
   the user hits a key (or the process exits); the *caller* gets
   `ctx.Err()` immediately, which is what matters for command
   shutdown.
+- **Known conflict: huh v1 pins the charm v1 dep tree.** huh v1.x
+  depends on `charmbracelet/bubbletea` v1 and `lipgloss` v1. If the
+  repo already uses the charm **v2** stack for its own TUI
+  (`bubbletea/v2`, `lipgloss/v2`), adopting huh forks the charm
+  dependency tree — two major versions of the same rendering stack
+  in one binary. In that situation, don't take huh: implement the
+  live prompter stdlib-only behind the same narrow interface and
+  revisit when a v2-compatible huh ships. Verified in the field: a
+  bubbletea/v2 project shipped a 5-method stdlib Live impl and lost
+  only the arrow-key Select UX.
 - **Fallback if the above risks bite.** Switch to a stdlib-only
   impl (`bufio.Scanner` + `golang.org/x/term` for no-echo
   passwords) or `AlecAivazis/survey/v2` (stable API, maintenance-
