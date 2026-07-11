@@ -51,15 +51,18 @@ Tradeoffs:
   `ctx.Err()` immediately, which is what matters for command
   shutdown.
 - **Known conflict: huh v1 pins the charm v1 dep tree.** huh v1.x
-  depends on `charmbracelet/bubbletea` v1 and `lipgloss` v1. If the
-  repo already uses the charm **v2** stack for its own TUI
-  (`bubbletea/v2`, `lipgloss/v2`), adopting huh forks the charm
-  dependency tree — two major versions of the same rendering stack
-  in one binary. In that situation, don't take huh: implement the
-  live prompter stdlib-only behind the same narrow interface and
-  revisit when a v2-compatible huh ships. Verified in the field: a
-  bubbletea/v2 project shipped a 5-method stdlib Live impl and lost
-  only the arrow-key Select UX.
+  depends on `charmbracelet/bubbletea` v1 and `lipgloss` v1, while
+  the charm ecosystem's current major is v2 (`bubbletea/v2`,
+  `lipgloss/v2`) — the stack to prefer for any repo building its own
+  TUI features. Adopting huh v1 in a v2-stack repo forks the charm
+  dependency tree: two major versions of the same rendering stack in
+  one binary. In that situation, don't take huh v1. Either implement
+  the live prompter stdlib-only behind the same narrow interface
+  (verified in the field: a bubbletea/v2 project shipped a 5-method
+  stdlib Live impl and lost only the arrow-key Select UX), or — if
+  the repo already maintains bubbletea/v2 views — build the prompt
+  forms on bubbletea/v2 directly. Swap to huh when it ships v2
+  support; the narrow interface keeps that move mechanical.
 - **Fallback if the above risks bite.** Switch to a stdlib-only
   impl (`bufio.Scanner` + `golang.org/x/term` for no-echo
   passwords) or `AlecAivazis/survey/v2` (stable API, maintenance-
