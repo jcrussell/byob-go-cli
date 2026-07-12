@@ -133,6 +133,27 @@ curl -L -o /tmp/byob-decisions.jsonl \
   https://github.com/<user>/byob-go-cli/releases/download/v1.0.0/issues.jsonl
 ```
 
+### Upgrading to a newer template release
+
+Upgrading is the same command as seeding: download the newer
+artifact and `bd import` it again. Import upserts on the stable
+`byob-*` IDs, so library records update in place and your own
+beads are untouched. Three caveats:
+
+- **Never edit `byob-*` records locally.** The next upgrade
+  overwrites them. Keep project-specific notes in your own task
+  beads and reference the byob ID from there.
+- **Label removals don't propagate.** `bd import` merges labels
+  additively, so a label the template dropped lingers in your
+  copy. Harmless, but don't be surprised by it.
+- **Deletions and renames don't propagate.** Upsert never removes;
+  if the template retires a decision ID, your copy keeps the
+  orphaned record. Release notes (the tag's git history) are the
+  signal for removals worth pruning by hand.
+
+What changed between two versions is the template's git log
+between the tags — there is no separate changelog.
+
 ## Working in a fork
 
 The beads database in a forked project holds three kinds of records:

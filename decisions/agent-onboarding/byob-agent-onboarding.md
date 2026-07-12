@@ -23,9 +23,13 @@ for this specific project.
 - **byob library beads** (`bd list --type=byob`) — ~115 records
   shipped by the template under a custom `byob` type, organized
   into category roots (parentless) with child decisions. These are
-  the preferred structure and idioms. They are NOT work to be
-  closed. Treat them as design references to consult when
-  implementing tasks.
+  the preferred structure and idioms. They are NOT work: never
+  `bd update --claim` or `bd close` a `byob-*` bead, no matter how
+  "done" its content looks. Closed beads drop out of default
+  listings, so closing one hides that decision from every future
+  agent session. Treat them as design references to consult when
+  implementing tasks; the only bead IDs you ever close are your
+  project's own.
 - **Memories** (`bd memories`) — one-line tips (like "use
   sync.OnceValue for lazy singletons", "wrap errors with %w"). These
   auto-inject into your session via `bd prime`, so you should already

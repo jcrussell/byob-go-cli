@@ -12,6 +12,11 @@ Sketch. Use `bd ready --exclude-type=byob` to keep the library out
 of the ready-work list — your own decisions and epics still
 surface because they use the built-in types.
 
+byob beads are reference material, not work items: never claim or
+close a `byob-*` bead — closed beads drop out of default listings,
+so closing one hides that decision from every future session. Only
+your project's own task beads get claimed and closed.
+
 byob beads are preferences, not contracts. Apply them when writing
 *new* code. Existing code that diverges might or might not be a
 bug — assess case-by-case; don't reflexively migrate just because

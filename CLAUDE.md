@@ -58,6 +58,13 @@ curl -L -o /tmp/byob-decisions.jsonl \
   https://github.com/<user>/byob-go-cli/releases/download/v1.0.0/issues.jsonl
 ```
 
+Upgrading an already-seeded target is the same command with the
+newer artifact — `bd import` upserts on the stable `byob-*` IDs.
+Never edit (or close) `byob-*` records in the target; local edits
+are clobbered on the next upgrade, and label removals / record
+deletions don't propagate (see README "Upgrading to a newer
+template release" for the caveats).
+
 Once seeding succeeds, file task beads under the target's own prefix
 for any concrete gaps you spot. **Each task bead should reference the
 relevant byob decision** (e.g. `byob-command-shape`, `byob-errors`) so future
