@@ -38,7 +38,7 @@ func (p *live) Confirm(ctx context.Context, msg string, def bool) (bool, error) 
     if !p.io.IsStdinTTY() {
         return false, ErrNotTTY
     }
-    // ...prompt (see byob-prompter.2 for the ctx-select pattern)
+    // ...prompt (see byob-prompter.2 for the RunWithContext pattern)
 }
 
 // Caller:
