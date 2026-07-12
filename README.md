@@ -140,9 +140,14 @@ artifact and `bd import` it again. Import upserts on the stable
 `byob-*` IDs, so library records update in place and your own
 beads are untouched. Three caveats:
 
-- **Never edit `byob-*` records locally.** The next upgrade
-  overwrites them. Keep project-specific notes in your own task
-  beads and reference the byob ID from there.
+- **Never edit `byob-*` records locally.** Local edits fork the
+  record from the template either way: on bd 1.0.x the next
+  upgrade overwrites your edits; on bd >= 1.1.0 import's per-row
+  stale guard keeps the locally-newer row and silently skips the
+  template's update for it. (`--allow-stale` forces the incoming
+  snapshot, but that rolls back *every* locally-newer row, not
+  just the one you meant.) Keep project-specific notes in your
+  own task beads and reference the byob ID from there.
 - **Label removals don't propagate.** `bd import` merges labels
   additively, so a label the template dropped lingers in your
   copy. Harmless, but don't be surprised by it.
@@ -151,8 +156,10 @@ beads are untouched. Three caveats:
   orphaned record. Release notes (the tag's git history) are the
   signal for removals worth pruning by hand.
 
-What changed between two versions is the template's git log
-between the tags — there is no separate changelog.
+On bd >= 1.1.0, import prints what actually changed — read that
+delta as your upgrade summary. What changed between two template
+versions is the template's git log between the tags — there is no
+separate changelog.
 
 ## Working in a fork
 

@@ -25,10 +25,10 @@ against the *target* repo, not against byob itself:
 ```bash
 cd <target-repo>
 
-# 1. Make sure the target has a beads database. Skip this if .beads/
-#    already exists — bd import is an upsert and won't clobber
-#    existing issues.
-[ -d .beads ] || BD_NON_INTERACTIVE=1 bd init --prefix <project-prefix>
+# 1. Make sure the target has a beads database. --init-if-missing
+#    (bd >= 1.1.0) makes this a no-op when .beads/ already exists;
+#    on older bd use: [ -d .beads ] || bd init --prefix <prefix>
+BD_NON_INTERACTIVE=1 bd init --init-if-missing --prefix <project-prefix>
 
 # 2. Register byob's custom issue type (additive — preserves any
 #    types.custom you've already configured). bd import rejects the
