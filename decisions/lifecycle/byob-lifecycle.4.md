@@ -33,9 +33,10 @@ result channel so the process never exits mid-operation. The worker
 goroutine recovers panics into the result and always signals the UI
 done, so a dead worker can't hang the screen.
 
-Two more field-tested rules: gate TUI activation on a TTY (with a
-`--no-tui` escape hatch) and render to ErrOut — the TUI is chatter,
-not data (byob-iostreams.3). And because an inline renderer clears
+Two more field-tested rules: gate TUI activation on a TTY — both
+stdin (keys in) *and* stderr (render out), not the stdout reflex —
+with a `--no-tui` escape hatch, and render to ErrOut — the TUI is
+chatter, not data (byob-iostreams.3). And because an inline renderer clears
 its frame on quit, error paths should re-emit a captured tail of the
 pane to the real stderr so early notices survive teardown.
 
@@ -52,8 +53,8 @@ Tradeoffs:
 - Testability falls out: with the loop function and the UI both
   injected, the orchestration is a pure function unit-tested against
   fakes; the real Program runs headless under
-  `tea.WithoutRenderer()` + a scripted `tea.WithInput()`
-  (byob-testing.6).
+  `tea.WithoutRenderer()` with a detached `tea.WithInput()`, keys
+  driven via `Send` (byob-testing.6).
 
 ## Design
 
@@ -102,6 +103,6 @@ opts := append([]tea.ProgramOption{
     tea.WithOutput(ios.ErrOut),      // TUI is chatter (byob-iostreams.3)
     tea.WithInput(os.Stdin),         // keys from the real stdin
     tea.WithoutSignalHandler(),      // NotifyContext stays the only owner
-}, extra...) // tests append WithoutRenderer + scripted WithInput
+}, extra...) // tests append WithoutRenderer + a detached WithInput
 ```
 

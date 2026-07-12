@@ -72,7 +72,7 @@ func NewCmdRoot(f *Factory) *cobra.Command {
 
 // runner: wrap cobra's untyped "unknown command" message as FlagError
 // before mapping. Cobra has no public sentinel for that path.
-func classify(err error) error {
+func classifyUsageError(err error) error {
     if err == nil { return nil }
     var fe *cmdutil.FlagError
     if errors.As(err, &fe) { return err }
@@ -86,7 +86,7 @@ func classify(err error) error {
 func main() {
     root := pkgcmd.NewCmdRoot(factory.New())
     err := root.ExecuteContext(ctx)
-    os.Exit(runner.MapErrorToExitCode(classify(err)))
+    os.Exit(runner.MapErrorToExitCode(classifyUsageError(err)))
 }
 ```
 

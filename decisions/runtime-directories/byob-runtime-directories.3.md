@@ -41,9 +41,10 @@ Idea: two disciplines, applied where each matters.
 Tradeoffs: flock is advisory — well-behaved processes respect it;
 rogue ones ignore it. That's fine for a single CLI talking to its
 own state. For true multi-writer scenarios, sqlite (byob-storage) gives
-you real transactions. JSON state + flock is the "small, structured
-state" answer; sqlite is the "more than ~1KB of structured state"
-answer.
+you real transactions. For *read-modify-write* state, JSON + flock
+is the "small, structured state" answer and sqlite the "more than
+~1KB of structured state" answer; append-only event history is a
+different workload with its own recipe (byob-storage.8).
 
 ## Design
 

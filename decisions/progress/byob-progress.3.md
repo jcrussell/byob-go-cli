@@ -20,13 +20,17 @@ but fiddly and off the tool's main value path.
 
 Idea: wrap two libraries behind the Progress interface (byob-progress.1):
 
-- **`charmbracelet/bubbles/spinner`** for unknown-total operations.
-  It's a bubbletea component, so the impl runs a tiny `tea.Program`
-  and drives it via messages. The transitive weight (bubbletea +
-  lipgloss) is already paid by byob-prompter.2's huh pick, so the
-  marginal cost here is a direct import line, not a new dep tree.
-  In exchange: a maintained, themeable spinner aligned with the
-  same rendering stack the prompter uses.
+- **`bubbles/spinner`** (`charm.land/bubbles/v2/spinner`) for
+  unknown-total operations. It's a bubbletea component, so the impl
+  runs a tiny `tea.Program` and drives it via messages. The
+  transitive weight (bubbletea + lipgloss) is already paid by
+  byob-prompter.2's huh pick, so the marginal cost here is a direct
+  import line, not a new dep tree — take the same charm v2 majors
+  huh/v2 pins, under the `charm.land` vanity path (see prompter.2's
+  import-path trap; a stray `github.com/charmbracelet/...` v1
+  import compiles a second rendering stack). In exchange: a
+  maintained, themeable spinner aligned with the same rendering
+  stack the prompter uses.
 - **`schollz/progressbar/v3`** for known-total operations. Pure-Go,
   actively maintained, drop-in for the fetch-and-iterate case —
   kept standalone to avoid forcing every caller to reason about a
@@ -67,8 +71,8 @@ Tradeoffs:
 package progress
 
 import (
-    "github.com/charmbracelet/bubbles/spinner"
-    tea "github.com/charmbracelet/bubbletea"
+    "charm.land/bubbles/v2/spinner"
+    tea "charm.land/bubbletea/v2"
 )
 
 type spinnerImpl struct {
@@ -101,9 +105,10 @@ func (m *spinnerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     }
     return m, nil
 }
-func (m *spinnerModel) View() string {
-    if m.done { return m.final }
-    return m.sp.View() + " " + m.label
+// bubbletea v2: View returns a tea.View, not a string.
+func (m *spinnerModel) View() tea.View {
+    if m.done { return tea.NewView(m.final) }
+    return tea.NewView(m.sp.View() + " " + m.label)
 }
 
 func NewSpinner(ctx context.Context, out io.Writer, label string) Progress {

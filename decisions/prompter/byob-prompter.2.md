@@ -6,7 +6,6 @@ priority: 2
 status: open
 parent: byob-prompter
 labels:
-  - concurrency
   - context
   - deps-philosophy
   - prompter
@@ -56,6 +55,9 @@ Tradeoffs:
   sentinel (byob-errors.1). The single-field convenience
   `huh.Run(field)` has no ctx variant; wrap the field as
   `huh.NewForm(huh.NewGroup(field))` to reach `RunWithContext`.
+  (Edge: under `TERM=dumb` huh auto-switches to accessible mode,
+  which never wires the ctx in — byob-prompter.3's TTY gate makes
+  that path near-unreachable, but it exists.)
 - **Import-path trap.** The v2 modules live under the `charm.land`
   vanity path, not `github.com/charmbracelet/...`, and Go's
   semantic import versioning treats the old `github.com` v1 module

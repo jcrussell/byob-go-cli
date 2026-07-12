@@ -32,9 +32,13 @@ Two test tiers fall out:
   directly and assert on `View()` and model state. No terminal, no
   goroutines, no sleeps.
 - **Program-level:** run the real `tea.Program` headlessly with
-  `tea.WithoutRenderer()` and a scripted `tea.WithInput(bytes.
-  Buffer)` — key handling, quit paths, and message plumbing get
-  covered without a PTY.
+  `tea.WithoutRenderer()` and an empty `tea.WithInput(&bytes.
+  Buffer{})` to detach from os.Stdin, then drive keys with
+  `p.Send(tea.KeyMsg{...})` — key handling, quit paths, and
+  message plumbing get covered without a PTY. Sending typed
+  messages beats scripting bytes through the input reader: no
+  raw-mode decoding in the loop, and multi-key sequences (a
+  quit-confirm prompt, say) stay explicit in the test.
 
 Tradeoffs: the display is quantized to the tick interval and can
 drift slightly between authoritative events — acceptable for a
@@ -73,10 +77,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 m2, _ := m.Update(tickMsg{})
 if got := m2.(model).View(); !strings.Contains(got, "0:01") { ... }
 
-// Program-level test: headless, scripted input.
+// Program-level test: headless, input detached, keys via Send.
 p := tea.NewProgram(newModel(...),
     tea.WithoutRenderer(),
-    tea.WithInput(bytes.NewBufferString("q")),
+    tea.WithInput(&bytes.Buffer{}), // detach from os.Stdin
 )
+go func() { p.Send(tea.KeyMsg{Type: tea.KeyCtrlC}) }()
+_, err := p.Run()
 ```
 

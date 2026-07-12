@@ -106,11 +106,13 @@ Lossy-conversion guards, wrong shape then right shape:
 reset := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, time.UTC)
 d := time.Duration(n * float64(24*time.Hour))
 
-// RIGHT: bounds-check the components before the constructor...
+// RIGHT — two separate parse sites, one discipline each.
+// In a clock-hint parser: bounds-check before the constructor.
 if hour < 1 || hour > 12 || min > 59 {
     return 0 // malformed hint; caller falls back
 }
-// ...and guard NaN + the int64 range before converting.
+
+// In a duration parser: guard NaN + the int64 range before converting.
 ns := n * float64(24*time.Hour)
 if math.IsNaN(ns) || ns < 1 || ns > math.MaxInt64 {
     return 0, fmt.Errorf("duration out of range %q", spec)

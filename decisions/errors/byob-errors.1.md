@@ -29,7 +29,7 @@ the wrapper, a plain `fmt.Errorf` is indistinguishable from a runtime
 error and lands as exit code 1. (For flag *relationships* — mutually
 exclusive, required-together, one-of-N-required — use cobra's declarative
 helpers instead, but note they bypass `SetFlagErrorFunc` and need
-message-prefix classification in the runner to reach exit code 2.
+message classification in the runner to reach exit code 2.
 See `byob-command-shape.6`.)
 
 One more member earns its place as soon as the CLI shells out or models

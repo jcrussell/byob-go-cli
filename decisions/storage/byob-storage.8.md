@@ -45,8 +45,11 @@ Tradeoffs:
   goroutines; concurrent *processes* are excluded by the process
   lock (byob-runtime-directories.5), not by the writer.
 - A crash can tear the final line of a `.jsonl` stream. Readers
-  tolerate it: skip a line that fails to unmarshal, and treat the
-  file as everything up to it.
+  tolerate exactly that case — a torn *final* line, detectable
+  because the file doesn't end in `\n` — and treat the file as
+  everything before it. Corruption on an *earlier* line is a hard
+  error, not a skip: silently dropping mid-file records would mask
+  real bugs.
 - Records that embed free text outgrow `bufio.Scanner`'s 64KB
   default token cap and surface as `bufio.ErrTooLong`. Ship one
   shared scanner constructor with a raised cap so every read-side
