@@ -33,6 +33,15 @@ type ErrHint struct {
 func (e *ErrHint) Error() string { return e.Err.Error() }
 func (e *ErrHint) Unwrap() error { return e.Err }
 
+// WithHint composes at the return site: it passes nil through, so
+// the usual one-liner shape works without an if-block.
+func WithHint(err error, hint string) error {
+    if err == nil {
+        return nil
+    }
+    return &ErrHint{Err: err, Hint: hint}
+}
+
 // at failure site:
 if err := openConfig(); err != nil {
     return &ErrHint{
@@ -40,6 +49,9 @@ if err := openConfig(); err != nil {
         Hint: "create ~/.config/mytool/config.toml or set MYTOOL_CONFIG",
     }
 }
+
+// or, wrapping a call directly:
+return cmdutil.WithHint(loadState(ctx), "run `mytool doctor` to diagnose")
 
 // in runner:
 var h *ErrHint

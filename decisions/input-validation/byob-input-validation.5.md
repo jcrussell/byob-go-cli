@@ -32,6 +32,19 @@ Declarative flag-group constraints (`MarkFlagsMutuallyExclusive`,
 covers what those helpers can't express: range checks, format
 checks, cross-field invariants.
 
+A field-tested sub-family: **lossy-conversion traps**. Range-check
+parsed numeric components *before* handing them to constructors
+that silently normalize or conversions the spec leaves undefined.
+`time.Date(y, m, d, 25, 0, ...)` doesn't error — it normalizes hour
+25 into the next day, turning a malformed input into a plausible
+wrong instant. And Go leaves an out-of-range float64→int64
+conversion implementation-defined, so `time.Duration(n *
+float64(mult))` on a spec like `"1e10d"` can wrap to a bogus value
+that slips past a later `d <= 0` check — guard NaN and the int64
+range first. The boundary this applies at isn't only flags: parsed
+fields scraped from subprocess output or API text hit the same
+constructors.
+
 Tradeoffs: duplication when the same field shape appears in multiple
 commands. Extract a helper
 (`validate.Port(p int) error`) and reuse — same principle as the
@@ -84,5 +97,24 @@ func Port(p int, flag string) error {
     }
     return nil
 }
+```
+
+Lossy-conversion guards, wrong shape then right shape:
+
+```go
+// WRONG: hour 25 normalizes into tomorrow; "1e10d" wraps undefined.
+reset := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, time.UTC)
+d := time.Duration(n * float64(24*time.Hour))
+
+// RIGHT: bounds-check the components before the constructor...
+if hour < 1 || hour > 12 || min > 59 {
+    return 0 // malformed hint; caller falls back
+}
+// ...and guard NaN + the int64 range before converting.
+ns := n * float64(24*time.Hour)
+if math.IsNaN(ns) || ns < 1 || ns > math.MaxInt64 {
+    return 0, fmt.Errorf("duration out of range %q", spec)
+}
+d := time.Duration(ns)
 ```
 

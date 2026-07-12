@@ -32,6 +32,15 @@ helpers instead, but note they bypass `SetFlagErrorFunc` and need
 message-prefix classification in the runner to reach exit code 2.
 See `byob-command-shape.6`.)
 
+One more member earns its place as soon as the CLI shells out or models
+multi-way outcomes: `ExitCodeError{Code int}` carries a *specific* exit
+code up to the runner — a subcommand that wraps a child process
+(`mytool hook run`) propagates the child's code verbatim, and a domain
+outcome with its own exit-code contract maps to it. The runner checks it
+with `errors.As` after the sentinels and returns the code while printing
+nothing — the child (or the outcome's own reporting) already told the
+user what happened.
+
 Tradeoffs: one more tiny package (`cmdutil/errors.go`). You stop writing
 `os.Exit(1)` anywhere except in `main()`, which is correct anyway.
 `FlagErrorf` is a thin wrapper whose whole value is the *type* it
@@ -53,6 +62,12 @@ func FlagErrorf(format string, args ...any) error {
 var ErrSilent = errors.New("silent")   // already reported; just exit 1
 var ErrCancel = errors.New("cancel")   // user cancelled; exit 2
 
+// ExitCodeError propagates a specific exit code — a wrapped child
+// process's, or a domain outcome's — without printing anything.
+type ExitCodeError struct{ Code int }
+
+func (e *ExitCodeError) Error() string { return fmt.Sprintf("exit %d", e.Code) }
+
 // Inside a runFunc:
 //   if opts.Port < 1 || opts.Port > 65535 {
 //       return cmdutil.FlagErrorf("--port must be 1-65535, got %d", opts.Port)
@@ -71,10 +86,13 @@ func Run(root *cobra.Command, args []string) int {
     case errors.As(err, new(*FlagError)):
         fmt.Fprintln(os.Stderr, err)
         return 2
-    default:
-        fmt.Fprintln(os.Stderr, "error:", err)
-        return 1
     }
+    var exit *ExitCodeError
+    if errors.As(err, &exit) {
+        return exit.Code // child/outcome already reported; print nothing
+    }
+    fmt.Fprintln(os.Stderr, "error:", err)
+    return 1
 }
 ```
 

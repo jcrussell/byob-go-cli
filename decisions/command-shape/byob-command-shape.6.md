@@ -40,13 +40,16 @@ Exit-code caveat (learned in the field): the flag-group helpers
 errors — so the byob-errors.1 runner maps them to exit code 1
 (generic failure) instead of 2 (usage error), silently breaking the
 exit-code contract for exactly the errors that are most obviously
-usage errors. Until cobra types them, classify by message prefix in
-the top-level runner: `"if any flags in the group "` covers
-mutually-exclusive and required-together; `"at least one of the
-flags in the group "` covers one-required. `MarkFlagRequired`
-violations bypass the hook the same way — add `"required flag(s) "`
-as a third prefix. Keep the prefixes in one `classifyUsageError`
-helper next to the runner so a cobra upgrade that changes the
+usage errors. Until cobra types them, classify by message in the
+top-level runner. Field-verified simplification: a single
+`strings.Contains(msg, "flags in the group [")` covers every
+group-helper wording — mutually-exclusive, required-together, and
+one-required — replacing two separate prefix checks.
+`MarkFlagRequired` violations bypass the hook the same way — add a
+`"required flag(s) "` prefix check if you use it. Cobra's untyped
+`"unknown command "` error (byob-errors.4) belongs in this same
+helper. Keep every message check in one `classifyUsageError`
+function next to the runner so a cobra upgrade that changes the
 wording breaks one function, not scattered checks.
 
 Tradeoffs: the helpers cover the three most common

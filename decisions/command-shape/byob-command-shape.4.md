@@ -60,6 +60,17 @@ cmd.RegisterFlagCompletionFunc("format",
         return []string{"json", "yaml", "table"},
                cobra.ShellCompDirectiveNoFileComp
     })
+
+// RegisterFlagCompletionFunc returns an error only on wiring bugs
+// (typoed flag name, double registration) — a build-time concern.
+// Field-tested: wrap it in a Must helper that panics, so the test
+// suite catches the typo instead of completion silently vanishing
+// from users' shells.
+func MustRegisterFlagCompletion(cmd *cobra.Command, flag string, fn cobra.CompletionFunc) {
+    if err := cmd.RegisterFlagCompletionFunc(flag, fn); err != nil {
+        panic(fmt.Sprintf("register completion for --%s: %v", flag, err))
+    }
+}
 ```
 
 Users then enable completion in their shell rc:
