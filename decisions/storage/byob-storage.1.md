@@ -41,11 +41,13 @@ per-dialect .sql files. Until then, hand-written is smaller, more
 readable, and has no generated files in git.
 
 One sqlite trap belongs in `Open`: the pure-Go driver splits the DSN
-at the *first* `?`, so `path + "?_pragma=..."` silently drops every
-pragma when the user's path already contains a `?` (`--db
-'./run?1.db'`). The DB opens without WAL, `busy_timeout`, or
-`foreign_keys`, and nothing errors; integrity bugs surface weeks
-later. Reject such a path in `Open` with a clear message. Building the
+at the *first* `?`, so `path + "?_pragma=..."` goes wrong when the
+user's path already contains a `?` (`--db './run?1.db'`). The driver
+opens the wrong file (`./run`, the path cut at the `?`), and the
+rest of the path glues onto the first pragma's key, so that pragma
+(WAL, below) is lost while the others still apply. Nothing errors;
+the user's data lands in a file they never named. Reject such a
+path in `Open` with a clear message. Building the
 query with `url.Values` doesn't help on its own, because the `?` in
 the path is still the first one; if such paths genuinely must work,
 use a `file:` URI with the path percent-escaped and test it.
@@ -65,11 +67,14 @@ type listStore interface {
 // internal/storage/sqlite/store.go
 type Store struct{ db *sql.DB }
 
-const pragmas = "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)"
+// _txlock=immediate: BEGIN takes the write lock, so a racing writer
+// waits out busy_timeout instead of failing (byob-storage.3).
+const pragmas = "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)" +
+    "&_txlock=immediate"
 
 func Open(ctx context.Context, path string) (*Store, error) {
     // The driver splits on the first '?': a '?' in the path would
-    // swallow the pragmas below without any error.
+    // open the wrong file and lose the first pragma, without error.
     if strings.Contains(path, "?") {
         return nil, fmt.Errorf("open sqlite: path must not contain '?': %q", path)
     }

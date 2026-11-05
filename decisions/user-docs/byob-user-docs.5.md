@@ -23,8 +23,8 @@ per named failure mode, and an `ErrHint` (byob-errors.2) on each
 semantic error type that points at the corresponding anchor. The
 user sees
 
-    Error: no credentials configured
-    Hint: run `mytool auth login` to store credentials
+    error: no credentials configured
+    hint: run `mytool auth login` to store credentials
           (see: https://mytool.dev/troubleshooting#no-credentials)
 
 and the link resolves to the exact docs section.
@@ -59,7 +59,7 @@ it find the fix in one click from the error message.
 
 ## no-credentials
 
-**Symptom.** `Error: no credentials configured`
+**Symptom.** `error: no credentials configured`
 
 **Cause.** `mytool` found no token in `$MYTOOL_TOKEN` or in the OS
 keyring under the `mytool` service name (see byob-security.4).
@@ -73,7 +73,7 @@ than a long-lived secret.
 
 ## workspace-not-found
 
-**Symptom.** `Error: workspace "foo" not found`
+**Symptom.** `error: workspace "foo" not found`
 
 **Cause.** The workspace name passed to `--workspace` (or set via
 `MYTOOL_WORKSPACE`) does not resolve against the current account.
@@ -89,11 +89,10 @@ enumerates valid names (byob-command-shape.4).
 Paired with the source-side `ErrHint`:
 
 ```go
-return errors.NewHintf(
-    "no credentials configured",
-    "run `mytool auth login` to store credentials",
-    "https://mytool.dev/troubleshooting#no-credentials",
-)
+const noCredsURL = "https://mytool.dev/troubleshooting#no-credentials"
+
+return hint.Withf(errors.New("no credentials configured"),
+    "run `mytool auth login` to store credentials (see: %s)", noCredsURL)
 ```
 
 The anchor string (`no-credentials`) is the contract. Renaming the

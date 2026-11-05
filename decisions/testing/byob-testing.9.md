@@ -20,7 +20,7 @@ a downstream CLI found three failures in that gap:
   wired to the others. A label written one way by compute and read
   another way by export would have produced silently empty output with
   every package green.
-- The release smoke job wrote its own inline config and ran the binary
+- Its release smoke job wrote its own inline config and ran the binary
   against it. A later validation change made that config invalid, but
   the job ran only on tag push. Nothing noticed for three months, and
   the drift surfaced as a blocked release.
@@ -51,9 +51,9 @@ place that:
   `examples/*/` and loads each config through the real loader, which
   follows includes. It asserts the examples that docs or the release
   workflow name, *by name*, because a count threshold still passes
-  after a rename. The release smoke job (byob-release.5) runs a
-  shipped example, not a config invented inside the workflow. A
-  tag-only job rots between releases.
+  after a rename. If your release workflow smoke-tests the built
+  binary, point it at a shipped example, not a config invented
+  inside the workflow: a tag-only job rots between releases.
 
 Network tests are opt-in twice over: an env var
 (`MYTOOL_E2E_NETWORK=1`) *and* `!testing.Short()`, behind their own
@@ -103,9 +103,9 @@ func TestShippedExamplesLoad(t *testing.T) {
             t.Errorf("%s: %v", p, err)
         }
     }
-    // Named, not counted: the release workflow runs this one.
+    // Named, not counted: the docs (and any release smoke test) use it.
     if _, err := os.Stat(filepath.Join(repoRoot(t), "examples", "quickstart", "mytool.toml")); err != nil {
-        t.Errorf("the example the release smoke job runs is missing: %v", err)
+        t.Errorf("the example the docs name is missing: %v", err)
     }
 }
 

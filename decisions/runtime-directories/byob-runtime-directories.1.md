@@ -59,8 +59,10 @@ fall back to `$HOME/.local/state`. On Windows there is no
 spec-blessed fallback, and falling through to `os.UserCacheDir()`
 doesn't help: it returns `%LocalAppData%` verbatim and errors only
 when it's empty. So return an error for a relative `LocalAppData`.
-Test the Windows branch directly (pass `goos` in, or split the
-function), since CI on Linux never reaches it.
+Test the Windows branch on a Windows runner, or inject both `goos`
+and the `isAbs` check: `filepath.IsAbs` follows the host OS, so on
+Linux `C:\Users\me\AppData\Local` looks relative and `goos` alone
+tests nothing real.
 
 Tradeoffs: three path concepts instead of one. Worth it: a
 well-shaped tool can answer "where does X live?" from category
@@ -137,7 +139,7 @@ func stateDir() (string, error) {
 // not in Resolve(). Keeps --version free of filesystem writes.
 // Callers that are about to write call EnsureDir(p) first — e.g.
 // a command that persists auth state runs
-// `paths.EnsureDir(p.State)` then `paths.WriteFileAtomic(...)`
+// `paths.EnsureDir(p.State)` then `atomicfile.Write(...)`
 // (byob-runtime-directories.3).
 func EnsureDir(p string) error { return os.MkdirAll(p, 0o755) }
 ```

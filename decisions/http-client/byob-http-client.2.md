@@ -46,12 +46,12 @@ does **not**: `LimitReader` returns a clean EOF at exactly `max`
 bytes, so an oversized body comes back truncated with a nil error,
 indistinguishable from a complete one. It then fails to parse with an
 opaque error far from the cause, or is written to a response cache as
-a good entry and served as a fresh hit until the TTL runs out. Put one `ReadAllLimit`
-helper in a small dependency-free package that reads `max+1` bytes
-and returns `ErrBodyTooLarge` on overflow, never the partial body,
-and use it at every read site. Pick a ceiling per call site — no
-single default fits both "paginated list of items" and "fetch
-artifact binary".
+a good entry and served as a fresh hit until the TTL runs out. Put
+one `ReadAllLimit` helper in a small dependency-free package that
+reads `max+1` bytes and returns `ErrBodyTooLarge` on overflow, never
+the partial body, and use it at every read site. Pick a ceiling per
+call site — no single default fits both "paginated list of items"
+and "fetch artifact binary".
 
 Tradeoffs: a private transport means the client isn't equivalent to
 `http.DefaultClient` — users who grab the client for ad-hoc scripts

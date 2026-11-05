@@ -61,7 +61,7 @@ func (s *TokenSource) Load(ctx context.Context) (string, error) {
         return v, nil
     }
     if errors.Is(err, keyring.ErrNotFound) || err == nil {
-        return "", errhint.With(ErrNoToken,
+        return "", hint.With(ErrNoToken,
             "run `mytool auth login` to store credentials")
     }
     return "", fmt.Errorf("reading keyring: %w", err)

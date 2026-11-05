@@ -16,10 +16,12 @@ handling. Single-package `cmd/` trees force circular-import gymnastics when
 commands want to share helpers.
 
 Idea: a conventional three-tier layout.
-- `cmd/<bin>/main.go` — ~20 lines. Build factory, call runner, exit with
-  mapped error code.
-- `internal/<bin>cmd/cmd.go` — the runner with error-type → exit-code
-  mapping and any process-global concerns (signal handling, profile flag).
+- `cmd/<bin>/main.go` — ~20 lines. Build the factory and root ctx,
+  then `os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))`.
+- `internal/<bin>cmd/cmd.go` — process-global wiring that outgrows
+  `main` (factory construction, profile flag, build info).
+  Error-type → exit-code mapping lives in `cmdutil.Run`
+  (byob-errors.1), not here.
 - `pkg/cmd/root/root.go` — root cobra command, groups, aggregates features.
 - `pkg/cmd/<feature>/<feature>.go` — one NewCmdXxx per feature, each with
   its own `_test.go`.
@@ -33,17 +35,20 @@ to reach one small helper (an error hint, a repo-layout path, a
 pluralizer, the atomic-write helper) has made the domain depend on the
 CLI. Give each such helper its own leaf package under `internal/`
 (`internal/hint` for byob-errors.2's `ErrHint`), and keep in
-`pkg/cmdutil` only what is the CLI's: the Factory, `FlagError`,
-`ErrSilent`, `ErrCancel`, `ExitCodeError`. The atomic-write helper is
-the usual straggler: domain writers need it, so if it stays in
-`cmdutil` the first package that writes a file drags the dependency
-back. The runner, `internal/<bin>cmd`, is the one `internal/` package
-that legitimately imports `cmdutil` (it maps those errors to exit
-codes), so leave it out of the check:
+`pkg/cmdutil` only what is the CLI's: the Factory, `Run`,
+`FlagError`, `ErrSilent`, `ErrCancel`, `ErrNoResults`,
+`ExitCodeError`. The atomic-write helper is the usual straggler:
+domain writers need it, so if it stays in `cmdutil` the first
+package that writes a file drags the dependency back.
+`internal/<bin>cmd` is the one `internal/` package that legitimately
+imports `cmdutil` (it builds the Factory that `main` hands to the
+root command), so leave it out of the check:
 
 ```
-# must print nothing
-go list -deps $(go list ./internal/... | grep -v '/<bin>cmd$') | grep pkg/cmdutil
+# lists domain packages that reach pkg/cmdutil (diagnostic, not a gate)
+for p in $(go list ./internal/... | grep -v '/<bin>cmd$'); do
+  go list -deps -test "$p" | grep -qE '/pkg/cmdutil( |$)' && echo "$p"
+done
 ```
 
 Tradeoffs: more directories than a flat layout. The flat layout dies around
@@ -52,11 +57,11 @@ Tradeoffs: more directories than a flat layout. The flat layout dies around
 ## Design
 
 ```
-cmd/mytool/main.go               // 20 lines
-internal/mytoolcmd/cmd.go        // Run(ios) int — error→exit-code mapping
+cmd/mytool/main.go               // os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))
+internal/mytoolcmd/cmd.go        // factory wiring, profile flag
 pkg/cmd/root/root.go             // root cobra.Command + groups
 pkg/cmdutil/factory.go           // Factory definition
-pkg/cmdutil/errors.go            // FlagError, FlagErrorf, ErrSilent, ExitCodeError
+pkg/cmdutil/errors.go            // Run, FlagError(f), Err* sentinels, ExitCodeError
 internal/hint/hint.go            // ErrHint, hint.With — leaf, no CLI imports
 pkg/iostreams/iostreams.go       // IOStreams, Test(), ColorScheme
 pkg/cmd/create/create.go         // NewCmdCreate(f, runF)

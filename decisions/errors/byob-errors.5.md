@@ -31,9 +31,9 @@ if err != nil { ... }  // ALWAYS true — interface holds (*FlagError)(nil)
 
 Idea: functions that can fail return `error`, not the concrete type.
 Concrete error *types* are still correct and required — byob-errors.1
-explicitly defines `FlagError` and `SilentError` (plus sentinels like
-`ErrCancel`), and the top-level runner uses `errors.As` to unwrap
-them. The rule applies to
+explicitly defines `FlagError` and `ExitCodeError` (plus sentinels
+like `ErrSilent` and `ErrCancel`), and the top-level runner uses
+`errors.As` to unwrap them. The rule applies to
 the *signature*: return the interface, instantiate the concrete type
 only for the value being constructed.
 
@@ -78,5 +78,6 @@ if err := validate(opts.Flags); err != nil {
 ```
 
 Same rule applies to any function whose only failure mode is one
-sentinel: `func newSilent() error` not `func newSilent() *SilentError`.
+sentinel: it returns `error` (say, `ErrSilent`), never a concrete
+pointer type.
 

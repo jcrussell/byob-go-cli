@@ -39,11 +39,13 @@ finished one. Three rules keep it honest:
   the wrapped error instead of saving.
 - **Run deferred cleanup under `context.WithoutCancel(ctx)`.** Undoing
   a half-made run (deleting the run row created up front, removing a
-  temp dir) happens *because* ctx is cancelled, so cleanup that uses
-  ctx fails instantly. `WithoutCancel` keeps ctx's values (logger,
-  request IDs) and drops the cancellation. Leave the original error
-  as the return value; a cleanup failure is a warning, never a
-  replacement for `context.Canceled`.
+  temp dir) often happens *because* ctx is cancelled, so cleanup that
+  uses ctx fails instantly. `WithoutCancel` keeps ctx's values
+  (logger, request IDs) and drops the cancellation. Trigger it on
+  *any* error, not just `context.Canceled`: a deadline, a failed save
+  or a closed tx (`sql.ErrTxDone`) leaves the same half-made run.
+  Leave the original error as the return value; a cleanup failure is
+  a warning, never a replacement for it.
 - **Partial reports stay honest.** When a loop stops early and still
   prints a summary, count the items it never reached as untouched
   (still present, not checked, not removed), and return the
@@ -98,8 +100,9 @@ func computeRun(ctx context.Context, opts *Options) (retErr error) {
     run, err := s.CreateRun(ctx)
     if err != nil { return err }
     defer func() {
-        if !errors.Is(retErr, context.Canceled) { return }
-        // ctx is already cancelled; keep its values, drop the cancel.
+        if retErr == nil { return }
+        // Any failure leaves a half-made run. ctx may be cancelled;
+        // keep its values, drop the cancel.
         cleanup := context.WithoutCancel(ctx)
         if err := s.DeleteRun(cleanup, run.ID); err != nil {
             fmt.Fprintf(opts.IO.ErrOut, "warning: delete run %d: %v\n", run.ID, err)

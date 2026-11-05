@@ -51,8 +51,11 @@ Tradeoffs:
   huh reports parent-context cancellation as `huh.ErrTimeout` (it
   funnels through the same program-killed path as `WithTimeout`),
   so check `ctx.Err()` first and return that; and Esc / Ctrl-C
-  returns `huh.ErrUserAborted` — map it to the CLI's cancel
-  sentinel (byob-errors.1). The single-field convenience
+  returns `huh.ErrUserAborted`. In raw mode Ctrl-C is a keystroke,
+  not a SIGINT, so the root ctx never cancels; map the abort to an
+  interrupt (`&cmdutil.ExitCodeError{Code: 130}`), not `ErrCancel`,
+  which exits 0 under byob-errors.1's Policy B. Only an explicit
+  "no" declines. The single-field convenience
   `huh.Run(field)` has no ctx variant; wrap the field as
   `huh.NewForm(huh.NewGroup(field))` to reach `RunWithContext`.
   (Edge: under `TERM=dumb` huh auto-switches to accessible mode,
@@ -86,7 +89,8 @@ func NewLive(io *iostreams.IOStreams) Prompter { return &live{io: io} }
 
 // mapRunErr translates huh's sentinels into the CLI's contract: parent
 // cancellation is ctx.Err() (huh reports it as ErrTimeout, so ask the
-// context first), Esc/Ctrl-C is the cancel sentinel (byob-errors.1).
+// context first), and Esc/Ctrl-C is an interrupt, never a decline
+// (byob-errors.1). A declined Confirm returns false, not an error.
 func mapRunErr(ctx context.Context, err error) error {
     switch {
     case err == nil:
@@ -94,7 +98,7 @@ func mapRunErr(ctx context.Context, err error) error {
     case ctx.Err() != nil:
         return ctx.Err()
     case errors.Is(err, huh.ErrUserAborted):
-        return cmdutil.ErrCancel
+        return &cmdutil.ExitCodeError{Code: 130} // 128+SIGINT
     default:
         return err
     }

@@ -85,9 +85,9 @@ for this specific project.
   mutate in memory inside the test. Forbid the behavior, not one
   spelling: a brief that banned only `git checkout` was followed
   with `git restore`.
-- **`CLAUDE.md` is just `@AGENTS.md`.** Other agent tools read
-  `AGENTS.md` as-is and don't follow `@` imports, so `AGENTS.md`
-  holds the full guidance and `CLAUDE.md` only imports it.
+- **Make `CLAUDE.md` just `@AGENTS.md`.** Other agent tools read
+  `AGENTS.md` as-is and don't follow `@` imports, so keep the full
+  guidance in `AGENTS.md` and have `CLAUDE.md` only import it.
 - **`bd` rewrites its own block in those files.** `bd init` and
   `bd` upgrades insert or refresh a generated section, including a
   "work is not done until `git push` succeeds" rule. If your

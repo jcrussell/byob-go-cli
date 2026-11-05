@@ -14,8 +14,8 @@ labels:
 
 Problem: `mytool export --output DIR [--clean]` writes a tree of files
 into a directory the user names, and `--clean` removes what's stale.
-Neither half can be trusted to guess what's safe. In the field, a
-downstream CLI went through four failures:
+Neither half can be trusted to guess what's safe. In the field, two
+downstream CLIs went through four failures between them:
 
 - `export -o site` was pointed at a source directory. It replaced an
   uncommitted edit with the embedded copy and exited 0.
@@ -23,9 +23,9 @@ downstream CLI went through four failures:
   added. `export -o data --clean` then saw the tool's marker file,
   took it at its word and called `RemoveAll` on `data/`, deleting the
   large committed inputs with it. Sniffing lists are never complete.
-- An earlier `--clean` removed the previous site *before* writing. A
-  run interrupted partway left neither the old site nor a whole new
-  one (and, under an exit policy since fixed, exited 0).
+- An earlier `--clean` removed the whole previous site *before*
+  writing. A run interrupted partway left neither the old site nor a
+  whole new one (and, under an exit policy since fixed, exited 0).
 - The marker was written through the atomic-write helper. A crash
   stranded its temp file, which made the directory non-empty without
   a marker, so every later export refused it.
@@ -49,13 +49,15 @@ written.
   Refuse a non-empty directory with no manifest, or with one that
   doesn't parse (an unknown header, unsorted lines, or `..` paths).
   The error says how to recover. Make the check in `Validate`, before
-  any side effect (byob-input-validation.5). An unreadable directory
-  is an I/O error and exits 1. Never treat it as empty.
-- **Manifest first and last.** Before writing, atomically write a
-  manifest listing the previous paths ∪ the planned paths. After
-  writing, rewrite it as the planned paths (plus surviving leftovers
-  without `--clean`). A run stopped anywhere leaves a manifest that
-  covers everything on disk.
+  any side effect (byob-input-validation.5). `Stat` first: a path
+  that exists and isn't a directory is a refusal too (exit 2), not a
+  raw `ENOTDIR` from `ReadDir`. An unreadable directory is an I/O
+  error and exits 1. Never treat it as empty.
+- **Manifest first and last.** Before cleaning or writing, atomically
+  write a manifest listing the previous paths ∪ the planned paths.
+  After writing, rewrite it as the planned paths (plus surviving
+  leftovers without `--clean`). A run stopped anywhere leaves a
+  manifest that covers everything on disk.
 - **Never write over what nothing listed.** If a planned path would
   overwrite, or pass through, a file the previous manifest doesn't
   list, refuse. Recording it would license a later `--clean` to delete
@@ -64,9 +66,12 @@ written.
   previous manifest lists and this plan doesn't write, reached through
   real directories only (`Lstat` each component and never follow a
   symlinked directory). Then it removes the directories that left
-  empty, deepest first, with `rmdir` rather than `RemoveAll`.
-  `--dry-run` (which requires `--clean`) prints exactly that list from
-  the same function and changes nothing.
+  empty, deepest first, with `rmdir` rather than `RemoveAll`. Remove
+  leftovers before writing, or a path that turns from file to
+  directory never converges; without `--clean`, refuse a leftover in
+  a planned path's way with a hint naming `--clean`. `--dry-run`
+  (which requires `--clean`) prints exactly that list from the same
+  function and changes nothing.
 - **Recognize your own litter by exact name.** Give the atomic-write
   helper (byob-runtime-directories.3) a tool-specific temp prefix,
   `.mytool-tmp-` followed by digits, and match that exact shape.
@@ -90,10 +95,17 @@ const manifestName, manifestHeader = ".mytool-output", "mytool output manifest 1
 var ErrForeignDir = errors.New("output directory is not one mytool may write into")
 
 func RefuseForeignDir(dir string) error {
-    ents, err := os.ReadDir(dir)
+    info, err := os.Stat(dir)
     if errors.Is(err, fs.ErrNotExist) {
         return nil
     }
+    if err != nil {
+        return fmt.Errorf("stat output dir: %w", err) // I/O: exit 1
+    }
+    if !info.IsDir() {
+        return fmt.Errorf("%w: %q is not a directory", ErrForeignDir, dir) // exit 2
+    }
+    ents, err := os.ReadDir(dir)
     if err != nil {
         return fmt.Errorf("read output dir: %w", err) // I/O: exit 1, never "empty"
     }
@@ -118,7 +130,7 @@ func manifestEntry(rel string) bool {
         path.Clean(rel) == rel && filepath.IsLocal(filepath.FromSlash(rel))
 }
 
-// Write: manifest(prev ∪ planned) → files → [clean: remove prev − planned,
-// then rmdir emptied dirs deepest-first] → manifest(planned).
+// Write: manifest(prev ∪ planned) → [clean: remove prev − planned,
+// rmdir emptied] → files → manifest(planned).
 ```
 

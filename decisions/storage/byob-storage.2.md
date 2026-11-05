@@ -25,7 +25,9 @@ two fields — `Driver string` and `DSN string` — populated from env
 vars (`DB_DRIVER`, `DB_DSN`) or TOML keys. The storage factory reads
 them, calls `sql.Open`, and dispatches to the per-backend constructor.
 Each driver parses its own DSN in whatever format it prefers; byob
-code never touches string-level parsing.
+code never touches string-level parsing. The one exception is
+sqlite, whose DSN is a bare path: `Open` appends the pragmas it owns
+and refuses a `?` in the path (byob-storage.1).
 
 Tradeoffs: users set two env vars / TOML keys instead of one URL. In
 return: no scheme bikeshedding, no re-parsing edge cases, and the
@@ -60,9 +62,10 @@ func Open(ctx context.Context, cfg config.DB) (Store, error) {
 Sample DSNs:
 
 ```
-# sqlite on disk
+# sqlite on disk: the DSN is a bare path; Open owns the pragmas
+# (byob-storage.1) and refuses a '?'
 DB_DRIVER=sqlite
-DB_DSN=file:state.db?_pragma=journal_mode(WAL)
+DB_DSN=state.db
 
 # postgres
 DB_DRIVER=pgx

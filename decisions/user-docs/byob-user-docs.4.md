@@ -57,13 +57,13 @@ it shouldn't be in. Two traps from the field:
   churn and belong in the excludes. "Other" should come out empty; if
   it doesn't, a type is missing.
 
-The excludes are `^`-anchored on the commit subject, while the group
-regexps use goreleaser's documented `^.*?type` form (a group sees the
-whole changelog line, prefix included), so `fix(ci):` stays in Bug
-fixes even though `ci` is excluded. Note that an excluded type's breaking form
-(`refactor!:`) is dropped too, before grouping; if you use `!` on
-internal types to flag user-visible breakage, drop the `!?` from those
-excludes.
+Groups, like excludes, match the commit subject only, so anchor both
+with `^` and the same optional-scope, optional-bang shape. Then
+`fix(ci):` stays in Bug fixes even though `ci` is excluded. An
+unanchored `^.*?feat` would also file `revert: feat: x` under
+Features. Note that an excluded type's breaking form (`refactor!:`)
+is dropped too, before grouping; if you use `!` on internal types to
+flag user-visible breakage, drop the `!?` from those excludes.
 
 Verify offline, not with a dry run. `goreleaser release --snapshot`
 skips the changelog pipe entirely, so a snapshot dry run passes
@@ -102,21 +102,21 @@ changelog:
       - Merge pull request
       - Merge branch
   groups:
-    # '^.*?' because a group sees the whole changelog line. [^)]+ so a
-    # scope with '/' or ',' still matches.
+    # Anchored like the excludes: a group sees only the subject. [^)]+
+    # so a scope with '/' or ',' still matches.
     - title: 'Breaking changes'
-      regexp: '^.*?\w+(\([^)]+\))?!:.+$'
+      regexp: '^\w+(\([^)]+\))?!:'
       order: 0
     - title: 'Features'
-      regexp: '^.*?feat(\([^)]+\))??!?:.+$'
+      regexp: '^feat(\([^)]+\))?!?:'
       order: 1
     - title: 'Bug fixes'
-      regexp: '^.*?fix(\([^)]+\))??!?:.+$'
+      regexp: '^fix(\([^)]+\))?!?:'
       order: 2
     - title: 'Performance'
-      regexp: '^.*?perf(\([^)]+\))??!?:.+$'
+      regexp: '^perf(\([^)]+\))?!?:'
       order: 3
-    - title: 'Other'   # should be empty; a non-empty Other means a missing type
+    - title: 'Other'   # should come out empty; if not, a type is missing
       order: 999
 ```
 

@@ -53,8 +53,8 @@ exit 2. A `stat` or `ReadDir` failure such as permission denied means
 the environment failed: return it unwrapped and exit 1. Wrapping
 every error from the check in `FlagErrorf` tells a script that
 retries on 1 and fixes arguments on 2 to do the wrong thing. Give the
-refusals a sentinel the I/O errors don't match (an `Is` method on a
-small refusal type), and test both directions.
+refusals a sentinel the I/O errors don't match (wrap it with `%w`,
+as byob-runtime-directories.6 does), and test both directions.
 
 The same ordering rule applies past `Validate()`: inside the
 runFunc, **do the lookup that can fail before the first side
@@ -113,21 +113,18 @@ classes apart:
 
 ```go
 // internal/export/outputdir.go
+// The full check is byob-runtime-directories.6's; its shape:
 var ErrForeignDir = errors.New("output directory is not one mytool may write into")
-
-type refusal struct{ msg string }
-
-func (e *refusal) Error() string        { return e.msg }
-func (e *refusal) Is(target error) bool { return target == ErrForeignDir }
 
 func RefuseForeignDir(dir string) error {
     info, err := os.Stat(dir)
     if errors.Is(err, fs.ErrNotExist) { return nil }
-    if err != nil { return fmt.Errorf("stat %q: %w", dir, err) } // I/O: exit 1
+    if err != nil { return fmt.Errorf("stat output dir: %w", err) } // I/O: exit 1
     if !info.IsDir() {
-        return &refusal{fmt.Sprintf("output path %q is not a directory", dir)}
+        return fmt.Errorf("%w: %q is not a directory", ErrForeignDir, dir)
     }
-    // ... ReadDir errors returned as-is; "no marker file" is a refusal ...
+    // ... ReadDir errors returned as-is; no valid manifest
+    // (byob-runtime-directories.6) is a refusal ...
     return nil
 }
 

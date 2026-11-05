@@ -50,11 +50,13 @@ file bytes. Hashing file bytes alone is safe only when the env layer
 is limited to display/output knobs that can't affect derived data;
 if an env var can change a compute input, fold the resolved values
 into the fingerprint or the staleness guarantee is silently gone.
-Either way, an env override passes the same validation as the file
-value it replaces. The env layer usually wins without going through
-`Validate()`, so a value the file would be refused for (a
-below-floor knob, `NaN`) reaches the compute step and is then
-fingerprinted as if it were legitimate (byob-input-validation.6).
+Either way, an env override must face the same guards as the file
+value (route it through `Validate`, or duplicate the guards; the
+field version ignored an out-of-range env value rather than refusing
+it). The env layer usually wins without going through `Validate()`,
+so a value the file would be refused for (a below-floor knob, `NaN`)
+reaches the compute step and is then fingerprinted as if it were
+legitimate (byob-input-validation.6).
 
 **Derived rows belong to a run.** Each compute run gets a run row
 stamped with the hash, and every result row carries that run's ID.

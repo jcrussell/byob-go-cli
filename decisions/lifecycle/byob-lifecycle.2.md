@@ -36,8 +36,8 @@ or tenth Ctrl-C does nothing. Call `stop()` as soon as the first
 signal lands: a goroutine that waits on `ctx.Done()` and then calls
 `stop()` restores the default disposition, and the next Ctrl-C kills
 the process with the conventional 130. Keep the `defer stop()` as
-well; it releases the registration on a clean exit, and calling
-`stop` twice is harmless.
+well for any path that returns from `main` (`os.Exit` skips defers);
+calling `stop` twice is harmless.
 
 Tradeoffs: the catch is that your runFuncs and everything they call
 must actually thread `ctx` through (see byob-lifecycle.1). If they don't,
@@ -46,8 +46,8 @@ it covers every long loop, not just the calls that take a ctx: a
 directory walk, a sweep over cached files, or a compute pass that
 never checks `ctx.Err()` runs to completion after the first Ctrl-C.
 Without the `stop()` goroutine above it cannot be interrupted at all:
-in the field a cache-prune sweep with no ctx check ran to completion
-however many times the user pressed Ctrl-C. Check `ctx.Err()` once
+a review found a cache-prune sweep that checked no ctx, which no
+number of Ctrl-Cs could stop. Check `ctx.Err()` once
 per item in any loop whose length depends on the data.
 
 The second-Ctrl-C escape hatch only restores what the process started
@@ -78,9 +78,7 @@ func main() {
     }()
 
     root := pkgcmd.NewCmdRoot(factory.New())
-    if err := root.ExecuteContext(ctx); err != nil {
-        os.Exit(exitCodeFor(err))
-    }
+    os.Exit(cmdutil.Run(ctx, root, os.Args[1:])) // byob-errors.1
 }
 ```
 

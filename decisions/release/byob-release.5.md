@@ -20,10 +20,17 @@ Go version.
 Idea: `.github/workflows/release.yml` triggers on `v*` tag push.
 Steps:
 
-1. `actions/checkout@v4` with `fetch-depth: 0` (goreleaser needs
-   full git history for `git describe`).
-2. `actions/setup-go@v5` pinned to the project's current Go version.
-3. `goreleaser/goreleaser-action@v6` running `release --clean`.
+1. `actions/checkout` with `fetch-depth: 0` (goreleaser needs full
+   git history for `git describe`).
+2. `actions/setup-go` with `go-version-file: go.mod`, so the release
+   builds with the toolchain the module declares.
+3. `goreleaser/goreleaser-action` running `release --clean`, with
+   goreleaser itself pinned to an exact `version:` (`latest`, or a
+   range like `~> v2`, rebuilds an old tag with whatever shipped
+   since).
+
+Pin all three actions by commit SHA (byob-security.5), with the same
+SHAs as the CI workflow (byob-security.2).
 
 The workflow needs `GITHUB_TOKEN` (automatic) for release creation
 and archive upload, and `HOMEBREW_TAP_TOKEN` (manual secret) if a
@@ -34,9 +41,10 @@ itself exports `.beads/issues.jsonl`) are attached as **separate**
 workflow steps that upload to the same GitHub release after
 goreleaser finishes — don't try to make goreleaser manage them.
 
-Tradeoffs: the workflow is declarative and re-runnable. The runner's
-Go version is pinned in the YAML, so an old release tag rebuilt
-months later still uses its original toolchain. Only caveat: a tag
+Tradeoffs: the workflow is declarative and re-runnable. Go's version
+comes from the tagged `go.mod` and goreleaser's from the YAML, so an
+old release tag rebuilt months later still uses its original
+toolchain. Only caveat: a tag
 accidentally pushed triggers a publish. Use a release branch
 convention if that's a concern.
 
@@ -56,13 +64,13 @@ jobs:
   goreleaser:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.24' }
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with: { go-version-file: go.mod }
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
-          version: latest
+          version: v2.14.1 # exact, never latest or a range
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

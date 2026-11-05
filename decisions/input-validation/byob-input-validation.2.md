@@ -117,14 +117,21 @@ func decodeStrict(r io.Reader, v any) error {
         }
         return err
     }
-    var extra any
-    if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-        if err == nil {
+    // A trailing empty document ("a: 1\n---\n") decodes as nil and
+    // is not a second document; anything non-nil is.
+    for {
+        var extra any
+        err := dec.Decode(&extra)
+        if errors.Is(err, io.EOF) {
+            return nil
+        }
+        if err != nil {
+            return err
+        }
+        if extra != nil {
             return ErrMultipleDocuments
         }
-        return err
     }
-    return nil
 }
 
 func Load(r io.Reader) (*Config, error) {

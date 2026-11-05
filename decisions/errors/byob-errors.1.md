@@ -16,10 +16,11 @@ cleanup. Commands that always return `exit 1` give scripts no signal about
 what went wrong.
 
 Idea: commands return errors. Define a small vocabulary of error types or
-sentinels — `FlagError` (bad flags), `SilentError` (already printed,
-suppress), `ErrCancel` (user declined a prompt), `NoResultsError` (empty, not
-failure). A top-level runner `Run(ctx, root, args) int` unwraps these and returns
-distinct exit codes. Commands stay oblivious to exit codes.
+sentinels — `FlagError` (bad flags), `ErrSilent` (already printed,
+suppress), `ErrCancel` (user declined a prompt), `ErrNoResults`
+(empty, not failure; exit 3). A top-level runner
+`cmdutil.Run(ctx, root, args) int` unwraps these and returns distinct
+exit codes. Commands stay oblivious to exit codes.
 
 For runtime validation of flag *values* — e.g., `--port` must be 1-65535,
 `--format` must be one of `json|yaml|table` — pair `*FlagError` with a
@@ -56,7 +57,11 @@ tests.
   check produces. Test the root ctx, not `errors.Is(err,
   context.Canceled)`: a command's own child context timing out or
   being cancelled is an ordinary failure and exits 1. Callers see one
-  code for "a person stopped this".
+  code for "a person stopped this". When interrupted, still print the
+  error unless it is *only* context errors (`onlyCancel` below): a
+  per-item loop returns `errors.Join(failures..., ctx.Err())`, and an
+  `errors.Is(err, context.Canceled)` guard matches the ctx member and
+  hides the real failures.
 - **Policy B — declining is success, interrupting is failure.** A
   declined prompt is a deliberate choice, so `ErrCancel` exits 0. A
   Ctrl-C is not: the error falls through to the generic arm, is
@@ -64,6 +69,11 @@ tests.
   that prints a fixed "interrupted" line: a per-item loop interrupted
   after real failures returns `errors.Join(failures..., ctx.Err())`,
   and an arm matching on `errors.Is` swallows those failures.
+  Beware prompts: a raw-mode prompt reads Ctrl-C as a keystroke, not
+  a SIGINT, so the root ctx never cancels (huh returns
+  `ErrUserAborted`, for Esc too). Map that to an interrupt
+  (`&ExitCodeError{Code: 130}`), not `ErrCancel`, or a Ctrl-C at a
+  prompt exits 0. Only an explicit "no" declines.
 
 Under either policy, an interrupted run must not exit 0: `mytool
 export && deploy` must not ship a half-written site. And the reverse:
@@ -91,8 +101,9 @@ func FlagErrorf(format string, args ...any) error {
     return &FlagError{Err: fmt.Errorf(format, args...)}
 }
 
-var ErrSilent = errors.New("silent")   // already reported; just exit 1
-var ErrCancel = errors.New("cancel")   // user declined a prompt
+var ErrSilent = errors.New("silent")        // already reported; just exit 1
+var ErrCancel = errors.New("cancel")        // user declined a prompt
+var ErrNoResults = errors.New("no results") // empty, not failure; exit 3
 
 // ExitCodeError propagates a specific exit code — a wrapped child
 // process's, or a domain outcome's — without printing anything.
@@ -105,7 +116,10 @@ func (e *ExitCodeError) Error() string { return fmt.Sprintf("exit %d", e.Code) }
 //       return cmdutil.FlagErrorf("--port must be 1-65535, got %d", opts.Port)
 //   }
 
-const exitCancel = 130 // 128+SIGINT; never 2, which means "usage"
+const (
+    exitNoResults = 3
+    exitCancel    = 130 // 128+SIGINT; never 2, which means "usage"
+)
 
 // Run uses Policy A. ctx is the root ctx from signal.NotifyContext.
 func Run(ctx context.Context, root *cobra.Command, args []string) int {
@@ -117,7 +131,8 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
     if ctx.Err() != nil {
         // The user interrupted. Print a raced real failure, but let
         // cancellation decide the code.
-        if !errors.Is(err, context.Canceled) && !errors.As(err, new(*ExitCodeError)) {
+        if !onlyCancel(err) && !errors.Is(err, ErrSilent) &&
+            !errors.As(err, new(*ExitCodeError)) {
             fmt.Fprintln(os.Stderr, "error:", err)
         }
         fmt.Fprintln(os.Stderr, "cancelled")
@@ -128,6 +143,8 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         return exitCancel // Policy B: return 0
     case errors.Is(err, ErrSilent):
         return 1
+    case errors.Is(err, ErrNoResults):
+        return exitNoResults // the command already said what it found
     case errors.As(err, new(*FlagError)):
         fmt.Fprintln(os.Stderr, err)
         return 2
@@ -139,6 +156,23 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
     // A child ctx's context.Canceled lands here: an ordinary failure.
     fmt.Fprintln(os.Stderr, "error:", err)
     return 1
+}
+
+// onlyCancel reports whether err is nothing but context errors. A
+// join of real failures and ctx.Err() is not, so it still prints.
+func onlyCancel(err error) bool {
+    switch e := err.(type) {
+    case interface{ Unwrap() []error }:
+        for _, m := range e.Unwrap() {
+            if !onlyCancel(m) {
+                return false
+            }
+        }
+        return true
+    case interface{ Unwrap() error }:
+        return onlyCancel(e.Unwrap())
+    }
+    return err == context.Canceled || err == context.DeadlineExceeded
 }
 ```
 

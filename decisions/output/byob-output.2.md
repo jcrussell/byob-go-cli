@@ -25,7 +25,9 @@ Compile `--jq` and `--template` while the flags are validated
 (`PreRunE`), not when the output is written. A syntax error is then
 a `FlagError` that exits 2 before any work runs (byob-errors.1),
 instead of a generic exit 1 after a long compute has finished and
-saved. The writer reuses the compiled query or template.
+saved. The writer reuses the compiled query or template. For jq that
+means `gojq.Compile`, not just `gojq.Parse`: `Parse` accepts a call to
+an undefined function or variable, which then fails only at run time.
 
 Tradeoffs: maintaining the JSON schema is a contract. Version it if needed.
 Alternative: `--output=json` that emits a fixed shape — simpler but less
@@ -53,7 +55,11 @@ if exp.JQ != "" {
     if err != nil {
         return cmdutil.FlagErrorf("invalid --jq expression: %w", err)
     }
-    exp.query = q // writeJSON runs this; it never re-parses
+    code, err := gojq.Compile(q) // Parse alone accepts undefined funcs/vars
+    if err != nil {
+        return cmdutil.FlagErrorf("invalid --jq expression: %w", err)
+    }
+    exp.code = code // *gojq.Code; writeJSON runs it, never re-parses
 }
 
 // in runFunc:
@@ -62,7 +68,7 @@ if opts.JSON != nil {
     for _, it := range items {
         data = append(data, it.ExportData(opts.JSON))
     }
-    return writeJSON(opts.IO.Out, data, opts.JQ, opts.Template)
+    return writeJSON(opts.IO.Out, data, exp.code, exp.tmpl) // compiled in PreRunE
 }
 // else fall through to table renderer
 ```

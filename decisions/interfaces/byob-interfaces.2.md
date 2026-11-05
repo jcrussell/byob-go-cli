@@ -53,10 +53,10 @@ no external use were wrong. The reasons that generalize:
   it.** `errors.Is` is the only way to consume one, so it stays
   exported.
 - **`deadcode` can misreport methods as reachable.** Its RTA
-  analysis counts a method live when its receiver type is ever
-  converted to an interface and any interface call in the program
-  has a matching signature, so a `func() bool` method with zero
-  references reads as used. Sweep methods separately by
+  analysis marks *every* exported method of any type converted to an
+  interface as reachable ("potentially callable via reflection"), so
+  an exported method with zero references reads as used once its
+  type is ever stored in an `any`. Sweep methods separately by
   counting `.Name` selector uses, in production and test files.
 
 A symbol with no callers at all shouldn't be unexported. That only

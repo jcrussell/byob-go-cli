@@ -23,16 +23,18 @@ rejected in review for two reasons:
   function's sum of *the same slice*, because the loader built the
   checked graph from the facts it handed the checks. Perturbing a
   quarter of the amounts by large sums produced passes and exit 0.
-- Checks whose population was empty, because no record carried the
-  field yet, reported pass. "It passed" and "there was nothing to
-  test" are different claims, and the second was reported as the
-  first.
+- The checks saw only one partition of the data, so moving records
+  into a neighbouring partition removed a large share of the
+  published total while verify reported clean.
 
 There's also a pull in the other direction. A gate that stays red
 until someone finishes unrelated work gets commented out.
 
 Idea: five statuses, decided in one place, and an exit code that
-doesn't lie.
+doesn't lie. The `vacuous` status is designed in from the start: a
+check whose population is empty, because no record carries the field
+yet, must not report pass. "It passed" and "there was nothing to
+test" are different claims.
 
 | Status    | Meaning |
 |-----------|---------|
@@ -69,11 +71,11 @@ doesn't lie.
   against something the producer didn't make, such as re-parsing the
   verbatim source token or confirming that a stored offset still
   points at it.
-- **Exit codes are fixed.** 0 clean. A dedicated constant (say 3) for
-  "report not clean", meaning a fail, an error, a stale declaration,
-  or vacuous under `--strict`. 1 when no report could be produced. 2
-  for bad flags (byob-errors.1). Never the failure count (see
-  byob-errors.6).
+- **Exit codes are fixed.** 0 clean. A dedicated constant (say 4,
+  clear of byob-errors.1's `ErrNoResults` 3) for "report not clean",
+  meaning a fail, an error, a stale declaration, or vacuous under
+  `--strict`. 1 when no report could be produced. 2 for bad flags
+  (byob-errors.1). Never the failure count (see byob-errors.6).
 - **The report is data.** `--json` emits the full report on Out
   (byob-output.2). The human summary goes to ErrOut. Pin the
   per-check verdicts over the committed corpus as a small
@@ -119,7 +121,7 @@ func (c conclusion) result() Result {
 
 type vacancy struct{ reason, retiredBy string } // retiredBy: the work item, never empty
 
-const exitReportNotClean = 3 // fixed: a count would wrap at 256
+const exitReportNotClean = 4 // fixed: a count would wrap at 256; 3 is ErrNoResults
 
 func (r *Report) Failed() bool {
     return r.Counts.Fail > 0 || r.Counts.Error > 0 ||

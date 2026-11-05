@@ -70,9 +70,11 @@ that would accept it. A person reads the diff before running it.
 
 - A test checks that the fixture list in code matches the fixture
   directory on disk, both ways. An unlisted file is never checked.
-- Fixtures copied from a real artifact must still match their source
-  byte for byte. The failure says "re-copy it", not "adjust whatever
-  fails".
+- Fixtures copied from an upstream input artifact (a captured source
+  page or extraction) must still match it byte for byte. The failure
+  says "re-copy it", not "adjust whatever fails". Fixtures derived
+  from your own output are a declared subset, held to the contract,
+  not to its bytes.
 - Fixtures for code in another language (an embedded frontend, a
   WASM bridge) are *generated* from the Go code that produces the
   real data, by the same entry points the exporter calls. If someone

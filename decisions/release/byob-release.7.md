@@ -57,18 +57,23 @@ of their own because the linter states them on every violation:
   of the type (`func (s *Store)`), so a type's methods scan like
   math and the binding never needs re-parsing.
 
-Three hygiene settings every target ends up needing:
+Three hygiene points every target runs into:
 
-- **Exclude vendored non-Go trees.** golangci-lint's default skip
-  list doesn't include `node_modules`. A frontend toolchain's npm
-  dependency can ship a stray `.go` file, and the linter reports on
-  code you neither own nor build. List `node_modules` under
-  `exclusions.paths` for **both** `linters` and `formatters`.
-- **Exempt SA5011 in tests only.** `if x == nil { t.Fatal(...) }`
-  followed by `x.Field` is correct: `t.Fatal` ends the goroutine via
-  `runtime.Goexit`. staticcheck's nil-flow analysis doesn't model
-  that and reads the guard as evidence `x` may be nil. Scope the
-  exclusion to `_test.go` so production code keeps the check.
+- **Exclude vendored non-Go trees.** A frontend toolchain's npm
+  dependency can ship a stray `.go` file under `node_modules`, and
+  `go test ./...`, `go vet` and the linter all trip over code you
+  neither own nor build. On Go 1.25+, put `ignore ./node_modules` in
+  `go.mod`: every `./...` pattern skips it, so one line fixes `go
+  list`, `go test`, `go vet` and golangci-lint at once. On older Go,
+  fall back to listing `node_modules` under `exclusions.paths` for
+  **both** `linters` and `formatters`.
+- **Don't exempt SA5011 in tests.** staticcheck already knows
+  `t.Fatal` on a `*testing.T` never returns, so `if x == nil {
+  t.Fatal(...) }` then `x.Field` is clean. A blanket `_test.go`
+  exclusion only hides real nil dereferences after `t.Errorf`. If a
+  false positive does appear through a `testing.TB` helper, add a
+  `return` after `tb.Fatal`, or a line-level
+  `//nolint:staticcheck // <reason>`.
 - **One version pin, read everywhere.** Put the golangci-lint version
   in a `.golangci-version` file (`v2.11.4`). CI reads it into the
   lint action's `version:` input, and `make lint` compares it with
@@ -121,7 +126,8 @@ linters:
         - shadow
 
   exclusions:
-    # npm's tree (a frontend lint/build gate) can carry stray .go files.
+    # npm's tree can carry stray .go files. Prefer `ignore ./node_modules`
+    # in go.mod (Go 1.25+); this is the fallback for older Go.
     paths:
       - node_modules
     rules:
@@ -131,11 +137,6 @@ linters:
         linters:
           - noctx
           - govet
-      # `if x == nil { t.Fatal(...) }` then x.F: t.Fatal never returns,
-      # but staticcheck's nil-flow analysis doesn't know that.
-      - path: _test\.go
-        linters: [staticcheck]
-        text: "SA5011"
 
 formatters:
   enable:

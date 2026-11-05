@@ -39,7 +39,10 @@ directory* instead and re-check containment. Go 1.24 also adds
 sandbox — use that where applicable.
 
 When not to use: paths the user never controls (constants, embedded
-assets). The seam is untrusted input, not paths in general.
+assets). The seam is untrusted input, not paths in general. Nor for
+an output directory the user may place anywhere: containment would
+refuse legitimate targets, so use byob-runtime-directories.6's
+ownership check instead.
 
 ## Design
 

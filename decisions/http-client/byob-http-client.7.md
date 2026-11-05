@@ -82,11 +82,13 @@ complete returns an error, never `(partialRows, nil)`. The page cap,
 the unproven repeat, and the ambiguous at-cap case all fail.
 
 When the API offers a total-count query, a cheap cross-check (fetched
-== reported total) turns any residual pagination bug from silent data
-loss into a visible error. The count must be comparable to what you
-counted: compare it against **raw** rows returned, never against a
-count taken *after* client-side filtering (dropped null geometries,
-deduped IDs). Every layer with a single filtered row would otherwise
+== reported total) should turn any residual pagination bug from silent
+data loss into a visible error; it is untested in the field. The count
+must be comparable to what you counted: compare it against the
+**unique pre-filter IDs** you saw, not a sum of raw page counts (an
+offset that lands mid-clamp re-fetches rows and double-counts), and
+never a count taken *after* client-side filtering (dropped null
+geometries). Every layer with a single filtered row would otherwise
 look truncated, and a "fix" that loosens the check hides real
 truncation.
 
@@ -113,47 +115,51 @@ class whose only symptom is numbers that are quietly too small.
 ## Design
 
 ```go
-var ourCap = 5000        // requested page size; a var so tests can shrink it
-const maxPages = 200      // runaway backstop, not a tuning knob
+const defaultPageSize = 5000 // production's ourCap; tests pass a small one
+const maxPages = 200         // runaway backstop, not a tuning knob
 
 var errTruncated = errors.New("refusing to store a truncated result")
 
-var all []Row
-seen := map[string]bool{}
-offset := 0
-for page := 0; ; page++ {
-    if page >= maxPages {
-        return nil, fmt.Errorf("exceeded %d pages (%d rows fetched), aborting", maxPages, len(all))
-    }
-    // rows = post-filter; raw = as-returned; more = nil when the server omitted the flag.
-    rows, raw, more, err := fetchPage(ctx, client, endpoint, offset, ourCap)
-    if err != nil { return nil, err }
+// fetchAll takes the page size as a parameter, not a package var, so
+// a test can shrink it without mutating shared state (byob-testing.1).
+func fetchAll(ctx context.Context, client *http.Client, endpoint string, ourCap int) ([]Row, error) {
+    var all []Row
+    seen := map[string]bool{}
+    offset := 0
+    for page := 0; ; page++ {
+        if page >= maxPages {
+            return nil, fmt.Errorf("exceeded %d pages (%d rows fetched), aborting", maxPages, len(all))
+        }
+        // rows = post-filter; raw = as-returned; more = nil when the server omitted the flag.
+        rows, raw, more, err := fetchPage(ctx, client, endpoint, offset, ourCap)
+        if err != nil { return nil, err }
 
-    fresh := 0
-    for _, r := range rows {
-        if !seen[r.ID] { seen[r.ID] = true; all = append(all, r); fresh++ }
-    }
+        fresh := 0
+        for _, r := range rows {
+            if !seen[r.ID] { seen[r.ID] = true; all = append(all, r); fresh++ }
+        }
 
-    switch {
-    case raw == 0:
-        return all, nil
-    case more != nil && !*more:
-        return all, nil
-    case len(rows) > 0 && fresh == 0: // repeated page: server ignores the offset
-        if more != nil && *more {
-            return nil, fmt.Errorf("%w: server repeats pages but says more remain", errTruncated)
+        switch {
+        case raw == 0:
+            return all, nil
+        case more != nil && !*more:
+            return all, nil
+        case len(rows) > 0 && fresh == 0: // repeated page: server ignores the offset
+            if more != nil && *more {
+                return nil, fmt.Errorf("%w: server repeats pages but says more remain", errTruncated)
+            }
+            serverCap, err := fetchServerCap(ctx, client, endpoint) // lazy: only here
+            if err != nil {
+                return nil, fmt.Errorf("%w: server page cap unknown: %w", errTruncated, err)
+            }
+            // raw is page one's count, re-served.
+            if clamped(raw, serverCap, ourCap) {
+                return nil, fmt.Errorf("%w: %d rows hits the page cap", errTruncated, raw)
+            }
+            return all, nil
         }
-        serverCap, err := fetchServerCap(ctx, client, endpoint) // lazy: only here
-        if err != nil {
-            return nil, fmt.Errorf("%w: server page cap unknown: %w", errTruncated, err)
-        }
-        // raw is page one's count, re-served.
-        if clamped(raw, serverCap, ourCap) {
-            return nil, fmt.Errorf("%w: %d rows hits the page cap", errTruncated, raw)
-        }
-        return all, nil
+        offset += raw // raw count, NOT len(rows) — filtered rows still advance the cursor
     }
-    offset += raw // raw count, NOT len(rows) — filtered rows still advance the cursor
 }
 
 // clamped reports whether a page of raw rows may have been cut off by

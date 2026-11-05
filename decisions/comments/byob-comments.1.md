@@ -13,15 +13,15 @@ labels:
 
 Problem: a comment is a claim that nothing compiles or tests. In the
 field, a downstream CLI ran repeated review passes over its own
-recent work and classified every finding by why the text had gone
-false. Almost none were code defects. The reviews were reading prose.
-The largest share were comments restating a rule that had since
-changed in *another* file. Its author never saw the comment, because
-the edit that falsified it was somewhere else. Next came comments that
-were never true when written, then numbers that had drifted, then
-history ("found by review", "an earlier version said…"). A
-`.go` path in a comment went stale the moment the symbol moved. A
-count of handlers or rules went stale on the next commit.
+recent work and classified the false text it found by cause. About a
+third were restatements of a rule that had since changed in
+*another* file (comments and user-facing strings alike). Their
+author never saw them, because the edit that falsified them was
+somewhere else. Next came text that was never true when written,
+then numbers that had drifted, then history ("found by review", "an
+earlier version said…"). A `.go` path in a comment went stale the
+moment the symbol moved. A count of handlers or rules went stale on
+the next commit.
 
 Idea: three rules about what a comment may say. The `doc-comment-shape`
 memory covers how a doc comment *starts* (with the identifier's name).
@@ -65,10 +65,12 @@ version of this comment said X" adds a second claim, about the past,
 that nothing can check. Correct the prose in place. Where an erratum
 carries a rule, keep the rule and drop the history.
 
-What a comment *is* for: the surprise, the invariant this seam
-upholds, and the mutation that proves the guard (byob-testing.7). If a
-comment grows into an essay, it's documentation in the wrong place.
-Move the argument to `docs/` (byob-user-docs.2) and leave the claim.
+What a comment *is* for: the surprise and the invariant this seam
+upholds. The mutation that proves a guard (byob-testing.7) goes in
+the commit message; a comment only if the guard's purpose is
+non-obvious. If a comment grows into an essay, it's documentation in
+the wrong place. Move the argument to `docs/` (byob-user-docs.2) and
+leave the claim.
 
 Tradeoffs: a reader sometimes has to jump to a definition instead of
 reading a summary inline. That's the right cost, since the summary

@@ -24,11 +24,11 @@ failure in turn:
 - A per-item lookup folded *every* error (a locked DB, a dropped
   table) into the "nothing here, skip it" branch. Real failures
   produced nothing and exited 0.
-- A follow-up joined the "every item was empty" sentinel with a real
-  failure. The runner checks that sentinel with `errors.Is` before
-  its generic arm, and `errors.Is` on a joined error matches *any*
-  member. So "everything was empty" (a quiet exit 3) swallowed a real
-  failure.
+- The next fix nearly joined the "every item was empty" sentinel
+  with a real failure. The runner checks that sentinel with
+  `errors.Is` before its generic arm, and `errors.Is` on a joined
+  error matches *any* member, so "everything was empty" (a quiet
+  exit 3) would have swallowed a real failure.
 - A cosmetic follow-up query that fed only an informational line
   failed a whole run whose primary work had succeeded.
 
@@ -55,11 +55,11 @@ Rules that keep it honest:
 
 - **Never join the empty sentinel with real errors.** It goes in a
   boolean, not in the error slice.
-- **Cancellation stops the loop.** `context.Canceled` or
-  `DeadlineExceeded` from an item returns at once. An expired context
-  doesn't un-expire, so every remaining item would fail the same way.
-  Check `ctx.Err()` before each item too. The exit policy is in
-  byob-errors.1, and the save-side rules are in byob-lifecycle.1.
+- **Cancellation stops the loop.** Check the parent `ctx.Err()`
+  before each item; when set, append it and return
+  `errors.Join(failures...)`. An item's own timeout is an ordinary
+  failure. The exit policy is in byob-errors.1, and the save-side
+  rules are in byob-lifecycle.1.
 - **Warn and continue only for cosmetic failures.** A query that
   feeds nothing but a status line may warn and carry on. Whatever a
   prompt quotes, or whatever is saved, stays fatal.
@@ -96,9 +96,7 @@ func ForEach[T any](ctx context.Context, ios *iostreams.IOStreams, items []T,
             sawOK = true
         case errors.Is(err, cmdutil.ErrNoResults):
             sawEmpty = true // a flag, never appended to errs
-        case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-            return errors.Join(append(errs, err)...)
-        default:
+        default: // an item's own timeout included
             errs = append(errs, fmt.Errorf("%s: %w", name(it), err))
         }
     }

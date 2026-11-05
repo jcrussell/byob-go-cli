@@ -25,11 +25,13 @@ Problem: two failure modes bite concurrent CLI invocations:
 Idea: two disciplines, applied where each matters.
 
 - **Atomic write (all state files):** create a temp file in the
-  **same directory** as the target (cross-dir renames aren't atomic
-  on POSIX), write the full payload, `f.Sync()`, then
-  `os.Rename(tmp, final)`. Also `fsync` the parent directory after
-  rename for durability on kernel crash. Wrap in a `WriteFileAtomic`
-  helper so every call site gets it right.
+  **same directory** as the target (a cross-filesystem rename fails
+  with `EXDEV`, and `$TMPDIR` is often another filesystem), write the
+  full payload, `f.Sync()`, then `os.Rename(tmp, final)`. Also
+  `fsync` the parent directory after rename for durability on kernel
+  crash. Wrap it in one helper, `atomicfile.Write`, in a leaf package
+  (byob-layout.1) so every call site gets it right and domain code
+  can reach it.
 - **File lock (read-modify-write):** advisory lock via `flock(2)`
   (use `golang.org/x/sys/unix.Flock` on POSIX;
   `syscall.LockFileEx` on Windows) held for the duration of the
@@ -49,10 +51,23 @@ different workload with its own recipe (byob-storage.8).
 ## Design
 
 ```go
-// pkg/cmd/paths/atomic.go
-func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+// internal/atomicfile/atomicfile.go
+package atomicfile
+
+// TempPrefix is tool-specific so byob-runtime-directories.6 can tell
+// this helper's stranded temp files from anyone else's.
+const TempPrefix = ".mytool-tmp-"
+
+// IsTempName reports whether name is one of Write's temp files:
+// TempPrefix then the digits os.CreateTemp puts in place of "*".
+func IsTempName(name string) bool {
+    rest, ok := strings.CutPrefix(name, TempPrefix)
+    return ok && rest != "" && strings.Trim(rest, "0123456789") == ""
+}
+
+func Write(path string, data []byte, perm os.FileMode) error {
     dir := filepath.Dir(path)
-    tmp, err := os.CreateTemp(dir, ".mytool-tmp-*") // tool-specific prefix: see byob-runtime-directories.6
+    tmp, err := os.CreateTemp(dir, TempPrefix+"*")
     if err != nil { return err }
     tmpName := tmp.Name()
     defer os.Remove(tmpName) // no-op on success after rename
@@ -80,7 +95,7 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
     return nil
 }
 
-// pkg/cmd/paths/lock_unix.go
+// internal/atomicfile/lock_unix.go
 //go:build unix
 
 func WithLock(path string, fn func() error) error {
@@ -95,7 +110,7 @@ func WithLock(path string, fn func() error) error {
     return fn()
 }
 
-// pkg/cmd/paths/lock_windows.go
+// internal/atomicfile/lock_windows.go
 //go:build windows
 //
 // Use LockFileEx from golang.org/x/sys/windows with

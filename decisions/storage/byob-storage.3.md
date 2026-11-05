@@ -46,12 +46,13 @@ already applied, so a column added to `001_init.sql` reaches only
 fresh databases; every existing one then fails on the first `INSERT`
 that names the column. A migration that no such DB has run yet (the
 unreleased `003` on your branch, applied only to throwaway test DBs)
-is fair game to edit or squash; everything before it is append-only. And never repeat a column across
-migrations, say in `001` for fresh installs *and* in an `ALTER TABLE`
-in `003` for old ones: `ADD COLUMN` is not idempotent, so one path or
-the other fails with "duplicate column". Each column lives in exactly
-one migration. Pin the upgrade path with a test that builds a DB at
-the previous version, inserts rows, migrates, and reads them back.
+is fair game to edit or squash; everything before it is
+append-only. And never repeat a column across migrations, say in
+`001` for fresh installs *and* in an `ALTER TABLE` in `003` for old
+ones: `ADD COLUMN` is not idempotent, so one path or the other fails
+with "duplicate column". Each column lives in exactly one migration.
+Pin the upgrade path with a test that builds a DB at the previous
+version, inserts rows, migrates, and reads them back.
 
 The runner has three more traps, all handled in the sketch below:
 
@@ -59,23 +60,32 @@ The runner has three more traps, all handled in the sketch below:
   runs `10_add_bar.sql` before `2_add_foo.sql` and applies
   dependency-ordered DDL backwards. Zero-padding hides the bug until
   someone forgets to pad.
-- **Re-check the version inside the migration's transaction.** A
+- **Re-check the version inside an immediate transaction.** A
   `MAX(version)` read outside the tx lets two processes opening the
-  same fresh DB both see version 0 and both apply `001`. When `001` is
-  all `IF NOT EXISTS`, the second apply silently succeeds and records
-  a duplicate `schema_version` row; a later migration that adds a
-  unique index on `version` then fails on every open, and the DB is
-  bricked. Probing inside the tx makes the loser no-op (or, in WAL
-  mode, fail with a busy error) instead.
+  same fresh DB both see version 0 and both apply `001`. When `001`
+  is all `IF NOT EXISTS`, the second apply's DDL silently succeeds
+  and only the `schema_version` primary key stops it, so a plain
+  concurrent first run fails one process with a constraint error.
+  (Without the key it records a duplicate row, and a later migration
+  that adds a unique index on `version` bricks the DB.) Probing
+  inside the tx fixes this only if the tx holds the write lock before
+  the probe. sqlite's default deferred `BEGIN` lets both processes
+  read; the loser's first write then fails with `SQLITE_BUSY`, which
+  `busy_timeout` can't retry once the tx has read. Open with
+  `_txlock=immediate` (a modernc DSN parameter; byob-storage.1's
+  `Open` sets it) so `BEGIN` takes the write lock: the loser waits,
+  then probes, sees the version and no-ops.
 - **Reject two files that share a version prefix.** With the in-tx
   skip, the second `003_*.sql` would never run and nothing would say
   so; the schema silently diverges from the migration set.
 
 Tradeoffs: no down-migrations (intentional — they're usually
-write-offs in practice). No advisory locks (single-instance only). No
-checksum verification (don't edit applied migrations). Scope: a
-developer's laptop DB, single-instance CLIs writing to a shared
-postgres, and CI pipelines.
+write-offs in practice). No advisory locks: the in-tx probe under an
+immediate tx covers two processes opening one fresh sqlite DB, but
+not multi-instance runners against shared postgres (graduate to
+goose). No checksum verification (don't edit applied migrations).
+Scope: a developer's laptop DB, single-instance CLIs writing to a
+shared postgres, and CI pipelines.
 
 ## Design
 
@@ -123,7 +133,8 @@ func migrate(ctx context.Context, db *sql.DB) error {
         if err != nil { return fmt.Errorf("read %s: %w", m.name, err) }
 
         // Probe + body + version-record in one tx: either all land or
-        // none, and a concurrent runner can't apply the same version twice.
+        // none. With _txlock=immediate, BEGIN takes the write lock, so a
+        // concurrent runner waits here, then sees the version and skips.
         if err := withTx(ctx, db, func(tx *sql.Tx) error {
             var applied bool
             if err := tx.QueryRowContext(ctx,

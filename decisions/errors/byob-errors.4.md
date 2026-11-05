@@ -71,8 +71,9 @@ func NewCmdRoot(f *Factory) *cobra.Command {
         // Don't print errors; the top-level runner formats them.
         SilenceErrors: true,
 
-        // Runnable + NoArgs, so `mytool biuld` is an "unknown command"
-        // error (exit 2) rather than help and exit 0. See
+        // NoArgs requires RunE: a non-runnable command returns help
+        // before checking args. Together they make `mytool biuld` an
+        // "unknown command" error (exit 2), not help and exit 0. See
         // byob-command-shape.6 for the matching `help <typo>` fix.
         Args: cobra.NoArgs,
         RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
@@ -97,11 +98,11 @@ func classifyUsageError(err error) error {
     return err
 }
 
-// main.go
+// main.go: cmdutil.Run (byob-errors.1) passes ExecuteContext's error
+// through classifyUsageError before its switch.
 func main() {
     root := pkgcmd.NewCmdRoot(factory.New())
-    err := root.ExecuteContext(ctx)
-    os.Exit(runner.MapErrorToExitCode(classifyUsageError(err)))
+    os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))
 }
 ```
 

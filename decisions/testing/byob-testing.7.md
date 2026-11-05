@@ -13,8 +13,8 @@ labels:
 
 Problem: a green test proves only that nothing it checked went wrong.
 It does not prove that it checked anything. In the field, a downstream
-CLI shipped several tests that could not fail, and nobody noticed
-because they were green:
+CLI shipped, or nearly shipped, several tests that could not fail,
+and nobody noticed because they were green:
 
 - A test that a server refuses oversized headers passed on *any*
   transport error. A server that never accepted a connection passed it.
@@ -26,13 +26,13 @@ because they were green:
   that returned the same relative value unchanged. The guard read as
   protection and changed no outcome.
 - A "the output is minified" test asserted the absence of `"\n  "`.
-  It would have passed against tab-indented output.
-- A config fixture carried an empty map for a section. Every
-  "required key is missing" check passed, because the loader returned
-  on the empty map before it ever reached the guard under test.
+  It would have passed against tab-indented output. Mutation testing
+  caught it before commit.
+- A check's exemption list held one entry, an empty placeholder
+  outside the paths it scanned, so the check passed vacuously.
 
-The last one is the one to learn to recognise: **green because the
-gate fired**. An earlier rejection (a decoder, a validator, a fixture
+One shape is worth learning to recognise: **green because the gate
+fired**. An earlier rejection (a decoder, a validator, a fixture
 that's the wrong shape) stops the input before it reaches the code
 under test. By exit code, that looks the same as a test that's green
 because the defect was prevented. What the two guarantee is
@@ -41,7 +41,8 @@ completely different.
 Idea: every fix and every new guard proves its test can go red.
 
 - **The mutation is the proof.** Reproduce the defect green, then
-  show it red. Name the mutation in the commit message: "Mutation:
+  show it red. Name the mutation in the commit message (a comment
+  only if the guard's purpose is non-obvious): "Mutation:
   drop the `refuseForeign` call from `Validate` and
   `TestExportRefusesForeignDir` goes red with 'got nil error'; restored,
   green." This is done by hand, per change. It is not a
@@ -98,11 +99,12 @@ func TestServer_RejectsOversizedHeaders(t *testing.T) {
     // Above our 64 KiB cap, below the 1 MiB stdlib default: this goes
     // red if the cap regresses to the default.
     resp, err = get(t, base, strings.Repeat("a", 128<<10))
-    if err == nil {
-        defer resp.Body.Close()
-        if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
-            t.Fatalf("status = %d, want 431", resp.StatusCode)
-        }
+    if err != nil {
+        t.Fatalf("oversized request: %v", err) // a transport error is not a refusal
+    }
+    defer resp.Body.Close()
+    if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+        t.Fatalf("status = %d, want 431", resp.StatusCode)
     }
 }
 
