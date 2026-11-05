@@ -35,6 +35,33 @@ exported method of that type — which is the goal for structs you own, and
 the downside for types you'd rather keep flexible. When that downside
 matters, return an interface on purpose; don't do it by reflex.
 
+Shrinking an exported surface later (an unexport audit) needs a
+sharper test for "used outside the package" than a reference count.
+In the field, 28 of 104 candidates that an analysis scored as having
+no external use were wrong. The reasons that generalize:
+
+- **A `_test` package is an external user.** Files in
+  `package foo_test` are another package; an analysis that merges
+  them into `foo` scores their symbols as internal-only. The
+  compiler catches this one.
+- **A type in an exported signature is API**, whether or not
+  another package names it. Unexport a function's result type and
+  everything still compiles and passes, but callers can no longer
+  declare a variable of it. No compiler error or common lint rule
+  reports it; a `go/types` pass over exported signatures does.
+- **A sentinel error is part of every signature that can return
+  it.** `errors.Is` is the only way to consume one, so it stays
+  exported.
+- **`deadcode` can misreport methods as reachable.** Its RTA
+  analysis counts a method live when its receiver type is ever
+  converted to an interface and any interface call in the program
+  has a matching signature, so a `func() bool` method with zero
+  references reads as used. Sweep methods separately by
+  counting `.Name` selector uses, in production and test files.
+
+A symbol with no callers at all shouldn't be unexported. That only
+trades revive's `exported` finding for `unused`. Delete it.
+
 When not to use: rare; this is the default posture. Deviate only when a
 concrete return type would encourage coupling to internals the caller
 should not care about.

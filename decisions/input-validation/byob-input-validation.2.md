@@ -24,6 +24,13 @@ discipline points make this work:
 - **Reject unknown fields at decode time.** `yaml.NewDecoder(r).KnownFields(true)`
   or `json.NewDecoder(r).DisallowUnknownFields()` — typos in the
   config fail loudly instead of being silently ignored.
+- **One document, and not zero.** A YAML decoder reads the first
+  document and ignores the rest, so a stray `---` silently discards
+  everything after it. Decode a second time and refuse unless it
+  returns `io.EOF`. An empty file is a bare `io.EOF` from the first
+  decode (and no error at all from `yaml.Unmarshal`, which leaves
+  every field zero). Refuse it with its own error, so it reads
+  neither as "EOF" nor as "every field unset".
 - **Zero is a valid "unset" only where intended.** Required fields
   use pointer types (`Timeout *time.Duration`) so a missing value is
   distinguishable from an explicit zero. `Validate()` dereferences
@@ -34,6 +41,16 @@ Prefer hand-rolled `Validate()` methods over struct-tag libraries
 into string literals; the methods keep logic co-located with the
 struct, show up in godoc, and let you compose validation naturally
 via substruct calls.
+
+The same boundary applies on the way out. When the CLI emits JSON
+that something else consumes (a site's config blob, an interchange
+file), publish a JSON Schema for it, embed the schema, and check the
+marshaled bytes against it before writing: marshal, unmarshal into
+`any`, validate. That catches a missing or misspelled JSON tag that
+no Go type check can see, and the error names the artifact and the
+schema ("the page config this build produced does not match
+page.schema.json"). Use one helper for every emitter so the check
+can't be forgotten on the next one.
 
 Tradeoffs: a few lines per config struct. Pays off the first time a
 deployment fails cleanly at startup instead of producing corrupted
@@ -85,17 +102,60 @@ func (c *Config) Validate() error {
 }
 
 // internal/config/load.go
-func Load(r io.Reader) (*Config, error) {
+var (
+    ErrEmpty             = errors.New("file is empty")
+    ErrMultipleDocuments = errors.New("file contains more than one YAML document")
+)
+
+// decodeStrict decodes exactly one document with no unknown keys.
+func decodeStrict(r io.Reader, v any) error {
     dec := yaml.NewDecoder(r)
     dec.KnownFields(true) // reject unknown keys
+    if err := dec.Decode(v); err != nil {
+        if errors.Is(err, io.EOF) {
+            return ErrEmpty
+        }
+        return err
+    }
+    var extra any
+    if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+        if err == nil {
+            return ErrMultipleDocuments
+        }
+        return err
+    }
+    return nil
+}
+
+func Load(r io.Reader) (*Config, error) {
     var c Config
-    if err := dec.Decode(&c); err != nil {
+    if err := decodeStrict(r, &c); err != nil {
         return nil, fmt.Errorf("parsing config: %w", err)
     }
     if err := c.Validate(); err != nil {
         return nil, fmt.Errorf("config: %w", err)
     }
     return &c, nil
+}
+```
+
+```go
+// internal/export/schema.go: nothing this build writes leaves unchecked.
+// schema.Validate holds a decoded value to an embedded *.schema.json
+// (a pure-Go validator such as github.com/google/jsonschema-go).
+func schemaChecked(v any, schemaName, what string) ([]byte, error) {
+    blob, err := json.Marshal(v)
+    if err != nil {
+        return nil, fmt.Errorf("encode %s: %w", what, err)
+    }
+    var back any
+    if err := json.Unmarshal(blob, &back); err != nil {
+        return nil, fmt.Errorf("re-read %s: %w", what, err)
+    }
+    if err := schema.Validate(schemaName, back); err != nil {
+        return nil, fmt.Errorf("the %s this build produced does not match %s: %w", what, schemaName, err)
+    }
+    return blob, nil
 }
 ```
 

@@ -50,6 +50,35 @@ file bytes. Hashing file bytes alone is safe only when the env layer
 is limited to display/output knobs that can't affect derived data;
 if an env var can change a compute input, fold the resolved values
 into the fingerprint or the staleness guarantee is silently gone.
+Either way, an env override passes the same validation as the file
+value it replaces. The env layer usually wins without going through
+`Validate()`, so a value the file would be refused for (a
+below-floor knob, `NaN`) reaches the compute step and is then
+fingerprinted as if it were legitimate (byob-input-validation.6).
+
+**Derived rows belong to a run.** Each compute run gets a run row
+stamped with the hash, and every result row carries that run's ID.
+Three rules keep runs from bleeding into each other:
+
+- **A re-run replaces its slice, even with nothing.** Saving metric
+  M for run R deletes the (M, R) rows and inserts the new ones in
+  one transaction. The delete runs when the new result is *empty*
+  too. Returning early on an empty result ("nothing to save")
+  leaves the previous rows on display as if they were current.
+- **Readers join on the run.** When output combines two derived
+  sets (coverage and counts, scores and ranks), it pairs rows from
+  the *same* run. Resolving each set separately to "the latest run
+  that has rows for this metric" is the trap: a run that stored
+  nothing for B pairs today's A with an older run's B, and nothing
+  errors.
+- **A run's selection is not an item's state.** `--limit N`, a
+  sample, or a narrower filter describes the run. Record it on the
+  run (its row or manifest), never as a status on the items it
+  skipped. Field case: a `--limit 100` re-check after the full
+  sweep stamped "cut by limit" onto hundreds of items the full
+  sweep had already processed, and the reported backlog was off by
+  two orders of magnitude. Derive item state from the runs; never
+  let the narrowest run overwrite it.
 
 **Never persist a host path as identity.** Where a stable
 cross-machine key is needed (the same logical config checked out at
@@ -66,13 +95,18 @@ Details that bite later:
   fallback must be a *deterministic* encoding of the struct — not
   `fmt.Sprintf("%v", cfg)`, which renders pointer fields as
   addresses and hashes differently per process.
+- A config that includes other files hashes all of them, and each
+  file's bytes get a length prefix. Hashing the plain concatenation
+  lets `("ab", "c")` and `("a", "bc")` collide, so two different
+  include sets share results. A delimiter byte isn't enough either,
+  because a file can contain it.
 - Say loudly (docs, error text) that editing the config orphans
   existing results until the compute step re-runs. Users hit this as
   "it worked yesterday"; the error message should connect the dots.
 
-Tradeoffs: one more column on every result table and one WHERE
-clause on every read (which the scoped-store handle of
-byob-storage.7 centralizes). Re-computation after every config edit
+Tradeoffs: a run ID on every result row and one WHERE clause on
+every read (which the scoped-store handle of byob-storage.7
+centralizes). Re-computation after every config edit
 is real work for heavy pipelines — if that becomes the complaint,
 hash *sections* of the config and scope per-section, but only once
 the coarse hash actually hurts.
@@ -102,6 +136,19 @@ func (c *Config) Hash() string {
 func hashBytes(b []byte) string {
     return fmt.Sprintf("%x", sha256.Sum256(b))[:16] // width is a wire format: never change it
 }
+
+// hashBlobs hashes a config plus its includes, in declaration order.
+// The length prefix keeps blob boundaries unambiguous.
+func hashBlobs(blobs [][]byte) string {
+    h := sha256.New()
+    var n [8]byte
+    for _, b := range blobs {
+        binary.BigEndian.PutUint64(n[:], uint64(len(b)))
+        h.Write(n[:])
+        h.Write(b)
+    }
+    return hex.EncodeToString(h.Sum(nil))[:16]
+}
 ```
 
 ```go
@@ -116,5 +163,26 @@ store = store.WithConfigHash(cfg.Hash())
 if len(results) == 0 {
     return fmt.Errorf("no results match the current config (edited since last run?): re-run `%s compute`", exe)
 }
+```
+
+```go
+// Replace this run's slice of one metric, even when rows is empty.
+func (s *scopedStore) SaveMetric(ctx context.Context, metric string, runID int64, rows []Row) error {
+    return s.withTx(ctx, func(tx *sql.Tx) error {
+        if _, err := tx.ExecContext(ctx,
+            `DELETE FROM metrics WHERE entity_id = ? AND metric = ? AND run_id = ?`,
+            s.entityID, metric, runID); err != nil {
+            return fmt.Errorf("clear %s: %w", metric, err)
+        }
+        // ...insert rows; none is a valid result and leaves the slice empty
+        return nil
+    })
+}
+
+// Combining two metrics: both come from the same run, never from
+// "the latest run that stored rows for each".
+coverage, err := store.ListMetric(ctx, "coverage", run.ID)
+// ...
+counts, err := store.ListMetric(ctx, "counts", run.ID) // same run.ID
 ```
 

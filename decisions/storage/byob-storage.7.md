@@ -50,7 +50,10 @@ and stay oblivious to the partitioning.
 The handle generalizes: further read-scoping (pin to a snapshot, pin
 to a config version) becomes `WithX(...) Store` methods that return
 a **copy** of the struct with one more field set — the same
-capture-in-the-handle move, composable and immutable.
+capture-in-the-handle move, composable and immutable. Pinning a
+reader to one compute run is how combined outputs stay consistent:
+both halves come from the same run, never from "whichever run last
+stored rows" (byob-config.4).
 
 Tradeoffs: two interfaces to fake in tests (the root fake is four
 func fields; see byob-testing.5). Cross-entity queries don't fit the

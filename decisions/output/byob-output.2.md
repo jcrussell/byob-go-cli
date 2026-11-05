@@ -21,6 +21,12 @@ the JSON through Go text/template). Resource types implement an
 `ExportData(fields) map[string]any` method that produces a stable JSON shape
 independent of the TTY rendering.
 
+Compile `--jq` and `--template` while the flags are validated
+(`PreRunE`), not when the output is written. A syntax error is then
+a `FlagError` that exits 2 before any work runs (byob-errors.1),
+instead of a generic exit 1 after a long compute has finished and
+saved. The writer reuses the compiled query or template.
+
 Tradeoffs: maintaining the JSON schema is a contract. Version it if needed.
 Alternative: `--output=json` that emits a fixed shape — simpler but less
 flexible. `--json <fields>` makes the client pick what they want.
@@ -39,6 +45,15 @@ func AddJSONFlags(cmd *cobra.Command, exp *exportOptions) {
         "filter --json output with a jq expression")
     cmd.Flags().StringVar(&exp.Template, "template", "",
         "format --json output with a Go template")
+}
+
+// in PreRunE: compile once, fail fast as a usage error.
+if exp.JQ != "" {
+    q, err := gojq.Parse(exp.JQ)
+    if err != nil {
+        return cmdutil.FlagErrorf("invalid --jq expression: %w", err)
+    }
+    exp.query = q // writeJSON runs this; it never re-parses
 }
 
 // in runFunc:

@@ -20,7 +20,7 @@ for this specific project.
 
 ### What's in the workspace
 
-- **byob library beads** (`bd list --type=byob`) — ~115 records
+- **byob library beads** (`bd list --type=byob`) — ~125 records
   shipped by the template under a custom `byob` type, organized
   into category roots (parentless) with child decisions. These are
   the preferred structure and idioms. They are NOT work: never
@@ -30,7 +30,7 @@ for this specific project.
   agent session. Treat them as design references to consult when
   implementing tasks; the only bead IDs you ever close are your
   project's own.
-- **Memories** (`bd memories`) — one-line tips (like "use
+- **Memories** (`bd memories`) — one-paragraph tips (like "use
   sync.OnceValue for lazy singletons", "wrap errors with %w"). These
   auto-inject into your session via `bd prime`, so you should already
   see them in your context.
@@ -44,7 +44,7 @@ for this specific project.
    workflow context and any memories.
 2. Run `bd ready --exclude-type=byob` to find tasks ready to work
    on. Claim one with `bd update <id> --claim`. (Without the
-   filter, byob's ~115 library beads flood the ready list; your
+   filter, byob's ~125 library beads flood the ready list; your
    own decision/epic/task beads are unaffected.)
 3. Before implementing, consult the relevant byob beads. To find
    them:
@@ -71,6 +71,33 @@ for this specific project.
 - `bd create "<title>" -t task` — add a new task
 - `bd prime` — re-inject workflow context (also runs automatically on
   session start)
+
+### Hazards that have cost real work
+
+- **Revert a test mutation from a backup, never with git.** Proving
+  a test can fail means mutating code and putting it back.
+  `git restore`, `git checkout <path>`, `git reset` and `git stash`
+  all discard every uncommitted change in the paths they touch,
+  with no reflog entry. When agents share a worktree, that includes
+  another agent's work. In the field, a path-level restore
+  destroyed a parallel agent's uncommitted files. `cp -f` the
+  target to a temp file before mutating and `cp -f` it back, or
+  mutate in memory inside the test. Forbid the behavior, not one
+  spelling: a brief that banned only `git checkout` was followed
+  with `git restore`.
+- **`CLAUDE.md` is just `@AGENTS.md`.** Other agent tools read
+  `AGENTS.md` as-is and don't follow `@` imports, so `AGENTS.md`
+  holds the full guidance and `CLAUDE.md` only imports it.
+- **`bd` rewrites its own block in those files.** `bd init` and
+  `bd` upgrades insert or refresh a generated section, including a
+  "work is not done until `git push` succeeds" rule. If your
+  project forbids agents pushing, put that override *above* the
+  generated block, and check after each `bd` upgrade that the block
+  hasn't been inserted above it.
+- **`bd update --notes` replaces the notes field; it doesn't
+  append.** The same goes for `--description`, `--design` and
+  `--title`. Read
+  the current value, append to it, and write the whole thing back.
 
 ### Philosophy
 

@@ -31,6 +31,24 @@ file with two write disciplines:
   through a shared mutex-guarded `O_APPEND` writer so concurrent
   goroutines in the one process never tear a line.
 
+Two rules apply once a stream holds keyed records (a cache of
+answers, a per-item ledger) rather than pure events:
+
+- **Newest `written_at` wins, never file position.** Several rows
+  can share a key: a forced refresh appends a second one, and a
+  tracked log merged with git's `merge=union` driver comes back
+  with its lines in an order that depends on merge direction. A
+  "last line wins" fold then gives different state on different
+  checkouts. Stamp every row with a UTC `written_at` and fold by
+  it. Compare parsed times or a fixed-width layout: `RFC3339Nano`
+  trims trailing zeros, so its strings don't sort chronologically.
+- **Data before index.** When a step writes a result and also
+  records it in a second stream (a ledger, an index), append the
+  result first. A crash between the two leaves an unindexed result,
+  which is harmless and a `verify` pass can report it
+  (byob-command-shape.8). The other order leaves an index entry
+  that points at nothing.
+
 Run IDs are RFC3339-flat UTC timestamps, so the filesystem is the
 index: listing is `ReadDir` + lexicographic sort, "latest" is the
 last entry, and there is no registry file to drift out of sync.
@@ -88,6 +106,21 @@ func NewLineScanner(r io.Reader) *bufio.Scanner {
     sc := bufio.NewScanner(r)
     sc.Buffer(make([]byte, 64*1024), lineMax)
     return sc
+}
+
+// Keyed records fold by written_at, not by line order. Writers stamp
+// time.Now().UTC().Format(stampLayout): fixed width, so text order is
+// time order.
+const stampLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+func Fold(rows []Row) map[string]Row {
+    latest := make(map[string]Row, len(rows))
+    for _, r := range rows {
+        if held, ok := latest[r.Key]; !ok || r.WrittenAt >= held.WrittenAt {
+            latest[r.Key] = r
+        }
+    }
+    return latest
 }
 
 // internal/runs/runs.go — the filesystem is the index.

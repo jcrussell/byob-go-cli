@@ -43,6 +43,13 @@ often does. The non-negotiable is that step 5 runs every time, and
 that the diff under review always contains both production code and
 tests.
 
+Step 5 has to be able to stop the commit. Agents chain the gate and
+the commit in one shell line and pipe the noise away:
+`make test | tail -1 && git commit ...`. A pipeline's status is its
+last command's, so `tail` succeeds and the commit lands on a red
+suite. Run the chain under `set -o pipefail`, or don't pipe a gate
+at all.
+
 Tradeoffs: upfront friction. Naming an Options struct and a `runF`
 before the implementation is fully sketched can feel premature, and
 sometimes the API does change after the test is written. That's a
@@ -98,4 +105,15 @@ The `runF` field on Options is what makes step 2 cheap. Without it,
 every test would route through cobra (`cmd.Execute()`), which is fine
 for the integration test in step 4 but heavyweight for the unit tests
 in step 2.
+
+Step 5 as a one-liner:
+
+```sh
+# Wrong: tail's exit status wins, so this commits on a red suite.
+make test | tail -1 && git commit -m "..."
+
+# Right: any failing stage fails the pipeline.
+set -o pipefail
+make test lint 2>&1 | tail -20 && git commit -m "..."
+```
 

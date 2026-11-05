@@ -58,6 +58,13 @@ refinements emerge at that scale:
   closure runs (so factory errors have somewhere to go), while its
   *level* stays adjustable afterward via the shared `LevelVar`.
 
+Laziness erodes quietly: one `PersistentPreRunE` that resolves the
+config "to be safe" and `--help` opens the database again, with no
+test going red. Pin it with a tripwire. The root command's tests
+build a Factory in which every lazy field calls `t.Error` when
+invoked, then run `--help` and `--version` and assert exit 0. Add
+the field to the tripwire factory when you add it to the Factory.
+
 ## Design
 
 ```go
@@ -91,6 +98,30 @@ func NewCmdList(f *Factory, runF func(*Options) error) *cobra.Command {
 cfg, err := f.Config()
 if err != nil { return err }
 s, err := f.Store()
+```
+
+```go
+// pkg/cmd/root/root_test.go: --help must not pay for what it doesn't use.
+func tripwireFactory(t *testing.T, ios *iostreams.IOStreams) *Factory {
+    t.Helper()
+    trip := func(name string) { t.Errorf("%s resolved on a path that should not need it", name) }
+    return &Factory{
+        IOStreams:  ios,
+        Config:     func() (*config.Config, error) { trip("Config"); return nil, nil },
+        Store:      func() (store.Store, error) { trip("Store"); return nil, nil },
+        HTTPClient: func() (*http.Client, error) { trip("HTTPClient"); return nil, nil },
+    }
+}
+
+func TestHelpTouchesNoLazyDependencies(t *testing.T) {
+    for _, args := range [][]string{{"--help"}, {"--version"}} {
+        ios, _, _, _ := iostreams.Test()
+        root := NewCmdRoot(tripwireFactory(t, ios))
+        if got := cmdutil.Run(context.Background(), root, args); got != 0 { // byob-errors.1
+            t.Errorf("%v: exit %d, want 0", args, got)
+        }
+    }
+}
 ```
 
 See also: `sync-oncevalue` memory for the idiomatic way to implement

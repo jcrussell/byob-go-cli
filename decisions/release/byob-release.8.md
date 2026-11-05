@@ -25,6 +25,26 @@ Payoff: one binary, trivial cross-compile (`GOOS=darwin GOARCH=arm64 go
 build`), no install docs beyond "download and run", no runtime filesystem
 layout to document.
 
+`go:embed` has two traps that only show up away from your machine:
+
+- **An embedded file that's built, not committed, breaks fresh
+  clones.** If the embed names a gitignored artifact (a compiled
+  WASM module, a bundled asset), a pattern that matches nothing is a
+  hard compile error: `pattern x.wasm: no matching files found`.
+  Every CI job that compiles the package from a fresh checkout must
+  build the artifact first. That includes the jobs added later for
+  something unrelated, such as a JS test or a validate step, which
+  are the ones that forget. When the file does exist locally but is
+  stale, the build passes and embeds the old bytes (see the
+  `embed-staleness` memory).
+- **Write the patterns out.** A directory pattern (`//go:embed
+  static`) skips files whose names start with `.` or `_`, so a
+  sentinel such as `.nojekyll` goes missing with no error. Name it
+  explicitly or use the `all:` prefix. Prefer explicit file lists to
+  `all:` over a directory that also holds generated output: a
+  directory that is populated on a developer's machine and empty in
+  CI makes the binary depend on where it was built.
+
 Tradeoffs: some pure-Go drivers are slower than their C counterparts. For
 typical CLI workloads — opening a sqlite file, running a few hundred
 queries — the gap is invisible. Benchmark if you have a hot loop.
@@ -48,6 +68,21 @@ var migrationsFS embed.FS
 
 //go:embed templates/*.tmpl
 var templatesFS embed.FS
+
+// Explicit names; the dotfile is named because a directory pattern
+// would skip it. site/data/ (generated, gitignored) is left out.
+//go:embed site/index.html site/app.js site/style.css site/.nojekyll
+var siteFS embed.FS
+```
+
+Every CI job that compiles a package embedding a built artifact
+builds it first:
+
+```yaml
+- name: Build WASM (required by go:embed)
+  run: make wasm
+- name: Test JS
+  run: make test-js
 ```
 
 Build with CGO off, cross-compile by setting `GOOS`/`GOARCH`:

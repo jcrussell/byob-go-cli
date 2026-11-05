@@ -31,7 +31,9 @@ The cadence after that:
 
 - Run `make lint` before every commit, alongside `make test` — the
   same pre-commit gate byob-testing.4 step 5 names, with both checks
-  enforced.
+  enforced. If the gate and the commit share one shell line, run it
+  under `set -o pipefail`; `make lint | tail -1 && git commit`
+  commits on findings.
 - Treat new findings as build breakage. Either fix the code or fix
   the lint config — never `//nolint` past one without a comment naming
   the specific reason it's the right call for that line.
