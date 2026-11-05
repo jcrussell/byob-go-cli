@@ -27,6 +27,18 @@ Run it in CI over `./...` on every push. Treat any finding as a
 build failure — by the time a CVE has a govulncheck entry, it has a
 fix, and the project should upgrade or vendor a patch.
 
+Scan the toolchain you actually build with. govulncheck reports
+standard-library CVEs against the Go version running it, so a
+`go-version: '1.24'` (or `'1.x'` with `check-latest`) in the vuln job
+scans whatever toolchain that resolves to today, not necessarily the
+one the release job compiled. Put a `toolchain go1.N.P` directive in
+`go.mod` (the `go` line stays the language floor) and give every job
+`go-version-file: go.mod`, which setup-go resolves to the `toolchain`
+line when present. Then the binary CI scans is the binary CI builds,
+and a stdlib finding is fixed by bumping one line. Pin the workflow's actions by commit SHA
+as byob-security.5 requires, including in this job; a tag-pinned
+`actions/checkout@v4` here would contradict it.
+
 Tradeoffs: the first pass on an existing codebase can surface a
 backlog. Work through it once; afterward it's noise-free. Adds ~10s
 to CI.
@@ -38,23 +50,33 @@ pinning from byob-security.1 is in place.
 
 ```yaml
 # .github/workflows/ci.yml — added as a job alongside the existing
-# drift-check job.
+# drift-check job. Actions pinned by SHA (byob-security.5); the
+# trailing comment is the human-readable tag.
   vuln:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.24' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # Reads go.mod's `toolchain` line, so this scans the standard
+          # library the build compiles with.
+          go-version-file: go.mod
       - name: govulncheck
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.3
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./...
+```
+
+```
+// go.mod
+go 1.25.0           // language floor
+toolchain go1.26.4  // the toolchain CI builds and scans; bump on a stdlib finding
 ```
 
 For a local pre-commit / Makefile target:
 
 ```make
 vuln:
-	go run golang.org/x/vuln/cmd/govulncheck@v1.1.3 ./...
+	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 ```
 

@@ -24,7 +24,7 @@ never undermine that:
 - No `@latest`, `@main`, or branch names in `go get` / `go install`
   anywhere that runs repeatedly (CI, Dockerfiles, Makefile targets).
   Always an explicit version: `go install
-  golang.org/x/vuln/cmd/govulncheck@v1.1.3`.
+  golang.org/x/vuln/cmd/govulncheck@v1.9.0`.
 - `go mod tidy` runs in CI and fails the build if it produces a
   non-empty diff — catches hand-edited `go.mod` that skipped `tidy`.
 - Upgrades go through PRs (Dependabot or hand), never ad-hoc on a
@@ -45,7 +45,7 @@ go mod tidy
 git diff --exit-code go.mod go.sum
 
 # tool installation (note the explicit version):
-go install golang.org/x/vuln/cmd/govulncheck@v1.1.3
+go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
 ```
 
 ```yaml

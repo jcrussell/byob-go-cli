@@ -28,6 +28,30 @@ takes a `context.Context` as its first argument, and returns quickly when
 context inside every RunE, so the plumbing is: pull `ctx` out of
 `cmd.Context()` and pass it to your runFunc.
 
+Cancellation is a failure, and a cancelled run must never look like a
+finished one. Three rules keep it honest:
+
+- **Check `ctx.Err()` between compute and save.** A worker pool or
+  parallel map that stops early on cancel often returns a short slice
+  and a nil error. If the save step runs next, it persists truncated
+  results under a run record that looks complete. Check `ctx.Err()`
+  after every cancellable compute and before every write, and return
+  the wrapped error instead of saving.
+- **Run deferred cleanup under `context.WithoutCancel(ctx)`.** Undoing
+  a half-made run (deleting the run row created up front, removing a
+  temp dir) happens *because* ctx is cancelled, so cleanup that uses
+  ctx fails instantly. `WithoutCancel` keeps ctx's values (logger,
+  request IDs) and drops the cancellation. Leave the original error
+  as the return value; a cleanup failure is a warning, never a
+  replacement for `context.Canceled`.
+- **Partial reports stay honest.** When a loop stops early and still
+  prints a summary, count the items it never reached as untouched
+  (still present, not checked, not removed), and return the
+  cancellation alongside the report rather than instead of it.
+
+What the runner does with the resulting error (exit code, whether to
+print "cancelled") is byob-errors.1's job.
+
 Tradeoffs: every blocking call inside a command now has to accept ctx and
 pass it through. That's a one-time audit of your codebase, not ongoing
 friction. The alternative — ignoring cancellation — produces the
@@ -65,6 +89,28 @@ func listRun(ctx context.Context, opts *Options) error {
     if err != nil { return err }
     items, err := s.List(ctx) // cancellable
     ...
+}
+
+// pkg/cmd/compute/compute.go — cancellation is a failure.
+func computeRun(ctx context.Context, opts *Options) (retErr error) {
+    s, err := opts.Store()
+    if err != nil { return err }
+    run, err := s.CreateRun(ctx)
+    if err != nil { return err }
+    defer func() {
+        if !errors.Is(retErr, context.Canceled) { return }
+        // ctx is already cancelled; keep its values, drop the cancel.
+        cleanup := context.WithoutCancel(ctx)
+        if err := s.DeleteRun(cleanup, run.ID); err != nil {
+            fmt.Fprintf(opts.IO.ErrOut, "warning: delete run %d: %v\n", run.ID, err)
+        }
+    }()
+
+    results := parallelMap(ctx, opts.Inputs, computeOne) // short slice, nil error on cancel
+    if err := ctx.Err(); err != nil {
+        return fmt.Errorf("compute cancelled: %w", err) // never save a partial run
+    }
+    return s.SaveResults(ctx, run.ID, results)
 }
 ```
 

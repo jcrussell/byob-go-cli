@@ -45,6 +45,27 @@ range first. The boundary this applies at isn't only flags: parsed
 fields scraped from subprocess output or API text hit the same
 constructors.
 
+When `Validate()` does I/O (stat an output directory, read a
+manifest, resolve a path), wrap **only the refusals** as `FlagError`.
+A refusal ("that path exists and isn't a directory", "that directory
+isn't ours to write into") means the caller named the wrong thing:
+exit 2. A `stat` or `ReadDir` failure such as permission denied means
+the environment failed: return it unwrapped and exit 1. Wrapping
+every error from the check in `FlagErrorf` tells a script that
+retries on 1 and fixes arguments on 2 to do the wrong thing. Give the
+refusals a sentinel the I/O errors don't match (an `Is` method on a
+small refusal type), and test both directions.
+
+The same ordering rule applies past `Validate()`: inside the
+runFunc, **do the lookup that can fail before the first side
+effect**. A per-item loop that runs `MkdirAll(outDir/item)` and only
+then asks the store for the item's data leaves an empty directory
+behind for every item it then skips. Downstream, a checker that walks
+the directories finds a "missing data" failure for an item the writer
+deliberately dropped. Hoist the lookup above the `MkdirAll` rather
+than adding a cleanup in the skip branch; ordering can't be forgotten
+by a future early return, and a cleanup can.
+
 Tradeoffs: duplication when the same field shape appears in multiple
 commands. Extract a helper
 (`validate.Port(p int) error`) and reuse — same principle as the
@@ -84,6 +105,50 @@ func serveRun(ctx context.Context, opts *Options) error {
     }
     // only now: open sockets, load cert, etc.
     return listen(ctx, opts)
+}
+```
+
+A `Validate()` that touches the filesystem keeps the two error
+classes apart:
+
+```go
+// internal/export/outputdir.go
+var ErrForeignDir = errors.New("output directory is not one mytool may write into")
+
+type refusal struct{ msg string }
+
+func (e *refusal) Error() string        { return e.msg }
+func (e *refusal) Is(target error) bool { return target == ErrForeignDir }
+
+func RefuseForeignDir(dir string) error {
+    info, err := os.Stat(dir)
+    if errors.Is(err, fs.ErrNotExist) { return nil }
+    if err != nil { return fmt.Errorf("stat %q: %w", dir, err) } // I/O: exit 1
+    if !info.IsDir() {
+        return &refusal{fmt.Sprintf("output path %q is not a directory", dir)}
+    }
+    // ... ReadDir errors returned as-is; "no marker file" is a refusal ...
+    return nil
+}
+
+// pkg/cmd/export/export.go
+func (o *Options) Validate() error {
+    if err := export.RefuseForeignDir(o.OutDir); err != nil {
+        if errors.Is(err, export.ErrForeignDir) {
+            return cmdutil.FlagErrorf("%w", err) // the caller named the wrong dir: exit 2
+        }
+        return err // the environment failed: exit 1
+    }
+    return nil
+}
+
+// inside the run: look up first, write second.
+for _, item := range items {
+    data, err := store.Data(ctx, item) // can fail or skip
+    if errors.Is(err, ErrNoData) { continue } // nothing written yet: no ghost dir
+    if err != nil { return err }
+    if err := os.MkdirAll(filepath.Join(outDir, item.Slug), 0o755); err != nil { return err }
+    // ... write data ...
 }
 ```
 

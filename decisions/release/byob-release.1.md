@@ -46,10 +46,42 @@ every build path populates the same three vars:
 ```
 
 `debug.ReadBuildInfo()` is a **secondary** source inside the build
-package: when `Version == VersionDev` (no ldflags), an `Info()`
-accessor consults BuildInfo for VCS revision + dirty flag so plain
+package: an `Info()` accessor fills from it whatever the ldflags left
+at the sentinel (VCS revision, commit time), so a plain `go build` or
 `go install github.com/x/y@latest` still produces a usable `version`
 output.
+
+The dirty marker is where this goes wrong, and the gap is exactly
+those plain `go build` / `go install` builds. A Makefile that sets
+`VERSION` from `git describe --dirty` already marks its own builds;
+a contributor's `go build` gets no ldflags, and a fallback that reads
+`vcs.revision` but ignores `vcs.modified` reports the last commit's
+hash for code that isn't that commit. Every `--version` line and
+every `generated_by` field in published output then lies, with a
+well-formed hash. Three rules:
+
+- **`Modified` is its own field, never a suffix on `Commit`.** The
+  display shortens the hash to 12 characters, so `c += "-dirty"` on
+  a 40-char revision is cut off and a dirty build renders
+  byte-identically to a clean one. Render the marker after
+  shortening.
+- **Always read `vcs.modified`, even when ldflags supplied
+  everything.** It describes the tree the binary was built from, the
+  same tree the Makefile's `git rev-parse` read, so it applies to a
+  linker-supplied commit too. `git describe --dirty` also ignores
+  untracked files; `vcs.modified` does not.
+- **`VCSKnown` keeps `Modified == false` from meaning "clean".** A
+  build with `-buildvcs=false`, or outside a repository, records no
+  `vcs.*` settings at all while ldflags may still supply a commit.
+  Set `VCSKnown` when any `vcs.*` key is present, and render
+  `+unknown` on a commit when it's false: "nothing measured" is not
+  "clean".
+
+Test it with the settings injected (split a `fromSettings(info,
+[]debug.BuildSetting)` out of `Info`): a test binary can't dirty its
+own tree and rebuild itself. Pin that a dirty and a clean build
+render *differently*, not merely that the dirty one contains a
+marker.
 
 Thread-safety: `Info()` must not mutate the package vars from its
 read path. Two parallel test packages calling `build.Info()`
@@ -70,7 +102,9 @@ string prevents drift between dev and release builds.
 package build
 
 import (
+    "fmt"
     "runtime/debug"
+    "strings"
     "sync"
 )
 
@@ -88,6 +122,8 @@ var (
 
 type BuildInfo struct {
     Version, Commit, Date string
+    Modified bool // vcs.modified=true: built from a dirty tree
+    VCSKnown bool // any vcs.* setting present; false under -buildvcs=false
 }
 
 // Info returns the version/commit/date resolved from either ldflags
@@ -95,27 +131,51 @@ type BuildInfo struct {
 // go run). Safe for concurrent calls. sync.OnceValue (single-return —
 // the closure never errors) so the BuildInfo scan runs at most once.
 var Info = sync.OnceValue(func() BuildInfo {
-    v, c, d := Version, Commit, Date
-    if v == VersionDev {
-        if info, ok := debug.ReadBuildInfo(); ok {
-            for _, s := range info.Settings {
-                switch s.Key {
-                case "vcs.revision":
-                    if c == CommitNone { c = s.Value }
-                case "vcs.time":
-                    if d == DateUnknown { d = s.Value }
-                case "vcs.modified":
-                    if s.Value == "true" { c += "-dirty" }
-                }
-            }
+    bi := BuildInfo{Version: Version, Commit: Commit, Date: Date}
+    if info, ok := debug.ReadBuildInfo(); ok {
+        bi = fromSettings(bi, info.Settings)
+    }
+    return bi
+})
+
+// fromSettings fills only what ldflags left at the sentinel, but
+// always records the dirty state. Split out so tests can inject
+// settings.
+func fromSettings(bi BuildInfo, settings []debug.BuildSetting) BuildInfo {
+    for _, s := range settings {
+        if strings.HasPrefix(s.Key, "vcs.") {
+            bi.VCSKnown = true
+        }
+        switch s.Key {
+        case "vcs.revision":
+            if bi.Commit == CommitNone { bi.Commit = s.Value }
+        case "vcs.time":
+            if bi.Date == DateUnknown { bi.Date = s.Value }
+        case "vcs.modified":
+            bi.Modified = s.Value == "true"
         }
     }
-    return BuildInfo{Version: v, Commit: c, Date: d}
-})
+    return bi
+}
+
+// String renders the --version line. The marker goes on after the
+// hash is shortened, so truncation can never cut it off.
+func (bi BuildInfo) String() string {
+    c := bi.Commit
+    if len(c) > 12 { c = c[:12] }
+    switch {
+    case bi.Modified:
+        c += "-dirty"
+    case !bi.VCSKnown && bi.Commit != CommitNone:
+        c += "+unknown"
+    }
+    return fmt.Sprintf("%s (%s) built %s", bi.Version, c, bi.Date)
+}
 ```
 
-Callers read `info := build.Info()` and use `info.Version`,
-`info.Commit`, `info.Date` directly — no destructure helper needed.
+Callers read `info := build.Info()` and use `info.String()` for
+display, or `info.Version`, `info.Commit`, `info.Modified` directly —
+no destructure helper needed.
 
 Makefile exports `LDFLAGS` once and both `build` and `release`
 targets consume it; `.goreleaser.yml` uses `{{ .Env.LDFLAGS }}` or

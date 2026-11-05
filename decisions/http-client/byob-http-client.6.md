@@ -55,18 +55,37 @@ entirely — a hit does no network work at all. Mechanics:
   body and serve it as a hit forever. Body-then-meta means a failure
   leaves the previous consistent pair intact and the entry simply
   re-fetches.
-- **Discipline**: cache only 200s. Cap the body read with an
-  `io.LimitReader` (a hostile or broken server shouldn't fill the
-  disk) — and read one byte past the cap so an over-limit body
-  fails loudly instead of being silently truncated into the cache
-  as a valid entry. Cache writes are best-effort — a failed write
-  must never fail the request.
+- **Discipline**: cache only 200s. Cap the body read (a hostile or
+  broken server shouldn't fill the disk) with the read-`max+1`
+  `ReadAllLimit` helper from byob-http-client.2, and return its
+  `ErrBodyTooLarge` *before* `writeCache`. A bare `io.LimitReader`
+  stops at the cap with a clean EOF, so the truncated body is
+  written to the cache as a valid entry and served as a fresh hit
+  until the TTL expires. Cache writes are best-effort — a failed
+  write must never fail the request.
 
 Tradeoffs: this is for slow-changing, unauthenticated upstream data
 (public geodata, package indexes, published datasets) — never for
 authenticated APIs, where cached bodies are user-scoped state on
-shared disk. Disk usage is unbounded without a sweeper; acceptable
-for a CLI whose cache dir is documented and deletable, but say so.
+shared disk. Nothing in the request path ever evicts an entry, so
+the directory only grows; in the field one reached 8.4 GiB across
+under two thousand entries before anyone looked. "The cache dir is
+documented and deletable" is not enough. Ship a `mytool cache prune`
+command with three sweeps: **age** (`--max-age`), **size**
+(`--max-size`, evicting whole entries oldest-first until the cache
+fits), and **leftovers** (a body with no meta, or an orphaned temp
+file from a crashed write, after a short grace window since a body
+without meta may be a concurrent writer mid-commit). An entry's age
+is the newer of its two files' mtimes: a 304 rewrites only the meta,
+and keying off the body would evict the hottest entries first. Keep
+prune separate from any database `gc` command: the cache is global
+and independent of config and DB, so a broken config or an
+unopenable DB must not block reclaiming disk. Delete only names the
+transport could have minted (64 lowercase hex chars plus a known
+suffix), skip symlinks and subdirectories, honor `--dry-run`, and
+confirm like any destructive command. Check `ctx` once per entry
+(byob-lifecycle.2), and keep the report honest about what a
+cancelled sweep never reached (byob-lifecycle.1).
 Stale-within-TTL is the deal you signed — pick a TTL (24h is a sane
 default) that matches how often the upstream actually changes, and
 give users the bypass knob.
@@ -112,7 +131,9 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
         return buildResponse(req, meta, cachedBody), nil
     }
 
-    body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+    // ReadAllLimit (byob-http-client.2) reads maxBodyBytes+1 and fails
+    // with ErrBodyTooLarge, so an oversized body never reaches writeCache.
+    body, err := httpio.ReadAllLimit(resp.Body, maxBodyBytes)
     _ = resp.Body.Close()
     if err != nil { return nil, err }
     if resp.StatusCode == http.StatusOK {

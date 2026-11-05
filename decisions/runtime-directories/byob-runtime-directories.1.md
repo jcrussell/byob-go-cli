@@ -46,6 +46,22 @@ regenerability and nest under the chosen root.
 Each directory is `MkdirAll`'d on first use, not at startup — a
 plain `mytool --version` touches zero directories.
 
+The hand-rolled resolver must reject relative roots, because nothing
+else will. `os.UserConfigDir` and `os.UserCacheDir` already error on a
+relative `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME`, but a `stateDir()`
+that returns `os.Getenv("XDG_STATE_HOME")` verbatim lets
+`XDG_STATE_HOME=.local/state` flow through `filepath.Join` and
+`MkdirAll` relative to the cwd. In the field that meant a database
+path built from the state root: running the tool from two directories
+silently created and used two different databases. On Unix, follow
+the XDG basedir spec ("consider the path invalid and ignore it") and
+fall back to `$HOME/.local/state`. On Windows there is no
+spec-blessed fallback, and falling through to `os.UserCacheDir()`
+doesn't help: it returns `%LocalAppData%` verbatim and errors only
+when it's empty. So return an error for a relative `LocalAppData`.
+Test the Windows branch directly (pass `goos` in, or split the
+function), since CI on Linux never reaches it.
+
 Tradeoffs: three path concepts instead of one. Worth it: a
 well-shaped tool can answer "where does X live?" from category
 alone, and users can `rm -rf $(mytool paths cache)` confident they
@@ -90,18 +106,26 @@ func Resolve(toolName string) (*Paths, error) {
 // UserStateDir, so this is hand-rolled.
 func stateDir() (string, error) {
     if runtime.GOOS == "windows" {
-        if d := os.Getenv("LocalAppData"); d != "" {
-            return d, nil
+        d := os.Getenv("LocalAppData")
+        if d == "" {
+            return "", errors.New("%LocalAppData% is not defined")
         }
-        return os.UserCacheDir() // same root as cache on Windows
+        // os.UserCacheDir would hand a relative value straight back,
+        // so there is nothing to fall back to: refuse it.
+        if !filepath.IsAbs(d) {
+            return "", fmt.Errorf("%%LocalAppData%% is relative: %q", d)
+        }
+        return d, nil
     }
     if runtime.GOOS == "darwin" {
         home, err := os.UserHomeDir()
         if err != nil { return "", err }
         return filepath.Join(home, "Library", "Application Support"), nil
     }
-    // Unix: XDG_STATE_HOME, else ~/.local/state.
-    if d := os.Getenv("XDG_STATE_HOME"); d != "" {
+    // Unix: XDG_STATE_HOME, else ~/.local/state. The XDG spec says a
+    // relative value is invalid and must be ignored, not used against
+    // the cwd.
+    if d := os.Getenv("XDG_STATE_HOME"); d != "" && filepath.IsAbs(d) {
         return d, nil
     }
     home, err := os.UserHomeDir()

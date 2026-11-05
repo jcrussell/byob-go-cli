@@ -52,6 +52,36 @@ helper. Keep every message check in one `classifyUsageError`
 function next to the runner so a cobra upgrade that changes the
 wording breaks one function, not scattered checks.
 
+Typos that exit 0: two more cobra paths turn an obvious usage error
+into a clean success, and no flag-error hook sees either.
+
+- **`mytool help biuld`** prints the root help and exits 0. Cobra's
+  help command reports an unknown topic only when `Find` fails, and
+  even then writes to stdout with a nil error. Wrap the help
+  command: call `root.InitDefaultHelpCmd()`, find it, and replace its
+  `Run` with a `RunE` that returns `FlagErrorf("unknown help topic
+  %q", ...)` when `Find` fails *or* leaves arguments over (`help
+  export biuld`), and otherwise calls the original `Run`, so the help
+  text and completion stay cobra's.
+- **`mytool cache pruen`** (a typo under a parent command that has
+  subcommands but no `RunE`) prints the group's help and exits 0:
+  cobra returns `flag.ErrHelp` for a non-runnable command *before* it
+  validates args. The same happens at the root if you set `Args` on
+  it without making it runnable; a root with neither relies on
+  cobra's legacy arg check, which does catch `mytool biuld`. Make
+  every parent explicit: `Args: cobra.NoArgs` plus `RunE: func(c
+  *cobra.Command, _ []string) error { return c.Help() }`. `NoArgs`
+  returns `unknown command "x" for "mytool cache"`, which the
+  `classifyUsageError` prefix check already maps to exit 2. (It drops
+  cobra's "Did you mean" suggestion; the legacy check keeps it, but
+  only at the root.)
+
+Pin both with tests that run the root through the real runner and
+assert exit 2, an empty stdout, and the typo on stderr, for `help
+biuld`, `help <cmd> biuld`, `biuld`, and `<group> biuld`. Prove the
+test can fail: drop the help wrapper and it should go red with "got
+exit code 0, want 2".
+
 Tradeoffs: the helpers cover the three most common
 flag-relationship shapes. Rarer ones ("A and B require C, but not D")
 still need runFunc validation — and that's fine; don't contort a
@@ -84,6 +114,39 @@ func NewCmdExport(f *Factory, runF func(*Options) error) *cobra.Command {
     cmd.MarkFlagsOneRequired("json", "yaml", "template")
 
     return cmd
+}
+
+// pkg/cmd/root/root.go — no typo exits 0.
+func NewCmdRoot(f *Factory) *cobra.Command {
+    root := &cobra.Command{
+        Use:  "mytool",
+        Args: cobra.NoArgs, // `mytool biuld` → "unknown command" → exit 2
+        RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
+        SilenceErrors: true,
+        SilenceUsage:  true,
+    }
+    // ... AddCommand(...); each parent group gets the same Args + RunE ...
+    refuseUnknownHelpTopics(root)
+    return root
+}
+
+// refuseUnknownHelpTopics makes `mytool help <typo>` a usage error while
+// leaving cobra's help text and completion untouched.
+func refuseUnknownHelpTopics(root *cobra.Command) {
+    root.InitDefaultHelpCmd()
+    help, _, err := root.Find([]string{"help"})
+    if err != nil || help == root || help.Run == nil {
+        return // the exit-code test notices
+    }
+    show := help.Run
+    help.Run = nil
+    help.RunE = func(c *cobra.Command, args []string) error {
+        if _, rest, ferr := c.Root().Find(args); ferr != nil || len(rest) > 0 {
+            return cmdutil.FlagErrorf("unknown help topic %q", strings.Join(args, " "))
+        }
+        show(c, args)
+        return nil
+    }
 }
 ```
 

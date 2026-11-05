@@ -38,11 +38,19 @@ free. Setting the header explicitly disables the auto-decompress
 path and you'll read a compressed body as if it were plain text.
 
 Response-body size limits: callers reading untrusted response bodies
-should wrap the reader with `http.MaxBytesReader(nil, resp.Body,
-maxBytes)` (or `io.LimitReader` for the non-HTTP-server case) before
-`io.ReadAll`. A malicious or buggy endpoint returning a multi-GB
-body can OOM the client otherwise. Pick a ceiling per call site —
-no single default fits both "paginated list of items" and "fetch
+must cap the read. A malicious or buggy endpoint returning a multi-GB
+body can OOM the client otherwise. `http.MaxBytesReader(nil,
+resp.Body, maxBytes)` works and fails loudly with
+`*http.MaxBytesError`. Bare `io.ReadAll(io.LimitReader(r, max))`
+does **not**: `LimitReader` returns a clean EOF at exactly `max`
+bytes, so an oversized body comes back truncated with a nil error,
+indistinguishable from a complete one. It then fails to parse with an
+opaque error far from the cause, or is written to a response cache as
+a good entry and served as a fresh hit until the TTL runs out. Put one `ReadAllLimit`
+helper in a small dependency-free package that reads `max+1` bytes
+and returns `ErrBodyTooLarge` on overflow, never the partial body,
+and use it at every read site. Pick a ceiling per call site — no
+single default fits both "paginated list of items" and "fetch
 artifact binary".
 
 Tradeoffs: a private transport means the client isn't equivalent to
@@ -74,6 +82,22 @@ func newHTTPClient(ua string) *http.Client {
 
 // f.HTTPClient is sync.OnceValues-wrapped so the first caller pays
 // the construction cost, everyone else gets the cached client.
+
+// internal/httpio/httpio.go
+var ErrBodyTooLarge = errors.New("response body exceeds size limit")
+
+// ReadAllLimit reads r fully, or fails if r holds more than limit
+// bytes. io.LimitReader alone stops at limit with a clean EOF, so
+// reading one extra byte is the only way to tell "exactly limit" from
+// "truncated". The partial body is never returned.
+func ReadAllLimit(r io.Reader, limit int64) ([]byte, error) {
+    body, err := io.ReadAll(io.LimitReader(r, limit+1))
+    if err != nil { return nil, err }
+    if int64(len(body)) > limit {
+        return nil, fmt.Errorf("%w (limit %d bytes)", ErrBodyTooLarge, limit)
+    }
+    return body, nil
+}
 ```
 
 Client-wide `Timeout` stays at 0 deliberately: operations with

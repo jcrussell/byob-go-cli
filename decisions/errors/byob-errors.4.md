@@ -34,6 +34,15 @@ string-prefix check for "unknown command" in the runner (cobra has no
 typed sentinel for that path). The exit code carries the "you invoked
 me wrong" semantics; the message carries the diagnostic.
 
+Silencing also hides two typo paths that never reach the runner as
+errors at all: `mytool help biuld` prints the root help and exits 0,
+and a typo under a parent command with no `RunE` (`mytool cache
+pruen`) does the same, because cobra returns `flag.ErrHelp` for a
+non-runnable command before it checks args. Wrap the help command to
+refuse unknown topics, and give the root and every parent `Args:
+cobra.NoArgs` plus a `RunE` that shows help; pin both with exit-code
+tests. byob-command-shape.6 has the sketch.
+
 If you'd rather have usage on flag errors and silence only on RunE
 errors, do the gh-cli inversion: drop `SilenceUsage` from root, and set
 `cmd.SilenceUsage = true` as the first line of every `RunE`. Cobra
@@ -61,6 +70,12 @@ func NewCmdRoot(f *Factory) *cobra.Command {
         SilenceUsage:  true,
         // Don't print errors; the top-level runner formats them.
         SilenceErrors: true,
+
+        // Runnable + NoArgs, so `mytool biuld` is an "unknown command"
+        // error (exit 2) rather than help and exit 0. See
+        // byob-command-shape.6 for the matching `help <typo>` fix.
+        Args: cobra.NoArgs,
+        RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
     }
     // Wrap pflag's flag-parse errors so the runner exits 2 per byob-errors.1.
     root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {

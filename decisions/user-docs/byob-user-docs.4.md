@@ -37,6 +37,40 @@ subject that says "fix widgets list crash on empty workspace" is a
 release note; "fix" is not. A linter (commitlint, or just PR
 template review) enforces this at the review stage.
 
+The filters and groups need the same care as code, because a wrong
+regex fails silently: the commit just lands in "Other" or in notes
+it shouldn't be in. Two traps from the field:
+
+- **Scope- and `!`-blind regexes.** `'^test:'` does not match
+  `test(export):` or `test!:`, so every scoped internal commit leaks
+  into the release notes. Allow an optional scope and bang:
+  `'^test(\([^)]+\))?!?:'`. Use `[^)]+`, not `.+` (it can run past
+  the closing paren) and not `[[:word:]]+` (that's `[0-9A-Za-z_]`, so
+  scopes like `export/cmd` or `db,ingest` fall out of their group).
+- **Type-incomplete lists.** If only `feat` and `fix` have groups and
+  only `docs`/`test`/`chore` are excluded, every `perf`, `refactor`,
+  `build(deps): bump ...`, and `style` commit lands in the catch-all
+  "Other" group, mixing dependency bumps with real work under a
+  heading that tells the reader nothing. Decide for every type you
+  write: `perf` usually earns its own group (users see faster runs and
+  smaller output); `refactor`, `style`, `build`, and `ci` are internal
+  churn and belong in the excludes. "Other" should come out empty; if
+  it doesn't, a type is missing.
+
+The excludes are `^`-anchored on the commit subject, while the group
+regexps use goreleaser's documented `^.*?type` form (a group sees the
+whole changelog line, prefix included), so `fix(ci):` stays in Bug
+fixes even though `ci` is excluded. Note that an excluded type's breaking form
+(`refactor!:`) is dropped too, before grouping; if you use `!` on
+internal types to flag user-visible breakage, drop the `!?` from those
+excludes.
+
+Verify offline, not with a dry run. `goreleaser release --snapshot`
+skips the changelog pipe entirely, so a snapshot dry run passes
+against no release body at all. Run the exclude and group regexes over
+`git log --format=%s <last-tag>..HEAD` and count what lands where
+(`goreleaser check` only validates the YAML).
+
 Tradeoffs: loses the human curation that a good CHANGELOG provides —
 grouping related commits, writing narrative about breaking changes.
 The counter: that curation happens anyway in the release body after
@@ -57,20 +91,32 @@ changelog:
   sort: asc
   filters:
     exclude:
-      - '^docs:'
-      - '^chore:'
-      - '^test:'
+      # Optional scope and bang: '^test:' alone misses 'test(export):'.
+      - '^docs(\([^)]+\))?!?:'
+      - '^test(\([^)]+\))?!?:'
+      - '^chore(\([^)]+\))?!?:'
+      - '^ci(\([^)]+\))?!?:'
+      - '^refactor(\([^)]+\))?!?:'
+      - '^style(\([^)]+\))?!?:'
+      - '^build(\([^)]+\))?!?:'   # covers build(deps): bump ...
+      - Merge pull request
+      - Merge branch
   groups:
+    # '^.*?' because a group sees the whole changelog line. [^)]+ so a
+    # scope with '/' or ',' still matches.
     - title: 'Breaking changes'
-      regexp: '(?i)breaking'
+      regexp: '^.*?\w+(\([^)]+\))?!:.+$'
       order: 0
     - title: 'Features'
-      regexp: '^feat'
+      regexp: '^.*?feat(\([^)]+\))??!?:.+$'
       order: 1
     - title: 'Bug fixes'
-      regexp: '^fix'
+      regexp: '^.*?fix(\([^)]+\))??!?:.+$'
       order: 2
-    - title: 'Other'
+    - title: 'Performance'
+      regexp: '^.*?perf(\([^)]+\))??!?:.+$'
+      order: 3
+    - title: 'Other'   # should be empty; a non-empty Other means a missing type
       order: 999
 ```
 

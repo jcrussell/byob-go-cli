@@ -52,7 +52,7 @@ different workload with its own recipe (byob-storage.8).
 // pkg/cmd/paths/atomic.go
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
     dir := filepath.Dir(path)
-    tmp, err := os.CreateTemp(dir, ".tmp-*")
+    tmp, err := os.CreateTemp(dir, ".mytool-tmp-*") // tool-specific prefix: see byob-runtime-directories.6
     if err != nil { return err }
     tmpName := tmp.Name()
     defer os.Remove(tmpName) // no-op on success after rename

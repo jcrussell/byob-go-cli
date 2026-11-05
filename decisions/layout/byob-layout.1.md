@@ -27,6 +27,25 @@ Idea: a conventional three-tier layout.
 Adding a new feature is a self-contained PR: new package under `pkg/cmd/`,
 one import line in `root.go`.
 
+Dependencies point down: `pkg/cmd/*` may import `internal/*`, never the
+reverse. A domain package under `internal/` that imports `pkg/cmdutil`
+to reach one small helper (an error hint, a repo-layout path, a
+pluralizer, the atomic-write helper) has made the domain depend on the
+CLI. Give each such helper its own leaf package under `internal/`
+(`internal/hint` for byob-errors.2's `ErrHint`), and keep in
+`pkg/cmdutil` only what is the CLI's: the Factory, `FlagError`,
+`ErrSilent`, `ErrCancel`, `ExitCodeError`. The atomic-write helper is
+the usual straggler: domain writers need it, so if it stays in
+`cmdutil` the first package that writes a file drags the dependency
+back. The runner, `internal/<bin>cmd`, is the one `internal/` package
+that legitimately imports `cmdutil` (it maps those errors to exit
+codes), so leave it out of the check:
+
+```
+# must print nothing
+go list -deps $(go list ./internal/... | grep -v '/<bin>cmd$') | grep pkg/cmdutil
+```
+
 Tradeoffs: more directories than a flat layout. The flat layout dies around
 5 commands; this scales to 50.
 
@@ -37,7 +56,8 @@ cmd/mytool/main.go               // 20 lines
 internal/mytoolcmd/cmd.go        // Run(ios) int — error→exit-code mapping
 pkg/cmd/root/root.go             // root cobra.Command + groups
 pkg/cmdutil/factory.go           // Factory definition
-pkg/cmdutil/errors.go            // FlagError, ErrHint, FlagErrorf
+pkg/cmdutil/errors.go            // FlagError, FlagErrorf, ErrSilent, ExitCodeError
+internal/hint/hint.go            // ErrHint, hint.With — leaf, no CLI imports
 pkg/iostreams/iostreams.go       // IOStreams, Test(), ColorScheme
 pkg/cmd/create/create.go         // NewCmdCreate(f, runF)
 pkg/cmd/create/create_test.go

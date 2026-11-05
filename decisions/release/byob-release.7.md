@@ -28,8 +28,10 @@ Enable, at minimum:
 - `staticcheck` — SA bug-checks plus the ST naming rules, especially
   ST1003 (initialism casing).
 - `revive` with `exported`, `var-naming`, `receiver-naming`,
-  `unused-receiver` — covers the doc-comment-shape and the Get-prefix /
-  initialism naming memories.
+  `unused-receiver` — `exported` backs the doc-comment-shape memory.
+  None of these rules checks for a `Get` prefix on accessors (revive's
+  `get-return` checks something else), so the `no-get-prefix` memory
+  stays a memory: review enforces it, not the linter.
 - `gocritic` — opinionated correctness/style.
 - `govet` with `nilness` and `shadow` — backstop for the typed-nil
   return-signature decision (byob-errors.5).
@@ -37,6 +39,42 @@ Enable, at minimum:
 
 Plus `goimports` (formatter) for import group order matching byob's
 stdlib / third-party / project convention.
+
+What the lint floor enforces, and why, for rules that have no memory
+of their own because the linter states them on every violation:
+
+- **Initialism casing (ST1003, also revive `var-naming`).** `appID`
+  not `appId`, `serveHTTP` not `serveHttp`, `URLParser` not
+  `UrlParser`, matching the stdlib (`http.ServeHTTP`, `url.URL`). The
+  message says *what*; the *why* is that Go readers are trained on
+  the all-or-nothing form, and the usual source of violations is code
+  shaped after JS/Java/C# corpora where `userId` reads as natural. Add
+  project initialisms to staticcheck's `initialisms` list rather than
+  disabling the check.
+- **Receiver names (revive `receiver-naming`).** One consistent
+  receiver name per type, never `this`/`self`/`me`. The linter
+  doesn't check length; the convention is a 1–2 letter abbreviation
+  of the type (`func (s *Store)`), so a type's methods scan like
+  math and the binding never needs re-parsing.
+
+Three hygiene settings every target ends up needing:
+
+- **Exclude vendored non-Go trees.** golangci-lint's default skip
+  list doesn't include `node_modules`. A frontend toolchain's npm
+  dependency can ship a stray `.go` file, and the linter reports on
+  code you neither own nor build. List `node_modules` under
+  `exclusions.paths` for **both** `linters` and `formatters`.
+- **Exempt SA5011 in tests only.** `if x == nil { t.Fatal(...) }`
+  followed by `x.Field` is correct: `t.Fatal` ends the goroutine via
+  `runtime.Goexit`. staticcheck's nil-flow analysis doesn't model
+  that and reads the guard as evidence `x` may be nil. Scope the
+  exclusion to `_test.go` so production code keeps the check.
+- **One version pin, read everywhere.** Put the golangci-lint version
+  in a `.golangci-version` file (`v2.11.4`). CI reads it into the
+  lint action's `version:` input, and `make lint` compares it with
+  the installed binary and warns on drift. Two hard-coded versions
+  (workflow and Makefile) drift apart, and a newer local linter
+  reports findings CI never sees, or the reverse.
 
 Tradeoffs: more friction on legacy code being ported into a byob-shaped
 layout. byob targets greenfield Go CLI tools, so the cost is small at
@@ -83,6 +121,9 @@ linters:
         - shadow
 
   exclusions:
+    # npm's tree (a frontend lint/build gate) can carry stray .go files.
+    paths:
+      - node_modules
     rules:
       # Test helpers legitimately use context.Background() and unkeyed
       # struct literals for fakes — silence those classes in _test.go.
@@ -90,6 +131,11 @@ linters:
         linters:
           - noctx
           - govet
+      # `if x == nil { t.Fatal(...) }` then x.F: t.Fatal never returns,
+      # but staticcheck's nil-flow analysis doesn't know that.
+      - path: _test\.go
+        linters: [staticcheck]
+        text: "SA5011"
 
 formatters:
   enable:
@@ -98,6 +144,34 @@ formatters:
     goimports:
       local-prefixes:
         - github.com/<your-org>/<bin>
+  exclusions:
+    paths:
+      - node_modules
+```
+
+```
+# .golangci-version — the one pin; CI and the Makefile both read it.
+v2.11.4
+```
+
+```yaml
+# .github/workflows/ci.yml
+      - name: Read golangci-lint version
+        id: lint-version
+        run: echo "version=$(cat .golangci-version)" >> "$GITHUB_OUTPUT"
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ steps.lint-version.outputs.version }}
+```
+
+```make
+# Makefile — CI is the gate; a drifted local install only warns.
+lint:
+	@pin=$$(cat .golangci-version); have=$$(golangci-lint --version 2>/dev/null | awk '{print $$4}'); \
+	if [ -n "$$have" ] && [ "v$$have" != "$$pin" ]; then \
+		echo "warning: golangci-lint v$$have installed, pinned $$pin (.golangci-version)"; \
+	fi
+	golangci-lint run
 ```
 
 Replace `<your-org>/<bin>` at template-instantiation time so the
