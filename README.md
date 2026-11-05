@@ -28,15 +28,15 @@ Two layers of guidance live in the beads DB:
    distinguishable from your project's own work. Full Problem /
    Idea / Tradeoffs / Sketch template. Consulted on demand via
    `bd list --type=byob` and `bd show`.
-2. **Memories** — one-line idiomatic tips (e.g. "wrap errors with
+2. **Memories** — one-paragraph idiomatic tips (e.g. "wrap errors with
    `%w`", "use `sync.OnceValue`", "call `t.Helper()` in test helpers").
    These auto-inject into every agent session via `bd prime`, so they
    are always-on context without ceremony.
 
 Library beads are grouped under category roots (parentless beads)
 covering the breadth of a Go CLI — architectural choices, CLI
-ergonomics, testing patterns, observability, and the packaging and
-release surface. Once imported, `bd list --type=byob --no-parent`
+ergonomics, testing patterns, observability, comment style, and the
+packaging and release surface. Once imported, `bd list --type=byob --no-parent`
 enumerates the categories, and `bd list --type=byob -l errors` (or
 any category label) drills in.
 
@@ -93,7 +93,7 @@ agent docs into forks. A minimal starter:
 - `bd list --type=byob` — byob library beads (architectural
   decisions inherited from byob-go-cli). References, never work
   to close.
-- `bd memories` — one-line tips that auto-inject via `bd prime`.
+- `bd memories` — one-paragraph tips that auto-inject via `bd prime`.
 - `bd ready --exclude-type=byob` / `bd list --type=task` — your
   actual work items.
 
@@ -138,7 +138,7 @@ curl -L -o /tmp/byob-decisions.jsonl \
 Upgrading is the same command as seeding: download the newer
 artifact and `bd import` it again. Import upserts on the stable
 `byob-*` IDs, so library records update in place and your own
-beads are untouched. Three caveats:
+beads are untouched. Four caveats:
 
 - **Never edit `byob-*` records locally.** Local edits fork the
   record from the template either way: on bd 1.0.x the next
@@ -155,6 +155,12 @@ beads are untouched. Three caveats:
   if the template retires a decision ID, your copy keeps the
   orphaned record. Release notes (the tag's git history) are the
   signal for removals worth pruning by hand.
+- **Removed memories don't propagate either.** Import upserts
+  memories and never deletes one, so a memory the template retired
+  stays injected into every session until you run
+  `bd forget <key>` for it. Retired so far: `prompter-tty-check`
+  (byob-prompter.3 holds the rule), `receiver-name` and
+  `initialism-casing` (byob-release.7's linters enforce them).
 
 On bd >= 1.1.0, import prints what actually changed — read that
 delta as your upgrade summary. What changed between two template
@@ -167,7 +173,7 @@ The beads database in a forked project holds three kinds of records:
 
 - `type=byob` — byob library beads (architectural decisions from
   the template). Immortal references, not work to close.
-- `_type=memory` — one-line tips. Auto-inject into every agent session.
+- `_type=memory` — one-paragraph tips. Auto-inject into every agent session.
 - `type=task` — your actual work items for this specific tool. Claim
   with `bd update <id> --claim`, close with `bd close <id>`.
 
@@ -175,7 +181,7 @@ The beads database in a forked project holds three kinds of records:
 library polluting the list — your own decisions and epics still
 surface because they use the built-in types.
 `bd list --type=byob -l <category>` browses the library by
-category (`factory-di`, `testing`, `errors`, etc.). `bd memories`
+category (`factory-di`, `testing`, `errors`, `comments`, etc.). `bd memories`
 lists the tip layer; `bd memories <keyword>` searches.
 
 Agents landing in a fork should start with `bd prime` (runs the

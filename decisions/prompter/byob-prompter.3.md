@@ -53,6 +53,3 @@ case !yes:
 }
 ```
 
-Pairs with the `prompter-tty-check` memory — same rule, one-line
-form, always-on.
-

@@ -44,7 +44,7 @@ bd import /tmp/byob-decisions.jsonl
 
 # 4. Confirm the decisions and memories landed.
 bd prime                                    # memories auto-inject here
-bd list --type=byob --no-parent | head      # ~20 category roots
+bd list --type=byob --no-parent | head      # ~22 category roots
 bd list --type=byob -l errors               # drill into one category
 bd ready --exclude-type=byob                # your own work, byob hidden
 bd show $(bd list -l onboarding --json | jq -r '.[0].id')
@@ -62,8 +62,8 @@ Upgrading an already-seeded target is the same command with the
 newer artifact — `bd import` upserts on the stable `byob-*` IDs.
 Never edit (or close) `byob-*` records in the target; local edits
 are clobbered on the next upgrade, and label removals / record
-deletions don't propagate (see README "Upgrading to a newer
-template release" for the caveats).
+and memory deletions don't propagate (see README "Upgrading to a
+newer template release" for the caveats).
 
 Once seeding succeeds, file task beads under the target's own prefix
 for any concrete gaps you spot. **Each task bead should reference the
