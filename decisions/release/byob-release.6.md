@@ -7,6 +7,10 @@ status: open
 parent: byob-release
 labels:
   - release
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: For byte-identical rebuilds pin Date to the commit timestamp via git show --date=format-local rather than the wall clock or GNU date -d
 ---
 
 ## Description

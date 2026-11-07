@@ -7,6 +7,10 @@ status: open
 labels:
   - meta
   - onboarding
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: New agent hazards - revert test mutations from a backup, never git restore/checkout/stash; make CLAUDE.md just @AGENTS.md; put a no-push override above bd's generated block; bd update --notes replaces, not appends
 ---
 
 ## Description

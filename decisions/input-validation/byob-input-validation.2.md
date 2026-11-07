@@ -7,6 +7,14 @@ status: open
 parent: byob-input-validation
 labels:
   - input-validation
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: One yaml Decode silently ignores documents after a stray ---, and empty or null files yield zero config - refuse multi-doc and empty input
+    check: grep for yaml.NewDecoder followed by one dec.Decode(&cfg) or yaml.Unmarshal in config loaders; add a second Decode that must return io.EOF and refuse empty, null (--- or ~) and multi-document input
+  - version: v0.4.0
+    kind: extension
+    summary: Emitted JSON consumed by other tools should be validated against an embedded JSON Schema before writing, through one shared helper
 ---
 
 ## Description

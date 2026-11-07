@@ -7,6 +7,11 @@ status: open
 parent: byob-release
 labels:
   - release
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: goreleaser-action version latest (or a range) meant a rebuilt old tag ran a newer goreleaser - pin the exact version
+    check: 'in release workflows, find goreleaser/goreleaser-action steps whose version: is latest, ~> or another range; pin an exact goreleaser version'
 ---
 
 ## Description

@@ -7,6 +7,10 @@ status: open
 parent: byob-testing
 labels:
   - testing
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: For wide interfaces prefer one shared func-field fake (byob-testing.5) over mockery or counterfeiter codegen
 ---
 
 ## Description

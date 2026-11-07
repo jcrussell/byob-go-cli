@@ -7,6 +7,11 @@ status: open
 parent: byob-output
 labels:
   - output
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Compile --jq and --template in PreRunE with gojq.Compile (Parse alone accepts undefined functions) so syntax errors exit 2 before any work, not 1 after it
+    check: grep for gojq.Parse and template.New/Parse in the output writer path; if parsing happens at write time or gojq.Compile is never called, move both into PreRunE returning FlagErrorf and pass the compiled code to the writer
 ---
 
 ## Description

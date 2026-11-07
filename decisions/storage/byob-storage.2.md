@@ -8,6 +8,11 @@ parent: byob-storage
 labels:
   - config
   - storage
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: The sample sqlite DB_DSN carried its own ?_pragma query, which collides with Open appending pragmas - the sqlite DSN is a bare path
+    check: grep env files, docs and config defaults for DB_DSN=file or DSN values containing ?_pragma; strip to a bare path and let Open own the pragmas
 ---
 
 ## Description

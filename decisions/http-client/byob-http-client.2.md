@@ -8,6 +8,11 @@ parent: byob-http-client
 labels:
   - factory-di
   - http
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: io.LimitReader truncates oversized bodies silently with a nil error - use MaxBytesReader or a ReadAllLimit helper that reads max+1 and returns ErrBodyTooLarge
+    check: grep for io.ReadAll(io.LimitReader( on HTTP response bodies; each such site returns a truncated body as success and must read limit+1 and error on overflow
 ---
 
 ## Description

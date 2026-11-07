@@ -7,6 +7,11 @@ status: open
 parent: byob-command-shape
 labels:
   - command-shape
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Flag-group helpers and MarkFlagRequired bypass SetFlagErrorFunc, so their violations exit 1 not 2 unless the runner classifies them by message
+    check: grep for MarkFlagsMutuallyExclusive, MarkFlagsRequiredTogether, MarkFlagsOneRequired and MarkFlagRequired; run one violation of each and confirm it exits 2 (the classifier fix itself is byob-errors.4's)
 ---
 
 ## Description

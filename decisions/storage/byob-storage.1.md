@@ -8,6 +8,14 @@ parent: byob-storage
 labels:
   - interfaces
   - storage
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: A '?' in the sqlite path makes the driver open the path cut at the '?' and drop the first pragma, silently - Open must reject '?' in paths
+    check: grep for sql.Open("sqlite" built as path + "?_pragma; if nothing rejects a '?' in path, add the check
+  - version: v0.4.0
+    kind: extension
+    summary: Store contracts - empty results are (empty, nil) and transient failures never fold into empty; enums crossing SQL/JSON are typed strings
 ---
 
 ## Description

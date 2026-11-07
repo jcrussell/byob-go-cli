@@ -7,6 +7,10 @@ status: open
 parent: byob-input-validation
 labels:
   - input-validation
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Don't containment-check a user-chosen output directory - containment refuses legitimate targets; use byob-runtime-directories.6's ownership check
 ---
 
 ## Description

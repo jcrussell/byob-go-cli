@@ -1,0 +1,262 @@
+// Package bdtest provides an in-memory bd.Client for command tests. It
+// models the bd behaviors byob depends on: import upserts records and
+// memories (and rejects type=byob until types.custom registers it), list
+// fails for an unregistered type, close sets status, forget removes.
+package bdtest
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/jcrussell/byob-go-cli/internal/bd"
+	"github.com/jcrussell/byob-go-cli/internal/beads"
+)
+
+// Fake is a bd.Client backed by maps. The zero value is a repo with no
+// beads workspace; use NewWorkspace for an initialized one.
+type Fake struct {
+	BDVersion string
+	Workspace bool
+	Config    map[string]string
+	Records   map[string]bd.Record
+	Mems      map[string]string
+
+	// Calls logs every mutating call, e.g. "import", "delete byob-x".
+	Calls []string
+	// Fail makes the named operation ("import", "delete", ...) return the error.
+	Fail map[string]error
+}
+
+var _ bd.Client = (*Fake)(nil)
+
+// NewWorkspace returns a Fake with an initialized workspace.
+func NewWorkspace() *Fake {
+	return &Fake{BDVersion: "v1.3.4", Workspace: true}
+}
+
+func (f *Fake) fail(op string) error { return f.Fail[op] }
+
+func (f *Fake) log(format string, args ...any) {
+	f.Calls = append(f.Calls, fmt.Sprintf(format, args...))
+}
+
+func (f *Fake) Version(context.Context) (string, error) {
+	if f.BDVersion == "" {
+		return "v1.3.4", nil
+	}
+	return f.BDVersion, nil
+}
+
+// Path is what Where reports for an initialized workspace.
+const Path = "/repo/.beads"
+
+func (f *Fake) Where(context.Context) (string, error) {
+	if !f.Workspace {
+		return "", f.fail("where")
+	}
+	return Path, f.fail("where")
+}
+
+func (f *Fake) Init(_ context.Context, prefix string) error {
+	if err := f.fail("init"); err != nil {
+		return err
+	}
+	f.log("init %s", prefix)
+	f.Workspace = true
+	f.set("issue_prefix", prefix)
+	return nil
+}
+
+func (f *Fake) set(k, v string) {
+	if f.Config == nil {
+		f.Config = map[string]string{}
+	}
+	f.Config[k] = v
+}
+
+func (f *Fake) ConfigGet(_ context.Context, key string) (string, error) {
+	if !f.Workspace {
+		return "", fmt.Errorf("no beads database found")
+	}
+	return f.Config[key], f.fail("config get")
+}
+
+func (f *Fake) ConfigSet(_ context.Context, key, value string) error {
+	if err := f.fail("config set"); err != nil {
+		return err
+	}
+	if key == bd.KeyTypesCustom {
+		seen := map[string]bool{}
+		for _, t := range strings.Split(value, ",") {
+			if seen[t] {
+				return fmt.Errorf("duplicate primary key given: [%s]", t)
+			}
+			seen[t] = true
+		}
+	}
+	f.log("config set %s %s", key, value)
+	f.set(key, value)
+	return nil
+}
+
+func (f *Fake) ListByob(context.Context) ([]bd.Record, error) {
+	if !bd.HasType(f.Config[bd.KeyTypesCustom], "byob") {
+		return nil, fmt.Errorf(`invalid issue type "byob"`)
+	}
+	var out []bd.Record
+	for _, r := range f.Records {
+		if r.IssueType == "byob" {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, f.fail("list")
+}
+
+// ListAll returns every record, byob or not.
+func (f *Fake) ListAll(context.Context) ([]bd.Record, error) {
+	var out []bd.Record
+	for _, r := range f.Records {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, f.fail("list all")
+}
+
+func (f *Fake) Memories(context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	for k, v := range f.Mems {
+		out[k] = v
+	}
+	return out, f.fail("memories")
+}
+
+func (f *Fake) Import(_ context.Context, path string) error {
+	if err := f.fail("import"); err != nil {
+		return err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	recs := map[string]bd.Record{}
+	mems := map[string]string{}
+	sc := bufio.NewScanner(file)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		var head struct {
+			Type string `json:"_type"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &head); err != nil {
+			return err
+		}
+		if head.Type == "memory" {
+			var m beads.Memory
+			if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+				return err
+			}
+			mems[m.Key] = m.Value
+			continue
+		}
+		var b beads.Bead
+		if err := json.Unmarshal(sc.Bytes(), &b); err != nil {
+			return err
+		}
+		if b.IssueType == "byob" && !bd.HasType(f.Config[bd.KeyTypesCustom], "byob") {
+			return fmt.Errorf("validation failed for issue %s: invalid issue type: byob", b.ID)
+		}
+		recs[b.ID] = FromBead(&b)
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	// bd validates the whole file before writing any of it.
+	if f.Records == nil {
+		f.Records = map[string]bd.Record{}
+	}
+	if f.Mems == nil {
+		f.Mems = map[string]string{}
+	}
+	for id, r := range recs {
+		if old, ok := f.Records[id]; ok {
+			r.Labels = union(old.Labels, r.Labels) // bd merges labels additively
+		}
+		f.Records[id] = r
+	}
+	for k, v := range mems {
+		f.Mems[k] = v
+	}
+	f.log("import")
+	return nil
+}
+
+func (f *Fake) Close(_ context.Context, ids []string, reason string) error {
+	if err := f.fail("close"); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, ok := f.Records[id]; !ok {
+			return fmt.Errorf("issue %s not found", id)
+		}
+	}
+	// Like bd 1.3.4: ids close in order, and a parent with an open
+	// child is refused (the ones before it stay closed).
+	for _, id := range ids {
+		for _, c := range f.Records {
+			if c.Parent == id && c.Status != "closed" {
+				return fmt.Errorf("cannot close %s: 1 open child issue(s)", id)
+			}
+		}
+		r := f.Records[id]
+		r.Status = "closed"
+		f.Records[id] = r
+		f.log("close %s: %s", id, reason)
+	}
+	return nil
+}
+
+func (f *Fake) Forget(_ context.Context, key string) error {
+	if err := f.fail("forget"); err != nil {
+		return err
+	}
+	if _, ok := f.Mems[key]; !ok {
+		return fmt.Errorf("no memory with key %q", key)
+	}
+	delete(f.Mems, key)
+	f.log("forget %s", key)
+	return nil
+}
+
+// FromBead converts a JSONL bead to the shape `bd list --json` returns.
+func FromBead(b *beads.Bead) bd.Record {
+	return bd.Record{
+		ID:          b.ID,
+		Title:       b.Title,
+		Description: b.Description,
+		Design:      b.Design,
+		Status:      b.Status,
+		Priority:    b.Priority,
+		IssueType:   b.IssueType,
+		Labels:      append([]string(nil), b.Labels...),
+		Parent:      b.ParentID(),
+	}
+}
+
+func union(a, b []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range append(append([]string(nil), a...), b...) {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

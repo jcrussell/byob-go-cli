@@ -7,12 +7,16 @@ import (
 	"bytes"
 	"io"
 	"os"
+
+	"golang.org/x/term"
 )
 
 type IOStreams struct {
 	In     io.Reader
 	Out    io.Writer
 	ErrOut io.Writer
+
+	stdinTTY *bool // test override; nil means detect from In
 }
 
 func System() *IOStreams {
@@ -22,6 +26,20 @@ func System() *IOStreams {
 		ErrOut: os.Stderr,
 	}
 }
+
+// IsStdinTTY reports whether In is a terminal. A character-device
+// check is not enough: /dev/null is one, and a prompt reading EOF there
+// would decline silently instead of refusing (byob-prompter.3).
+func (s *IOStreams) IsStdinTTY() bool {
+	if s.stdinTTY != nil {
+		return *s.stdinTTY
+	}
+	f, ok := s.In.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// SetStdinTTY overrides IsStdinTTY, for tests.
+func (s *IOStreams) SetStdinTTY(v bool) { s.stdinTTY = &v }
 
 // Test returns an IOStreams whose three streams are in-memory buffers, plus
 // pointers to those buffers so a test can read what was written.

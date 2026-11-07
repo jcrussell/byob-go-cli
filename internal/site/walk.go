@@ -2,31 +2,71 @@ package site
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 
-	"github.com/jcrussell/byob-go-cli/internal/beads"
+	"github.com/jcrussell/byob-go-cli/internal/corpus"
 )
 
-// Walk reads decisionsDir and memoriesDir from disk and returns a Site
-// with categories, decisions, and memories populated. HTML rendering
-// happens in a separate Render pass so the walk stays purely IO.
+// Walk reads decisionsDir and memoriesDir from disk; see WalkFS.
 func Walk(decisionsDir, memoriesDir string) (*Site, error) {
+	return WalkFS(os.DirFS(decisionsDir), os.DirFS(memoriesDir))
+}
+
+// WalkFS returns a Site with categories, decisions, and memories
+// populated from the two trees. It parses through corpus.Load, the same
+// loader join uses. HTML rendering happens in a separate Render pass so
+// the walk stays purely IO.
+func WalkFS(decisions, memories fs.FS) (*Site, error) {
 	s := &Site{idToPath: map[string]string{}}
 
-	entries, err := os.ReadDir(decisionsDir)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", decisionsDir, err)
+	if _, err := fs.ReadDir(decisions, "."); err != nil {
+		return nil, fmt.Errorf("read decisions: %w", err)
 	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
+	c, err := corpus.Load(decisions, memories)
+	if err != nil {
+		return nil, err
+	}
+
+	bySlug := map[string]*Category{}
+	for _, cd := range c.Decisions {
+		slug := cd.Category()
+		if slug == "" {
+			continue // a file at the tree root belongs to no category
 		}
-		cat, err := loadCategory(filepath.Join(decisionsDir, e.Name()), e.Name())
-		if err != nil {
-			return nil, err
+		cat := bySlug[slug]
+		if cat == nil {
+			cat = &Category{Slug: slug}
+			bySlug[slug] = cat
+			s.Categories = append(s.Categories, cat)
 		}
-		s.Categories = append(s.Categories, cat)
+		b := cd.Bead
+		d := &Decision{
+			ID:             b.ID,
+			Title:          b.Title,
+			Type:           b.IssueType,
+			ParentID:       b.ParentID(),
+			Labels:         b.Labels,
+			Revisions:      cd.Revisions,
+			RawDescription: b.Description,
+			RawDesign:      b.Design,
+		}
+		// A category's root is the parentless file in the directory;
+		// children have a parent: field. Two parentless files is a
+		// data bug we want to fail loud on, not silently let the
+		// second clobber the first.
+		if d.ParentID == "" {
+			if cat.Epic != nil {
+				return nil, fmt.Errorf("%s: multiple parentless files (%s and %s); a category needs exactly one epic",
+					slug, cat.Epic.ID, d.ID)
+			}
+			cat.Epic = d
+		} else {
+			cat.Children = append(cat.Children, d)
+		}
+	}
+	for _, cat := range s.Categories {
+		sortChildren(cat.Children)
 	}
 	sortCategories(s.Categories)
 
@@ -54,64 +94,9 @@ func Walk(decisionsDir, memoriesDir string) (*Site, error) {
 		}
 	}
 
-	mem, err := filepath.Glob(filepath.Join(memoriesDir, "*.md"))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range mem {
-		text, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		m, err := beads.MemoryFromMarkdown(string(text))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
+	for _, m := range c.Memories {
 		// HTML rendering deferred to render.go; carry the raw value here.
 		s.Memories = append(s.Memories, &Memory{Key: m.Key, raw: m.Value})
 	}
-
 	return s, nil
-}
-
-func loadCategory(dir, slug string) (*Category, error) {
-	matches, err := filepath.Glob(filepath.Join(dir, "*.md"))
-	if err != nil {
-		return nil, err
-	}
-	cat := &Category{Slug: slug}
-	for _, p := range matches {
-		text, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		b, err := beads.FromMarkdown(string(text))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		d := &Decision{
-			ID:             b.ID,
-			Title:          b.Title,
-			Type:           b.IssueType,
-			ParentID:       b.ParentID(),
-			Labels:         b.Labels,
-			RawDescription: b.Description,
-			RawDesign:      b.Design,
-		}
-		// A category's root is the parentless file in the directory;
-		// children have a parent: field. Two parentless files is a
-		// data bug we want to fail loud on, not silently let the
-		// second clobber the first.
-		if d.ParentID == "" {
-			if cat.Epic != nil {
-				return nil, fmt.Errorf("%s: multiple parentless files (%s and %s); a category needs exactly one epic",
-					dir, cat.Epic.ID, d.ID)
-			}
-			cat.Epic = d
-		} else {
-			cat.Children = append(cat.Children, d)
-		}
-	}
-	sortChildren(cat.Children)
-	return cat, nil
 }

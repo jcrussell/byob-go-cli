@@ -1,12 +1,13 @@
 module github.com/jcrussell/byob-go-cli
 
-go 1.23
+go 1.23.0
 
 require (
 	github.com/alecthomas/chroma/v2 v2.24.1
 	github.com/spf13/cobra v1.8.1
 	github.com/yuin/goldmark v1.8.2
 	github.com/yuin/goldmark-highlighting/v2 v2.0.0-20230729083705-37449abec8cc
+	golang.org/x/term v0.32.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -14,4 +15,5 @@ require (
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/spf13/pflag v1.0.5 // indirect
+	golang.org/x/sys v0.33.0 // indirect
 )

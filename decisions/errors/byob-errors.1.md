@@ -7,6 +7,14 @@ status: open
 parent: byob-errors
 labels:
   - errors
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Cancellation must not share exit 2 with usage - ErrCancel exits 130 (Policy A) or 0 when declined (Policy B); an interrupted run never exits 0
+    check: grep the top-level runner for ErrCancel or CancelError; if it returns 2, pick 130 or the Policy B split, decide on the root ctx (ctx.Err() after err != nil) rather than errors.Is(err, context.Canceled), and do not let a context.Canceled arm swallow errors.Join'd real failures
+  - version: v0.4.0
+    kind: extension
+    summary: Vocabulary gains ExitCodeError{Code} to propagate a child process or domain outcome exit code verbatim without printing, and ErrNoResults maps to exit 3
 ---
 
 ## Description

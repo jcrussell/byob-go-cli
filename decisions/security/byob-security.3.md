@@ -7,6 +7,11 @@ status: open
 parent: byob-security
 labels:
   - security
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: cosign v3 defaults sign-blob to the bundle format and writes only --bundle, so the v0.3.1 signs block with --output-signature/--output-certificate emits no .sig/.pem - sign with --bundle=${signature}
+    check: grep .goreleaser* for --output-signature/--output-certificate under signs:; with cosign >= v3 replace them with --bundle=${signature} (a .cosign.bundle) and update the verify-blob docs to --bundle
 ---
 
 ## Description
@@ -30,7 +35,11 @@ alongside the binary and checksum files. cosign's new bundle format
 emits a single JSON per artifact embedding the signature,
 certificate, and Rekor transparency log entry, so there is one
 `.cosign.bundle` file per artifact rather than separate `.sig` and
-`.pem` files.
+`.pem` files. Since cosign v3 (sigstore/cosign-installer v4 installs
+v3.1.4 by default) that format is the default for `sign-blob`, which
+then writes only the `--bundle` path: the old
+`--output-signature`/`--output-certificate` flags are deprecated and
+no longer produce `.sig`/`.pem` files.
 
 Consumers verify with `cosign verify-blob --certificate-identity
 <workflow-url> --certificate-oidc-issuer https://token.actions.githubusercontent.com

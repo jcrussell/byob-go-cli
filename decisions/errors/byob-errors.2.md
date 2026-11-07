@@ -7,6 +7,14 @@ status: open
 parent: byob-errors
 labels:
   - errors
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: The runner prints a hint only after it printed the error, and only if the hint is non-empty - the v0.3.1 sketch printed "hint:" for any ErrHint, so a silenced error (ErrSilent, ExitCodeError) still emitted a bare hint line
+    check: in the top-level runner, find errors.As(err, &h) on the hint type followed by a "hint:" print; confirm it sits on the path that printed the error (not before the ErrSilent/ExitCodeError checks) and skips an empty Hint
+  - version: v0.4.0
+    kind: extension
+    summary: New hint.With / hint.Withf constructors return nil for a nil error, so a hint fits a one-line return at the failure site
 ---
 
 ## Description

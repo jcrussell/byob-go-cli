@@ -129,6 +129,13 @@ h3 { font-size: 1.05rem; margin: 24px 0 8px; }
 .chip.id { background: var(--chip-id-bg); color: var(--chip-id-fg); }
 .chip.label { background: var(--accent-soft-bg); color: var(--chip-label-fg); }
 
+.revisions-note { font-size: 0.85rem; color: var(--fg-subtle); }
+.revisions ul { list-style: none; padding-left: 0; }
+.revision { margin: 10px 0; }
+.revision.correction .chip.rev { background: var(--chip-id-bg); color: var(--chip-id-fg); }
+.revision.extension .chip.rev { background: var(--accent-soft-bg); color: var(--chip-label-fg); }
+.rev-check { margin: 4px 0 0 0; font-size: 0.9rem; color: var(--fg-muted); }
+
 p { margin: 0 0 16px; }
 ul, ol { margin: 0 0 16px; padding-left: 24px; }
 li { margin: 4px 0; }

@@ -52,3 +52,10 @@
   </div>
 </footer>
 {{end}}
+{{define "revisions"}}{{with .}}<section class="revisions">
+<h2>Revisions</h2>
+<p class="revisions-note">Substantive changes by release. A correction means earlier advice was wrong; an extension adds a caveat or variant. Wording-only edits are not listed.</p>
+<ul>
+{{range .}}<li class="revision {{.Kind}}"><span class="chip rev">{{.Version}} · {{.Kind}}</span> {{.Summary}}{{with .Check}}<div class="rev-check"><strong>Check:</strong> {{.}}</div>{{end}}</li>
+{{end}}</ul>
+</section>{{end}}{{end}}

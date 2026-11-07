@@ -8,6 +8,11 @@ parent: byob-progress
 labels:
   - deps-philosophy
   - progress
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: The spinner tea.Program must disable input and tea's signal handler, otherwise raw mode turns Ctrl-C into an ignored keystroke and NotifyContext never fires
+    check: grep for tea.NewProgram in the progress/spinner implementation; if it lacks tea.WithInput(nil) and tea.WithoutSignalHandler(), Ctrl-C during a spinner does not cancel the command
 ---
 
 ## Description

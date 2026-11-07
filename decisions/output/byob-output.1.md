@@ -7,6 +7,10 @@ status: open
 parent: byob-output
 labels:
   - output
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Measure, pad and truncate table cells by rune (utf8.RuneCountInString), never len() or byte-index slicing, via one shared truncate helper
 ---
 
 ## Description

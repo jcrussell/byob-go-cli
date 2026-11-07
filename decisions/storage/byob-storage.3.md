@@ -8,6 +8,14 @@ parent: byob-storage
 labels:
   - concurrency
   - storage
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Migration runner sorted lexically and read MAX(version) outside the tx - sort numerically, reject duplicate prefixes, probe inside the tx
+    check: in the migrate function look for sort by e.Name() or entries sorted as strings, a SELECT MAX(version) before the loop outside the tx, and no duplicate-version check; 10_x.sql runs before 2_y.sql and concurrent first runs both apply 001; also check the DSN carries _txlock=immediate with a busy_timeout pragma so a racing migrator waits, then no-ops
+  - version: v0.4.0
+    kind: extension
+    summary: Edit a migration only while no DB you care about (your dev DB, any tagged install) has applied it; never repeat a column across migrations
 ---
 
 ## Description

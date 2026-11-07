@@ -7,6 +7,11 @@ status: open
 parent: byob-security
 labels:
   - security
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: govulncheck scanned whatever Go a hard-coded go-version resolved to, not the build toolchain - add a go.mod toolchain line, use go-version-file
+    check: 'in the govulncheck job''s setup-go step, look for a go-version literal instead of go-version-file: go.mod; in go.mod, look for a missing toolchain line; either way the scan uses a different Go than CI builds with'
 ---
 
 ## Description

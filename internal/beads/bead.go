@@ -69,6 +69,9 @@ type frontmatter struct {
 	Status   string   `yaml:"status"`
 	Parent   string   `yaml:"parent,omitempty"`
 	Labels   []string `yaml:"labels"`
+
+	// Revisions comes last so a file without any keeps its old bytes.
+	Revisions []Revision `yaml:"revisions,omitempty"`
 }
 
 type memoryFrontmatter struct {
@@ -80,6 +83,13 @@ type memoryFrontmatter struct {
 // followed by `## Description` and `## Design` sections. Mirrors
 // `bead_to_md` in scripts/convert.py:81.
 func (b *Bead) ToMarkdown() (string, error) {
+	return b.ToMarkdownWithRevisions(nil)
+}
+
+// ToMarkdownWithRevisions is ToMarkdown with a `revisions:` list appended
+// to the frontmatter. split uses it to carry an existing file's entries
+// across a rewrite from bd, which has nowhere to store them.
+func (b *Bead) ToMarkdownWithRevisions(revs []Revision) (string, error) {
 	labels := append([]string(nil), b.Labels...)
 	sort.Strings(labels)
 
@@ -91,6 +101,8 @@ func (b *Bead) ToMarkdown() (string, error) {
 		Status:   valueOr(b.Status, "open"),
 		Parent:   b.ParentID(),
 		Labels:   labels,
+
+		Revisions: revs,
 	}
 
 	var yb bytes.Buffer

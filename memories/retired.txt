@@ -1,0 +1,21 @@
+# Memory keys that a byob release shipped and a later release dropped.
+# `byob upgrade` runs `bd forget` for these, and only these: memory keys
+# have no byob namespace, so a memory missing from the release may be
+# the target's own. It forgets a key only when the target's value
+# hashes to one byob shipped; an edited or target-owned memory under
+# the same key is reported and left in place.
+#
+# Append when a release drops a shipped memory; never remove a line
+# (targets several releases behind still need it). Keys added and
+# retired between two releases never shipped and don't belong.
+#
+# <key> <first release without it> <sha256 of each shipped value, comma-separated> <where the rule went>
+# A value's hash is over the memory body as join emits it (the text
+# after the frontmatter, leading and trailing newlines trimmed):
+#   git show <tag>:memories/<key>.md | awk 'f; /^---$/ && ++n == 2 {f=1}' | sed -e '/./,$!d' | perl -0pe 's/\n+\z//' | sha256sum
+prompter-tty-check v0.4.0 169c9f9315017da98c220ebd8fd3f87661094cf26f3ac05e2f9a09c6a0f001fc byob-prompter.3 holds the rule
+receiver-name v0.4.0 0d1d1a2cc700686939439e757648ad2e81d8fdc60832ad727c65ef0cb9586a7c byob-release.7's linters enforce it
+initialism-casing v0.4.0 da6d61447a65b45c41d942408810c2a02aca21afaa956c2d7abfcfa9b32fa996 byob-release.7's linters enforce it
+doc-comment-shape v0.4.0 81a8564b11831bf1a6f93dd65065b3673639d093eb824ad5d0f4c8c6722a4af3 byob-release.7's linters enforce it
+errors-message-style v0.4.0 9e0460ccb82f38095ce620342520232c861310e59009ce1bf5beb145c961f641,d1cde5147d4c3545ad08310d9895d4ebd2d665f569b21968992911319a282ade byob-release.7's linters enforce it
+sync-oncevalue v0.4.0 bc9f2bdf880f3fe338cbd38c26140a6b5876298069475f16d7e9173ceb172c5e,63fca798f0eecc4c80ecfcdb780d215a58a989442e8d7449d056000dd394d6d6 moved to byob-factory-di.1

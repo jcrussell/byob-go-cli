@@ -9,6 +9,11 @@ labels:
   - concurrency
   - context
   - lifecycle
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: NotifyContext keeps SIGINT trapped until stop() runs, so a deferred stop() means a second Ctrl-C never force-exits - call stop() as soon as ctx.Done() fires
+    check: grep for signal.NotifyContext; if stop()/cancel() is only deferred in main, add a goroutine that waits on <-ctx.Done() then calls stop(); also check data-length loops (walks, sweeps) call ctx.Err() per item
 ---
 
 ## Description

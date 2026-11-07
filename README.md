@@ -1,10 +1,10 @@
 # byob-go-cli
 
-**Bring Your Own Beads — Go CLI edition.** A forkable template
-repository for Go CLI tools. Holds my preferred architectural decisions
-and idiomatic tips as [beads](https://github.com/steveyegge/beads)
-records, ready to be cloned into a new project (or injected into an
-existing one) as the starting point for coding agents.
+**Bring Your Own Beads — Go CLI edition.** My preferred architectural
+decisions and idiomatic tips for Go CLI tools, as
+[beads](https://github.com/steveyegge/beads) records that one command
+installs into any project's beads database — new or existing — as the
+starting point for coding agents, and later upgrades in place.
 
 > **Status: experimental.** The decision set, memory tier, and
 > distribution mechanics are all likely to evolve. Expect breaking
@@ -14,12 +14,12 @@ existing one) as the starting point for coding agents.
 
 ## What this is
 
-This is not a library and not a Go package — it's a **template**. You
-fork it by copying it, re-init its beads database with a project-
-specific prefix, and then add your own task beads on top of the
-inherited decision beads. Coding agents working in the fork consult the
-decision beads as "how to structure things" and implement the tasks
-following those decisions.
+This is not a library — it's a **template you install, not copy**.
+`byob install` seeds your project's beads database with the decision
+beads; you add your own task beads on top under your project's
+prefix. Coding agents in the project consult the decision beads as
+"how to structure things" and implement the tasks following those
+decisions. Nothing from this repository lands in your git tree.
 
 Two layers of guidance live in the beads DB:
 
@@ -48,40 +48,34 @@ any category label) drills in.
 
 ## Quickstart
 
-Byob is distributed as a single release artifact:
-`.beads/issues.jsonl`, built by CI from the markdown under
-`decisions/` and `memories/` and attached to every GitHub release.
-You never `git clone` byob into your project — you `curl` the
-artifact and `bd import` it. Two variants depending on whether the
-target project already has a beads workspace.
-
-### Green-field: starting a new Go CLI project
+Byob is distributed as a Go command whose binary embeds one
+release's decisions and memories. You never clone byob into your
+project; you run the tagged command against it, and it talks to
+your beads database through `bd` (>= 1.1.0):
 
 ```bash
-mkdir ~/repos/mytool && cd ~/repos/mytool
-git init
-BD_NON_INTERACTIVE=1 bd init --prefix mytool
-# Register byob's custom issue type so bd import accepts the
-# library records.
-current=$(bd config get types.custom 2>/dev/null)
-case "$current" in *"(not set)"*) current="" ;; esac
-case ",$current," in
-  *,byob,*) ;;  # already registered; setting it again fails
-  *) bd config set types.custom "${current:+$current,}byob" ;;
-esac
-curl -L -o /tmp/byob-decisions.jsonl \
-  https://github.com/<user>/byob-go-cli/releases/latest/download/issues.jsonl
-bd import /tmp/byob-decisions.jsonl
+cd ~/repos/mytool
+go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.4.0 install --prefix mytool
 ```
 
-The new project now has its own prefix (`mytool-*`) for future task
-beads plus every byob bead and memory pre-loaded. Browse the
-library with `bd list --type=byob --no-parent` for the category
-roots or `bd list --type=byob -l errors` to drill into one. See
-the tip layer with `bd memories`.
+`install` creates the beads workspace if there isn't one (that is
+what `--prefix` is for), registers the custom `byob` issue type
+alongside any you already have, imports every decision and memory,
+and records the release in the target's bd config so a later
+upgrade knows where it started. It refuses a repo that already
+holds byob records: that is what `upgrade` is for. Pin the tag;
+`@latest` works, but the recorded version is what makes the next
+upgrade's report meaningful.
 
-Write your own `AGENTS.md` for the new project — byob does not ship
-agent docs into forks. A minimal starter:
+Your project's own issues and memories are untouched. The library
+beads arrive under their stable `byob-*` IDs and the custom `byob`
+type, so they coexist with your project's native prefix. Browse
+them with `bd list --type=byob --no-parent` (category roots) or
+`bd list --type=byob -l errors` (one category), and the tip layer
+with `bd memories`.
+
+Write your own `AGENTS.md` for the project — byob does not ship
+agent docs into projects. A minimal starter:
 
 ```markdown
 # Agent Instructions
@@ -105,81 +99,70 @@ agent docs into forks. A minimal starter:
 _Fill in your project's build and test commands here._
 ```
 
-### Brown-field: injecting decisions into an existing project
-
-Same recipe, minus the `bd init` (your project already has a beads
-workspace):
-
-```bash
-cd ~/repos/my-existing-tool
-# Register byob's custom issue type (additive — preserves any
-# types.custom you've already configured).
-current=$(bd config get types.custom 2>/dev/null)
-case "$current" in *"(not set)"*) current="" ;; esac
-case ",$current," in
-  *,byob,*) ;;  # already registered; setting it again fails
-  *) bd config set types.custom "${current:+$current,}byob" ;;
-esac
-curl -L -o /tmp/byob-decisions.jsonl \
-  https://github.com/<user>/byob-go-cli/releases/latest/download/issues.jsonl
-bd import /tmp/byob-decisions.jsonl
-```
-
-Beads' import is an upsert, so your existing issues and memories
-are untouched. The library beads arrive under their stable
-`byob-*` IDs and the custom `byob` type, so they coexist cleanly
-with your project's native prefix and don't collide with your
-own decisions or epics.
-
-Pin to a specific template version with a tag URL instead of
-`latest`:
-
-```bash
-curl -L -o /tmp/byob-decisions.jsonl \
-  https://github.com/<user>/byob-go-cli/releases/download/v1.0.0/issues.jsonl
-```
+**Manual fallback** (no Go toolchain): every release also attaches
+the JSONL as a release asset. Register the type (append `byob` to
+`bd config get types.custom` if it isn't listed; setting a list
+that names it twice fails), then
+`curl -LO https://github.com/jcrussell/byob-go-cli/releases/download/v0.4.0/issues.jsonl && bd import issues.jsonl`.
+This path records no version and cannot upgrade cleanly; prefer the
+command.
 
 ### Upgrading to a newer template release
 
-Upgrading is the same command as seeding: download the newer
-artifact and `bd import` it again. Import upserts on the stable
-`byob-*` IDs, so library records update in place and your own
-beads are untouched. Four caveats:
+```bash
+go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.5.0 upgrade --dry-run
+go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.5.0 upgrade
+```
 
-- **Never edit `byob-*` records locally.** The next upgrade
-  overwrites your edits on every bd version. The artifact carries
-  no timestamps, so the importer stamps each incoming row with the
-  current time, and bd >= 1.1.0's stale guard always sees the
-  template's row as newer. Keep project-specific notes in your own
-  task beads and reference the byob ID from there.
+`upgrade --dry-run` prints what changed since the release the
+project holds — corrections with a check line each, extensions, new,
+wording-only and retired decisions, retired memories — and `upgrade`
+applies it after confirmation; `upgrade --help` has the details. It
+exists because a plain `bd import` can't upgrade cleanly: import
+upserts and never removes, so retired decisions and memories linger,
+and its "Updated N existing issue(s)" output lists every record on
+every run (the artifact carries no timestamps), so it can't tell you
+what changed in substance.
+
+Two choices keep it from touching what's yours. Retired decisions
+are **closed**, not deleted: `bd delete` would strip your beads'
+dependency links to them and rewrite their text, and the report
+names your beads that reference each one. And memory keys have no
+byob namespace, so `upgrade` forgets only keys on byob's committed
+retired list (`memories/retired.txt`), and only when your copy is
+the text byob shipped; anything else is reported and left alone.
+
+**Triage rule for agents running an upgrade.** The report is input
+for the project owner's backlog, not a punch list:
+
+1. For each correction, run its check against the code. Where the
+   code follows the old advice, file a task bead under the
+   project's own prefix that cites the byob ID and the release
+   (e.g. "byob-lifecycle.2 (v0.4.0): second Ctrl-C can't
+   force-exit"). Where it doesn't, move on.
+2. Treat extensions and new decisions the way you would at seeding:
+   case by case, filing beads only where one clearly applies.
+3. Ignore wording-only changes.
+4. Don't implement fixes as part of the upgrade.
+
+Two caveats remain:
+
+- **Never edit or close live `byob-*` records.** Every upgrade
+  overwrites them, and a closed one drops out of default listings.
+  Only `upgrade` closes byob records, and only retired ones. Keep
+  project-specific notes in your own task beads and reference the
+  byob ID from there.
 - **Label removals don't propagate.** `bd import` merges labels
-  additively, so a label the template dropped lingers in your
-  copy. Harmless, but don't be surprised by it.
-- **Deletions and renames don't propagate.** Upsert never removes;
-  if the template retires a decision ID, your copy keeps the
-  orphaned record. Release notes (the tag's git history) are the
-  signal for removals worth pruning by hand.
-- **Removed memories don't propagate either.** Import upserts
-  memories and never deletes one, so a memory the template retired
-  stays injected into every session until you run
-  `bd forget <key>` for it. Retired so far:
-  - `prompter-tty-check`: byob-prompter.3 holds the rule.
-  - `receiver-name`, `initialism-casing`, `doc-comment-shape` and
-    `errors-message-style`: byob-release.7's linters enforce them.
-  - `sync-oncevalue`: moved to byob-factory-di.1.
+  additively, so a label the template dropped lingers in your copy.
+  Harmless, and the upgrade report ignores it.
 
-Import's "Updated N existing issue(s)" output lists every byob
-record on each upgrade, changed or not, so don't read it as a
-summary. What changed between two template versions is the
-template's git log between the tags — there is no separate
-changelog.
+## Working in a seeded project
 
-## Working in a fork
-
-The beads database in a forked project holds three kinds of records:
+After `install`, the project's beads database holds three kinds of
+records:
 
 - `type=byob` — byob library beads (architectural decisions from
-  the template). Immortal references, not work to close.
+  the template). Standing references, not work to close.
 - `_type=memory` — one-paragraph tips. Auto-inject into every agent session.
 - `type=task` — your actual work items for this specific tool. Claim
   with `bd update <id> --claim`, close with `bd close <id>`.
@@ -191,10 +174,10 @@ surface because they use the built-in types.
 category (`factory-di`, `testing`, `errors`, `comments`, etc.). `bd memories`
 lists the tip layer; `bd memories <keyword>` searches.
 
-Agents landing in a fork should start with `bd prime` (runs the
-memories into context) and then read the onboarding bead via
+Agents landing in the project should start with `bd prime` (runs
+the memories into context) and then read the onboarding bead via
 `bd show $(bd list -l onboarding --json | jq -r '.[0].id')`. The
-fork's `AGENTS.md` should point at this as the first-session
+project's `AGENTS.md` should point at this as the first-session
 workflow.
 
 ## Updating the template
@@ -220,6 +203,54 @@ diffs paragraph-level. It also writes a local `.beads/issues.jsonl`
 as a build artifact, but that file is gitignored — it's not source,
 it's what CI uploads. `make import` pushes the markdown file tree
 back into the DB.
+
+### Revision entries
+
+When an edit changes what a decision tells people to do, add an
+entry to the decision's frontmatter so `byob upgrade` can tell
+targets on an older release:
+
+```yaml
+revisions:
+  - version: v0.5.0          # the release that will ship the change
+    kind: correction         # or: extension
+    summary: one line, what changed
+    check: what to look for in a target's code (corrections only)
+```
+
+Use `correction` only when the old advice was wrong, so code that
+followed it has a bug or a wrong practice; the check line should be
+concrete enough to grep for. Use `extension` for a new caveat or
+variant. Wording, examples and cross-reference fixes get no entry:
+they show up as "wording only". A newly added decision needs none
+either; it shows up as new. Entries live only in the markdown —
+`join` leaves them out of the JSONL and `split` carries them over
+from the existing file, since bd has nowhere to store them.
+`make check` validates them, and the release workflow fails a tag
+whose entries name a later version.
+
+Entries describe what changed between releases, not between commits:
+
+- Judge against the last tag (`git diff <last-tag> -- <file>`). A
+  change added and reverted within one release never shipped and
+  gets no entry.
+- While a version is unreleased, revise its existing entry rather
+  than stacking a second one for the same change. Never delete or
+  rewrite an entry that has shipped; targets several releases behind
+  still need it.
+- One entry per pattern, and each correction gets its own concrete
+  check. Don't put the same check in two decisions: every correction
+  can become a task bead downstream, so a duplicate becomes a
+  duplicate bead.
+
+When a release drops a memory that an earlier release shipped,
+append it to `memories/retired.txt` with the hash of each value it
+shipped (the format and a hashing recipe are in the file). That list
+is the only thing `upgrade` will `bd forget`, and only on a hash
+match.
+
+Tag releases as `vMAJOR.MINOR.PATCH`; the release workflow ignores
+other tags, since the command can only record release versions.
 
 Releases are tagged with git (`git tag v1.0.0 && git push --tags`);
 the release workflow in `.github/workflows/release.yml` starts from
@@ -252,8 +283,10 @@ framework. See [`CREDITS.md`](./CREDITS.md) for the full attribution.
 
 ## Philosophy
 
-- **Template, not library.** This repository exists to be forked. It is
-  not meant to be imported as a Go module.
+- **Template, not library.** This repository exists to be installed
+  into other projects' beads databases. Its root Go package only
+  embeds the corpus for the `byob` command; it is not an API to
+  import.
 - **Ideas over implementations.** Each bead should be reimplementable
   from its description alone. Sketches are illustrative, not canonical.
 - **Architecture vs tips, separated.** Decisions carry the full

@@ -19,59 +19,60 @@ If neither applies, you are probably in the wrong repo.
 ## Applying byob to an existing repo
 
 **STOP.** Before reading any of the target repo's source, seed its
-beads database with byob's decisions and memories. Run these commands
-against the *target* repo, not against byob itself:
+beads database with byob's decisions and memories. Run this in the
+*target* repo, not in byob itself (needs Go and bd >= 1.1.0):
 
 ```bash
 cd <target-repo>
+go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> install --prefix <project-prefix>
 
-# 1. Make sure the target has a beads database. --init-if-missing
-#    (bd >= 1.1.0) makes this a no-op when .beads/ already exists;
-#    on older bd use: [ -d .beads ] || bd init --prefix <prefix>
-BD_NON_INTERACTIVE=1 bd init --init-if-missing --prefix <project-prefix>
-
-# 2. Register byob's custom issue type (additive — preserves any
-#    types.custom you've already configured). bd import rejects the
-#    library records without this.
-current=$(bd config get types.custom 2>/dev/null)
-case "$current" in *"(not set)"*) current="" ;; esac
-case ",$current," in
-  *,byob,*) ;;  # already registered; setting it again fails
-  *) bd config set types.custom "${current:+$current,}byob" ;;
-esac
-
-# 3. Download the latest byob release artifact and import it.
-curl -L -o /tmp/byob-decisions.jsonl \
-  https://github.com/<user>/byob-go-cli/releases/latest/download/issues.jsonl
-bd import /tmp/byob-decisions.jsonl
-
-# 4. Confirm the decisions and memories landed.
+# Confirm the decisions and memories landed.
 bd prime                                    # memories auto-inject here
-bd list --type=byob --no-parent             # ~22 category roots
-bd list --type=byob -l errors               # drill into one category
+bd list --type=byob --no-parent | head      # ~22 category roots
 bd ready --exclude-type=byob                # your own work, byob hidden
 bd show $(bd list -l onboarding --json | jq -r '.[0].id')
 ```
 
-Pin to a specific template version with a tag URL instead of
-`latest`:
-
-```bash
-curl -L -o /tmp/byob-decisions.jsonl \
-  https://github.com/<user>/byob-go-cli/releases/download/v1.0.0/issues.jsonl
-```
-
-Upgrading an already-seeded target is the same command with the
-newer artifact — `bd import` upserts on the stable `byob-*` IDs.
-Never edit (or close) `byob-*` records in the target; local edits
-are clobbered on the next upgrade, and label removals / record
-and memory deletions don't propagate (see README "Upgrading to a
-newer template release" for the caveats).
+`--prefix` only matters when the target has no beads workspace yet.
+If the target already holds byob records, `install` refuses: you
+are upgrading, see below. Without Go, README's manual fallback
+(curl the release's `issues.jsonl`, `bd import` it) still works but
+records no version.
 
 Once seeding succeeds, file task beads under the target's own prefix
 for any concrete gaps you spot. **Each task bead should reference the
 relevant byob decision** (e.g. `byob-command-shape`, `byob-errors`) so future
 agents land on the rationale without re-deriving it.
+
+### Upgrading an already-seeded repo
+
+```bash
+go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> upgrade --dry-run
+go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> upgrade --yes
+```
+
+Read the dry-run report first. If upgrade says the repo has no
+recorded version, it was seeded by hand or before v0.4.0: pass
+`--since` with the release it was seeded from (ask the owner, or
+look for the tag in the repo's history). Never edit, close or
+delete `byob-*` records yourself: live ones stay open forever, and
+only `upgrade` closes a retired one (closing, not deleting, keeps
+the target's own beads' links to it). If the report lists target
+beads that reference a retired decision, mention them to the owner;
+don't rewrite them. `upgrade` forgets only memories on byob's
+retired list whose text is what byob shipped, never the target's
+own.
+
+Triage the report the same way you seed: **upgrade first, file
+beads second, implement third.**
+
+- **Corrections**: run each check line against the code. Where the
+  code follows the old advice, file a task bead under the target's
+  prefix citing the byob ID and the release (e.g. "byob-lifecycle.2
+  (v0.4.0): stop() only deferred, second Ctrl-C can't force-exit").
+  No match, no bead.
+- **Extensions and new decisions**: case by case, as at seeding.
+- **Wording only**: nothing to do.
 
 ### Anti-patterns
 
@@ -83,10 +84,12 @@ agents land on the rationale without re-deriving it.
   Those are byob-native documents. The target should have its own
   agent docs (written by its owner) that point at `bd prime` and the
   onboarding bead.
-- **Do NOT** commit byob's `.beads/issues.jsonl` into the target's
-  git tree. After `bd import`, the decision records live inside the
-  target's beads DB; the jsonl file is just a transport format and
-  can be deleted from `/tmp` afterwards.
+- **Do NOT** commit byob's `issues.jsonl` into the target's git
+  tree. The decision records live inside the target's beads DB;
+  the JSONL is only a transport format.
+- **Do NOT** turn an upgrade report into fixes. Corrections become
+  task beads for the owner to schedule, not changes you make in
+  the same session.
 
 ## Editing the template
 
@@ -95,7 +98,11 @@ of truth. `.beads/issues.jsonl` is a build artifact produced by
 `make export` and published as a GitHub release asset; it is **not**
 tracked in git. See [README.md](./README.md#updating-the-template)
 for the full `make import` / `make export` workflow and the CI drift
-gate that enforces it.
+gate that enforces it. When an edit changes a decision's advice (not
+just its wording), add a `revisions:` entry to its frontmatter, and
+when a release drops a shipped memory, append its key to
+`memories/retired.txt` — README's "Revision entries" section says
+how; `make check` validates both.
 
 After cloning byob fresh, initialize a local beads database with
 `--skip-agents` so `bd init` doesn't re-inject its boilerplate into

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "byob-lifecycle",
+    "title": "Lifecycle",
+    "description": "Process-lifecycle and cancellation: signal handling, context propagation through runFuncs.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "byob",
+    "created_at": "2026-11-07T22:55:46Z",
+    "updated_at": "2026-11-07T22:55:46Z",
+    "labels": [
+      "lifecycle"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "byob-lifecycle.2",
+    "title": "Wire Ctrl-C / SIGTERM via signal.NotifyContext in main",
+    "description": "Problem: users hit Ctrl-C and expect the CLI to stop. Naive\nimplementations either ignore the signal (process gets killed\nuncleanly, orphaning subprocesses and DB connections) or reach for\nchannels, goroutines, and shutdown flags — all of which have to be\nplumbed into every blocking call.\n\nIdea: use `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)`\nat the top of `main()`. It returns a `context.Context` that cancels\nwhen either signal fires. Thread that context into\n`root.ExecuteContext(ctx)`, and every downstream HTTP call, DB query,\nor subprocess that accepts a `context.Context` cancels automatically\n— no channels, no goroutines, no shutdown flags.\n\nDefer `cancel()` immediately after to release the signal handler on\nclean exit. A second Ctrl-C then reverts to the default handler and\nforce-exits, which is the right behavior: the first one asks politely;\nthe second kills.\n\nTradeoffs: the catch is that your runFuncs and everything they call\nmust actually thread `ctx` through (see byob-lifecycle.1). If they don't,\nthe context cancels but nobody listens. That's a one-time audit.\n\nWhen not to use: never for a production CLI. Every CLI should exit\ncleanly on Ctrl-C.",
+    "design": "```go\nfunc main() {\n    ctx, cancel := signal.NotifyContext(\n        context.Background(), os.Interrupt, syscall.SIGTERM,\n    )\n    defer cancel()\n\n    root := pkgcmd.NewCmdRoot(factory.New())\n    if err := root.ExecuteContext(ctx); err != nil {\n        os.Exit(exitCodeFor(err))\n    }\n}\n```",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "byob",
+    "created_at": "2026-11-07T22:55:46Z",
+    "updated_at": "2026-11-07T22:55:50Z",
+    "closed_at": "2026-11-07T22:55:50Z",
+    "close_reason": "retired in byob v0.4.0",
+    "labels": [
+      "concurrency",
+      "context",
+      "lifecycle"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "byob-lifecycle.2",
+        "depends_on_id": "byob-lifecycle",
+        "type": "parent-child",
+        "created_at": "2026-11-07T22:55:46Z",
+        "created_by": "Jon Crussell",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "byob-lifecycle"
+  }
+]

@@ -7,6 +7,10 @@ status: open
 parent: byob-release
 labels:
   - release
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Lint floor adds a text-scoped SA5011 _test.go exclusion (flaky under golangci-lint), ignore ./node_modules, one .golangci-version pin
 ---
 
 ## Description

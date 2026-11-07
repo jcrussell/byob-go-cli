@@ -8,6 +8,10 @@ parent: byob-release
 labels:
   - deps-philosophy
   - release
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: go:embed traps - a gitignored built artifact breaks fresh-clone CI or embeds stale bytes, and directory patterns skip dot and underscore files like .nojekyll
 ---
 
 ## Description

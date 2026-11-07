@@ -14,6 +14,7 @@
 </div>
 {{with .Decision.DescriptionHTML}}<section class="description">{{.}}</section>{{end}}
 {{with .Decision.DesignHTML}}<section class="design"><h2>Design</h2>{{.}}</section>{{end}}
+{{template "revisions" .Decision.Revisions}}
 <nav class="prevnext">
   {{with .Decision.Prev}}<a class="prev" href="{{url .Path}}">&larr; {{.Title}}</a>{{end}}
   {{with .Decision.Next}}<a class="next" href="{{url .Path}}">{{.Title}} &rarr;</a>{{end}}

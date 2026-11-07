@@ -7,6 +7,11 @@ status: open
 parent: byob-runtime-directories
 labels:
   - state
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Ignore a relative XDG_STATE_HOME per the XDG spec and error on a relative LocalAppData instead of falling back to os.UserCacheDir
+    check: grep for os.Getenv("XDG_STATE_HOME") and os.Getenv("LocalAppData") in the paths resolver; if the value is used without filepath.IsAbs, state paths resolve against the cwd
 ---
 
 ## Description

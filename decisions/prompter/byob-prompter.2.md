@@ -9,6 +9,14 @@ labels:
   - context
   - deps-philosophy
   - prompter
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Replace the leaking goroutine-plus-select around huh Run with Form.RunWithContext, and map huh.ErrUserAborted (Ctrl-C) to exit 130
+    check: grep the live prompter for go func() wrapping huh .Run() with a select on ctx.Done(); replace with huh.NewForm(huh.NewGroup(field)).RunWithContext(ctx) and grep for ErrUserAborted handling
+  - version: v0.4.0
+    kind: extension
+    summary: Recommends huh v2 on the charm.land/... v2 stack and warns that a stray github.com/charmbracelet v1 import silently compiles a second rendering stack
 ---
 
 ## Description

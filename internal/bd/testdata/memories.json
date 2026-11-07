@@ -1,0 +1,5 @@
+{
+  "own-tip": "Own tip",
+  "test-helper": "Call `t.Helper()` as the first line of every test helper function.\nThe testing framework skips helper frames when reporting failure\nlocations, so a failed assertion points at the test that called the\nhelper instead of at the helper's internals. Skip it only when\ndebugging the helper itself.",
+  "schema_version": 1
+}

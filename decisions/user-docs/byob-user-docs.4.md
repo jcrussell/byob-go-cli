@@ -7,6 +7,14 @@ status: open
 parent: byob-user-docs
 labels:
   - user-docs
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Changelog excludes like '^test:' miss scoped and bang commits, and the '(?i)breaking' group matches any subject containing the word while missing 'type!:' - use '^type(\([^)]+\))?!?:' excludes and a '^\w+(\([^)]+\))?!:' breaking group
+    check: in .goreleaser.yml changelog.filters.exclude, find entries like '^test:'/'^docs:'/'^chore:' with no optional scope/bang; find a '(?i)breaking' group regexp; run them over git log --format=%s <last-tag>..HEAD and see what leaks into notes or Other
+  - version: v0.4.0
+    kind: extension
+    summary: Cover every commit type - add a perf group and exclude ci, refactor, style and build so they don't land in Other
 ---
 
 ## Description

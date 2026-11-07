@@ -7,6 +7,11 @@ status: open
 parent: byob-layout
 labels:
   - layout
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Dependencies point down - internal/ domain packages must not import pkg/cmdutil or pkg/cmd helpers; shared helpers get leaf internal/ packages
+    check: for each package in go list ./internal/... except internal/<bin>cmd, run go list -deps -test and grep for /pkg/cmdutil or /pkg/cmd/; a hit (often the atomic-write helper or ErrHint) needs a leaf package under internal/
 ---
 
 ## Description

@@ -7,6 +7,10 @@ status: open
 parent: byob-command-shape
 labels:
   - command-shape
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Wrap RegisterFlagCompletionFunc in a MustRegisterFlagCompletion helper that panics so a typoed flag name fails tests instead of silently dropping completion
 ---
 
 ## Description

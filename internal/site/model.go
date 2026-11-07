@@ -6,6 +6,8 @@ package site
 import (
 	"html/template"
 	"sort"
+
+	"github.com/jcrussell/byob-go-cli/internal/beads"
 )
 
 // Site is the root data passed to templates.
@@ -47,6 +49,10 @@ type Decision struct {
 	Type     string
 	ParentID string
 	Labels   []string
+
+	// Revisions are the decision's substantive changes by release
+	// (correction / extension), oldest first.
+	Revisions []beads.Revision
 
 	// raw markdown captured during walk; rendered to HTML in render.go
 	RawDescription string

@@ -7,6 +7,14 @@ status: open
 parent: byob-input-validation
 labels:
   - input-validation
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: When Validate does I/O wrap only the refusals as FlagError (exit 2) - stat/ReadDir failures are environment errors and must exit 1
+    check: in Options.Validate methods that call os.Stat, os.ReadDir or open files, look for FlagErrorf wrapping every returned error; distinguish refusals with a sentinel and return I/O errors unwrapped
+  - version: v0.4.0
+    kind: extension
+    summary: Lossy-conversion traps - bounds-check before time.Date normalizes, guard NaN/int64 range before float-to-Duration; look up before MkdirAll
 ---
 
 ## Description
@@ -149,15 +157,26 @@ for _, item := range items {
 }
 ```
 
-Reusable field-level helpers live under `internal/validate`:
+Reusable field-level helpers live under `internal/validate` and
+return plain errors — `internal/` never imports the CLI layer
+(byob-layout.1). The command's `Validate` wraps them, as it does
+`RefuseForeignDir` above:
 
 ```go
 // internal/validate/port.go
 func Port(p int, flag string) error {
     if p < 1 || p > 65535 {
-        return cmdutil.FlagErrorf("%s must be 1-65535, got %d", flag, p)
+        return fmt.Errorf("%s must be 1-65535, got %d", flag, p)
     }
     return nil
+}
+
+// pkg/cmd/serve/serve.go
+func (o *Options) Validate() error {
+    if err := validate.Port(o.Port, "--port"); err != nil {
+        return cmdutil.FlagErrorf("%w", err)
+    }
+    // ...
 }
 ```
 

@@ -8,6 +8,10 @@ parent: byob-lifecycle
 labels:
   - context
   - lifecycle
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Cancellation is failure - check ctx.Err() between compute and save so partial results are not persisted; clean up under context.WithoutCancel
 ---
 
 ## Description

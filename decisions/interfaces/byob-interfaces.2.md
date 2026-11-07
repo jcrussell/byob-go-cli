@@ -7,6 +7,10 @@ status: open
 parent: byob-interfaces
 labels:
   - interfaces
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: An unexport audit must count _test packages as external users, keep types in exported signatures and sentinel errors exported, and distrust deadcode for methods
 ---
 
 ## Description

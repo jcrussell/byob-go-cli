@@ -7,6 +7,15 @@ status: open
 parent: byob-errors
 labels:
   - errors
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: help <typo> and typos under parent commands without RunE exit 0 - wrap the help command, give every parent Args NoArgs plus a help RunE
+    check: run `<bin> help biuld` and `<bin> <group> biuld` and check the exit code; if 0, look for parent cobra.Commands lacking RunE and a help command lacking an unknown-topic RunE wrapper (refuseUnknownHelpTopics)
+  - version: v0.4.0
+    kind: correction
+    summary: The usage classifier must cover cobra arg-count, invalid-argument and required-flag messages, not only the "unknown command " prefix, or those exit 1
+    check: find the runner's string-prefix classifier (classify / classifyUsageError); if it only checks "unknown command ", add "accepts ", "requires at least ", "invalid argument ", "required flag(s) " and the "flags in the group [" substring
 ---
 
 ## Description

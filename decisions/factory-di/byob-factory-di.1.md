@@ -7,6 +7,10 @@ status: open
 parent: byob-factory-di
 labels:
   - factory-di
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: Pin Factory laziness with a --help/--version tripwire test, model post-parse values as getters wired in PersistentPreRunE, use sync.OnceValues
 ---
 
 ## Description

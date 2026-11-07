@@ -8,6 +8,11 @@ parent: byob-release
 labels:
   - concurrency
   - release
+revisions:
+  - version: v0.4.0
+    kind: correction
+    summary: Dirty marker was lost - always read vcs.modified even with ldflags, keep Modified as a field rendered after hash shortening
+    check: grep for vcs.modified and "-dirty" in the build/version package; if dirty is appended to the full Commit before a 12-char truncation, or BuildInfo is only consulted when Version == dev, plain go build reports a clean hash for a dirty tree
 ---
 
 ## Description

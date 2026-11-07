@@ -7,6 +7,10 @@ status: open
 parent: byob-testing
 labels:
   - testing
+revisions:
+  - version: v0.4.0
+    kind: extension
+    summary: A gate chained with the commit must run under set -o pipefail - make test | tail -1 && git commit commits on a red suite (same for make lint in release.9)
 ---
 
 ## Description

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "t-a56",
+    "title": "Fix ctrl-c per byob-lifecycle.2",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "joncrussell@gmail.com",
+    "created_at": "2026-11-07T22:55:47Z",
+    "created_by": "Jon Crussell",
+    "updated_at": "2026-11-07T22:55:47Z",
+    "dependencies": [
+      {
+        "issue_id": "t-a56",
+        "depends_on_id": "byob-lifecycle.2",
+        "type": "blocks",
+        "created_at": "2026-11-07T22:55:48Z",
+        "created_by": "Jon Crussell",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0
+  }
+]
