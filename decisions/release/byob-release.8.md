@@ -35,8 +35,13 @@ layout to document.
   build the artifact first. That includes the jobs added later for
   something unrelated, such as a JS test or a validate step, which
   are the ones that forget. When the file does exist locally but is
-  stale, the build passes and embeds the old bytes (see the
-  `embed-staleness` memory).
+  stale, the build passes and embeds the old bytes, and Go gives no
+  warning: only the Makefile knows the dependency edge. Make the
+  artifact a prerequisite of `make build`, and say in the agent docs
+  and README that a bare `go build` can ship stale bytes for that
+  path. A test over the embedded manifest (expected names and sizes)
+  or a version stamp inside the artifact turns "quietly stale" into a
+  loud failure.
 - **Write the patterns out.** A directory pattern (`//go:embed
   static`) skips files whose names start with `.` or `_`, so a
   sentinel such as `.nojekyll` goes missing with no error. Name it

@@ -23,8 +23,8 @@ earlier version said…"). A `.go` path in a comment went stale the
 moment the symbol moved. A count of handlers or rules went stale on
 the next commit.
 
-Idea: three rules about what a comment may say. The `doc-comment-shape`
-memory covers how a doc comment *starts* (with the identifier's name).
+Idea: three rules about what a comment may say. The lint floor
+(byob-release.7) covers how a doc comment *starts* (with the identifier's name).
 These rules cover what the rest of any comment says.
 
 **1. A comment names a symbol. It doesn't say what that symbol does,

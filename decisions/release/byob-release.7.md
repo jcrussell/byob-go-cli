@@ -28,7 +28,7 @@ Enable, at minimum:
 - `staticcheck` — SA bug-checks plus the ST naming rules, especially
   ST1003 (initialism casing).
 - `revive` with `exported`, `var-naming`, `receiver-naming`,
-  `unused-receiver` — `exported` backs the doc-comment-shape memory.
+  `unused-receiver` — `exported` backs the doc-comment rule below.
   None of these rules checks for a `Get` prefix on accessors (revive's
   `get-return` checks something else), so the `no-get-prefix` memory
   stays a memory: review enforces it, not the linter.
@@ -56,6 +56,19 @@ of their own because the linter states them on every violation:
   doesn't check length; the convention is a 1–2 letter abbreviation
   of the type (`func (s *Store)`), so a type's methods scan like
   math and the binding never needs re-parsing.
+- **Doc-comment shape (ST1020–ST1022, revive `exported`).** A doc
+  comment on an exported declaration starts with the identifier's
+  name and is a full sentence: `// Store persists items to a backing
+  SQLite file.`, not `// This struct holds the store.` Package
+  comments read `// Package store ...`. godoc and IDE hovers show the
+  comment on its own, so one that doesn't name its subject loses its
+  anchor.
+- **Error strings (ST1005).** Lowercase first letter, no trailing
+  punctuation, no newlines. Errors get wrapped into longer sentences
+  (`loading config: reading foo.toml: no such file or directory`),
+  and a capital or a period in the middle reads as a break.
+  Multi-line remediation belongs in a hint (byob-errors.2), not in
+  the error value.
 
 Three hygiene points every target runs into:
 

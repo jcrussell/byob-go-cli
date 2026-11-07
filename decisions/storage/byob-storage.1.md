@@ -52,6 +52,23 @@ query with `url.Values` doesn't help on its own, because the `?` in
 the path is still the first one; if such paths genuinely must work,
 use a `file:` URI with the path percent-escaped and test it.
 
+Two contracts every `Store` method keeps:
+
+- **Empty is not an error.** A multi-row query returns `(empty, nil)`
+  when there is no data and reserves a non-nil error for a real
+  failure. Don't fold `sql.ErrNoRows` and a dropped connection into
+  the same branch. This matters most behind a process-lifetime memo
+  cache that evicts only when the build function errors. A build
+  closure that turns a transient failure into an empty payload has
+  the failure cached as a success until restart.
+- **Enums that cross SQL or JSON are typed strings.** Use `type Kind
+  string` with prefixed consts (`KindRoads`, like `http.MethodGet`),
+  not `iota` ints. They round-trip `database/sql` and
+  `encoding/json` with no Scanner/Valuer/MarshalJSON code, stored
+  rows stay readable, and an unset field is `""` rather than silently
+  the first variant. Validate the value at the boundary
+  (`validate-at-boundaries` memory).
+
 Tradeoffs: two implementations of every write method means ~2x
 write-path code. Contract tests are mandatory to catch drift. The
 payoff: no DSL, no codegen step, every query visible at its call site.

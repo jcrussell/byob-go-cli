@@ -158,9 +158,14 @@ beads are untouched. Four caveats:
 - **Removed memories don't propagate either.** Import upserts
   memories and never deletes one, so a memory the template retired
   stays injected into every session until you run
-  `bd forget <key>` for it. Retired so far: `prompter-tty-check`
-  (byob-prompter.3 holds the rule), `receiver-name` and
-  `initialism-casing` (byob-release.7's linters enforce them).
+  `bd forget <key>` for it. Retired so far:
+  - `prompter-tty-check`: byob-prompter.3 holds the rule.
+  - `receiver-name`, `initialism-casing`, `doc-comment-shape` and
+    `errors-message-style`: byob-release.7's linters enforce them.
+  - `cache-evict-only-on-error` and `typed-string-enums-sql`: moved to
+    byob-storage.1.
+  - `embed-staleness`: moved to byob-release.8.
+  - `sync-oncevalue`: moved to byob-factory-di.1.
 
 On bd >= 1.1.0, import prints what actually changed — read that
 delta as your upgrade summary. What changed between two template

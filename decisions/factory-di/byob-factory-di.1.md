@@ -124,6 +124,10 @@ func TestHelpTouchesNoLazyDependencies(t *testing.T) {
 }
 ```
 
-See also: `sync-oncevalue` memory for the idiomatic way to implement
-each lazy closure.
+Implement each lazy closure with `sync.OnceValue` /
+`sync.OnceValues` (Go 1.21+), not a hand-rolled `sync.Once` plus
+captured variables. `OnceValues` fits the usual `func() (Store,
+error)` shape. Its error is sticky: a failed open is not retried on
+the next call. That is almost always right for a factory; a
+dependency that must retry needs its own cache (see byob-storage.1).
 
