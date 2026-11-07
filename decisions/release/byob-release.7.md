@@ -67,13 +67,18 @@ Three hygiene points every target runs into:
   list`, `go test`, `go vet` and golangci-lint at once. On older Go,
   fall back to listing `node_modules` under `exclusions.paths` for
   **both** `linters` and `formatters`.
-- **Don't exempt SA5011 in tests.** staticcheck already knows
-  `t.Fatal` on a `*testing.T` never returns, so `if x == nil {
-  t.Fatal(...) }` then `x.Field` is clean. A blanket `_test.go`
-  exclusion only hides real nil dereferences after `t.Errorf`. If a
-  false positive does appear through a `testing.TB` helper, add a
-  `return` after `tb.Fatal`, or a line-level
-  `//nolint:staticcheck // <reason>`.
+- **Exempt SA5011 in `_test.go`, scoped by text.** staticcheck
+  run on its own models `t.Fatal` as noreturn, so `if x == nil {
+  t.Fatal(...) }` then `x.Field` is clean. Under golangci-lint that
+  model is not applied reliably. In a field report, consecutive full
+  runs each flagged a different 2–3 of ~120 such guards, while a
+  staticcheck-only run flagged none. A gate that fails at random is
+  worse than a known gap. Exclude only `text: "SA5011"` for
+  `staticcheck` on `_test\.go$`, never all of staticcheck. The catch
+  is that this also hides a real nil dereference after `t.Errorf`.
+  Guard nils with `t.Fatal`, not `t.Errorf`. When you bump
+  `.golangci-version`, try removing the exclusion again, and judge
+  it on at least three consecutive full runs, not one.
 - **One version pin, read everywhere.** Put the golangci-lint version
   in a `.golangci-version` file (`v2.11.4`). CI reads it into the
   lint action's `version:` input, and `make lint` compares it with
@@ -137,6 +142,12 @@ linters:
         linters:
           - noctx
           - govet
+      # golangci-lint flags a nondeterministic subset of
+      # `if x == nil { t.Fatal() }` guards; see the SA5011 note above.
+      - path: _test\.go
+        linters:
+          - staticcheck
+        text: "SA5011"
 
 formatters:
   enable:
