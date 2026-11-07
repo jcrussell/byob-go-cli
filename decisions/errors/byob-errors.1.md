@@ -134,6 +134,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         if !onlyCancel(err) && !errors.Is(err, ErrSilent) &&
             !errors.As(err, new(*ExitCodeError)) {
             fmt.Fprintln(os.Stderr, "error:", err)
+            printHint(err)
         }
         fmt.Fprintln(os.Stderr, "cancelled")
         return exitCancel
@@ -147,6 +148,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         return exitNoResults // the command already said what it found
     case errors.As(err, new(*FlagError)):
         fmt.Fprintln(os.Stderr, err)
+        printHint(err)
         return 2
     }
     var exit *ExitCodeError
@@ -155,7 +157,17 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
     }
     // A child ctx's context.Canceled lands here: an ordinary failure.
     fmt.Fprintln(os.Stderr, "error:", err)
+    printHint(err)
     return 1
+}
+
+// printHint follows a printed error with its hint (byob-errors.2).
+// Silenced errors never reach it, so no bare "hint:" line appears.
+func printHint(err error) {
+    var h *hint.ErrHint
+    if errors.As(err, &h) && h.Hint != "" {
+        fmt.Fprintln(os.Stderr, "hint:", h.Hint)
+    }
 }
 
 // onlyCancel reports whether err is nothing but context errors. A

@@ -35,7 +35,10 @@ BD_NON_INTERACTIVE=1 bd init --init-if-missing --prefix <project-prefix>
 #    library records without this.
 current=$(bd config get types.custom 2>/dev/null)
 case "$current" in *"(not set)"*) current="" ;; esac
-bd config set types.custom "${current:+$current,}byob"
+case ",$current," in
+  *,byob,*) ;;  # already registered; setting it again fails
+  *) bd config set types.custom "${current:+$current,}byob" ;;
+esac
 
 # 3. Download the latest byob release artifact and import it.
 curl -L -o /tmp/byob-decisions.jsonl \
@@ -44,7 +47,7 @@ bd import /tmp/byob-decisions.jsonl
 
 # 4. Confirm the decisions and memories landed.
 bd prime                                    # memories auto-inject here
-bd list --type=byob --no-parent | head      # ~22 category roots
+bd list --type=byob --no-parent             # ~22 category roots
 bd list --type=byob -l errors               # drill into one category
 bd ready --exclude-type=byob                # your own work, byob hidden
 bd show $(bd list -l onboarding --json | jq -r '.[0].id')

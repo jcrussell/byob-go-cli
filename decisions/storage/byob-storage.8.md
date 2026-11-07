@@ -73,7 +73,12 @@ Tradeoffs:
   because the file doesn't end in `\n` — and treat the file as
   everything before it. Corruption on an *earlier* line is a hard
   error, not a skip: silently dropping mid-file records would mask
-  real bugs.
+  real bugs. The writer must repair the tear before it appends.
+  `O_APPEND` writes straight after the fragment, gluing the next
+  record to it, so the torn line is no longer final and every later
+  read fails. On open, if the file is non-empty and doesn't end in
+  `\n`, truncate back to just after the last `\n`. That loses only
+  the torn record.
 - Records that embed free text outgrow `bufio.Scanner`'s 64KB
   default token cap and surface as `bufio.ErrTooLong`. Ship one
   shared scanner constructor with a raised cap so every read-side
@@ -90,9 +95,34 @@ type JSONL struct {
 
 func OpenJSONL(path string) (*JSONL, error) {
     if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil { return nil, err }
-    f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+    f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
     if err != nil { return nil, err }
+    if err := dropTornTail(f); err != nil {
+        _ = f.Close()
+        return nil, err
+    }
     return &JSONL{f: f}, nil
+}
+
+// dropTornTail truncates a crash-torn final line so the next append
+// starts on a fresh line. Only the torn record is lost.
+func dropTornTail(f *os.File) error {
+    fi, err := f.Stat()
+    if err != nil { return err }
+    end := fi.Size()
+    buf := make([]byte, 4096)
+    for off := end; off > 0; {
+        n := int64(len(buf))
+        if off < n { n = off }
+        off -= n
+        if _, err := f.ReadAt(buf[:n], off); err != nil { return err }
+        if i := bytes.LastIndexByte(buf[:n], '\n'); i >= 0 {
+            if off+int64(i)+1 == end { return nil } // ends in '\n': clean
+            return f.Truncate(off + int64(i) + 1)
+        }
+    }
+    if end == 0 { return nil }
+    return f.Truncate(0) // a single torn line, no '\n' at all
 }
 
 func (j *JSONL) Write(v any) error {

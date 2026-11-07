@@ -32,10 +32,16 @@ Cache → UserAgent → Retry → Logging → transport
 Outermost so a cache hit skips retry, UA stamping, and wire logging
 entirely — a hit does no network work at all. Mechanics:
 
+- **Scope**: GET is cached by default. POST is cached only when the
+  caller marks the request with a context key
+  (`cache.WithCacheablePOST(ctx)`) — for read-shaped POSTs, such as
+  query APIs whose requests are too large for a URL. The factory
+  installs the cache in the one shared client, so caching every POST
+  would serve a repeated identical write from disk and it would never
+  reach the server. Never mark a write cacheable.
 - **Key**: `sha256(method + "\n" + url + "\n" + body)`. Folding the
-  body in matters for read-shaped POSTs (query APIs whose requests
-  are too large for a URL) — same URL, different query, different
-  entry. Buffer and restore `req.Body` (and reset `GetBody` /
+  body in matters for cacheable POSTs — same URL, different query,
+  different entry. Buffer and restore `req.Body` (and reset `GetBody` /
   `ContentLength`) before passing the request inward, since reading
   consumes it.
 - **Freshness**: entries inside the TTL are served from disk. Past
@@ -100,9 +106,11 @@ type CachingTransport struct {
 }
 
 func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-    // Only read-shaped methods. POST is included because query APIs
-    // send reads as POST when the query outgrows a URL.
-    if req.Method != http.MethodGet && req.Method != http.MethodPost {
+    // GET by default; POST only when the caller opted in with
+    // cache.WithCacheablePOST(ctx). Writes are never marked cacheable.
+    cacheable := req.Method == http.MethodGet ||
+        (req.Method == http.MethodPost && cacheablePOST(req.Context()))
+    if !cacheable {
         return t.Wrapped.RoundTrip(req)
     }
 
@@ -150,10 +158,25 @@ func cacheKey(method, url string, body []byte) string {
     h.Write(body)
     return hex.EncodeToString(h.Sum(nil))
 }
+
+type cacheablePOSTKey struct{}
+
+// WithCacheablePOST marks a read-shaped POST (a query API) as safe to
+// cache. Never use it on a request that changes server state.
+func WithCacheablePOST(ctx context.Context) context.Context {
+    return context.WithValue(ctx, cacheablePOSTKey{}, true)
+}
+
+func cacheablePOST(ctx context.Context) bool {
+    v, _ := ctx.Value(cacheablePOSTKey{}).(bool)
+    return v
+}
 ```
 
 The Factory wires it in the lazy HTTPClient closure
 (byob-http-client.2), with the cache dir resolved through the
 Factory's `Paths` (byob-runtime-directories.1/.2) and the TTL as a
-constructor argument so tests can pass 0.
+constructor argument so tests can pass 0. Because every command
+shares that client, the cache sees writes too: GET-only by default
+plus the explicit POST opt-in is what keeps them off the cache.
 

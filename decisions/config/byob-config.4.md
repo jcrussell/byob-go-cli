@@ -98,7 +98,9 @@ Details that bite later:
   `fmt.Sprintf("%v", cfg)`, which renders pointer fields as
   addresses and hashes differently per process.
 - A config that includes other files hashes all of them, and each
-  file's bytes get a length prefix. Hashing the plain concatenation
+  file's bytes get a length prefix. The loader keeps the main file
+  and each include as raw blobs, in declaration order, and `Hash()`
+  runs `hashBlobs` over the list. Hashing the plain concatenation
   lets `("ab", "c")` and `("a", "bc")` collide, so two different
   include sets share results. A delimiter byte isn't enough either,
   because a file can contain it.
@@ -120,8 +122,10 @@ the coarse hash actually hurts.
 // Both the result-write path and the scoped-read path call this —
 // they must agree on the fingerprint.
 func (c *Config) Hash() string {
-    if c.rawBytes != nil { // set by the loader
-        return hashBytes(c.rawBytes)
+    // Set by the loader: the main file, then each include in
+    // declaration order.
+    if c.rawBlobs != nil {
+        return hashBlobs(c.rawBlobs)
     }
     // In-memory fallback: deterministic encoding, NOT fmt "%v"
     // (pointer fields would render as per-process addresses).

@@ -74,8 +74,9 @@ that hid one guard usually hides several.
 
 Tradeoffs: each fix costs a revert-and-rerun cycle. That's minutes,
 and much less than shipping a guard that guards nothing. Revert a
-mutation from a `cp -f` backup of the file, not with `git restore` or
-`git stash`, which also discard other uncommitted work in the tree.
+mutation from a `cp -f` backup of the file. `git restore <file>` also
+discards the uncommitted fix you're testing in that file, and
+`git stash` sweeps up the whole tree.
 This is a working habit, not a gate. Don't build CI that parses commit
 messages for mutation lines.
 

@@ -41,8 +41,9 @@ servers that omit the signal. Distinguish an *absent* signal from a
 *false* one (decode the flag into a `*bool`), and layer the guards in
 this order:
 
-1. Empty page → stop (guards against a server that sets the flag but
-   returns no rows — infinite loop otherwise).
+1. Empty page → stop, since another request would only loop. If the
+   flag says more rows remain, that stop is truncation and returns an
+   error; an empty page with the flag absent or false is done.
 2. Signal present and false (or no next cursor/link) → done.
 3. **Repeated page** → the page parsed rows, but none of their IDs
    are new. That is the signature of a server that ignores the offset
@@ -141,6 +142,8 @@ func fetchAll(ctx context.Context, client *http.Client, endpoint string, ourCap 
         }
 
         switch {
+        case raw == 0 && more != nil && *more:
+            return nil, fmt.Errorf("%w: empty page but server says more remain", errTruncated)
         case raw == 0:
             return all, nil
         case more != nil && !*more:

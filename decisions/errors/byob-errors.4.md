@@ -39,9 +39,12 @@ errors at all: `mytool help biuld` prints the root help and exits 0,
 and a typo under a parent command with no `RunE` (`mytool cache
 pruen`) does the same, because cobra returns `flag.ErrHelp` for a
 non-runnable command before it checks args. Wrap the help command to
-refuse unknown topics, and give the root and every parent `Args:
-cobra.NoArgs` plus a `RunE` that shows help; pin both with exit-code
-tests. byob-command-shape.6 has the sketch.
+refuse unknown topics, and give every parent `Args: cobra.NoArgs` plus
+a `RunE` that shows help; pin both with exit-code tests. The root
+alone is safe without either: cobra's legacy arg check already
+rejects `mytool biuld`, with "Did you mean" suggestions. Setting
+`Args` on the root without a `RunE` loses that. byob-command-shape.6
+has the sketch.
 
 If you'd rather have usage on flag errors and silence only on RunE
 errors, do the gh-cli inversion: drop `SilenceUsage` from root, and set
@@ -71,10 +74,11 @@ func NewCmdRoot(f *Factory) *cobra.Command {
         // Don't print errors; the top-level runner formats them.
         SilenceErrors: true,
 
-        // NoArgs requires RunE: a non-runnable command returns help
-        // before checking args. Together they make `mytool biuld` an
-        // "unknown command" error (exit 2), not help and exit 0. See
-        // byob-command-shape.6 for the matching `help <typo>` fix.
+        // Same Args + RunE as every parent (byob-command-shape.6).
+        // NoArgs needs RunE: a non-runnable command returns help
+        // before checking args. Cobra's legacy check would reject
+        // `mytool biuld` here anyway, with "Did you mean"; NoArgs
+        // trades that for one rule across all parents.
         Args: cobra.NoArgs,
         RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
     }
@@ -86,8 +90,8 @@ func NewCmdRoot(f *Factory) *cobra.Command {
     return root
 }
 
-// runner: wrap cobra's untyped usage messages as FlagError before
-// mapping. Cobra has no public sentinels for these paths; the
+// pkg/cmdutil/usage.go, next to the runner: wrap cobra's untyped
+// usage messages as FlagError before mapping. Cobra has no public sentinels for these paths; the
 // prefixes are cobra v1.10's args.go, command.go and flag_groups.go.
 // The flag-group helpers are matched by substring (byob-command-shape.6).
 var usagePrefixes = []string{
@@ -99,15 +103,15 @@ var usagePrefixes = []string{
 
 func classifyUsageError(err error) error {
     if err == nil { return nil }
-    var fe *cmdutil.FlagError
+    var fe *FlagError
     if errors.As(err, &fe) { return err }
     msg := err.Error()
     if strings.Contains(msg, "flags in the group [") {
-        return &cmdutil.FlagError{Err: err}
+        return &FlagError{Err: err}
     }
     for _, p := range usagePrefixes {
         if strings.HasPrefix(msg, p) {
-            return &cmdutil.FlagError{Err: err}
+            return &FlagError{Err: err}
         }
     }
     return err

@@ -117,7 +117,10 @@ func NewSpinner(ctx context.Context, out io.Writer, label string) Progress {
     m := &spinnerModel{sp: sp, label: label}
     // tea.WithContext causes Program.Run() to return when ctx is
     // cancelled — no separate watcher goroutine needed.
-    prog := tea.NewProgram(m, tea.WithOutput(out), tea.WithContext(ctx))
+    // No input: raw mode would turn Ctrl-C into a keystroke the
+    // spinner ignores, and NotifyContext would never fire.
+    prog := tea.NewProgram(m, tea.WithOutput(out), tea.WithContext(ctx),
+        tea.WithInput(nil), tea.WithoutSignalHandler())
     return &spinnerImpl{prog: prog}
 }
 func (p *spinnerImpl) Start()            { go func() { _, _ = p.prog.Run() }() }

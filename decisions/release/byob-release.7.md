@@ -65,8 +65,10 @@ of their own because the linter states them on every violation:
   is off and revive `exported` skips package comments. godoc and IDE
   hovers show the comment on its own, so one that doesn't name its
   subject loses its anchor.
-- **Error strings (ST1005).** Lowercase first letter, no trailing
-  punctuation, no newlines. Errors get wrapped into longer sentences
+- **Error strings (ST1005).** Lint enforces a lowercase first
+  letter and no trailing punctuation or newline. No embedded
+  newlines or tabs either, but only review catches those. Errors
+  get wrapped into longer sentences
   (`loading config: reading foo.toml: no such file or directory`),
   and a capital or a period in the middle reads as a break.
   Multi-line remediation belongs in a hint (byob-errors.2), not in

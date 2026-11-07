@@ -30,8 +30,8 @@ for this specific project.
   agent session. Treat them as design references to consult when
   implementing tasks; the only bead IDs you ever close are your
   project's own.
-- **Memories** (`bd memories`) — one-paragraph tips (like "use
-  sync.OnceValue for lazy singletons", "wrap errors with %w"). These
+- **Memories** (`bd memories`) — one-paragraph tips (like "never
+  bare time.Sleep on a cancellable path", "wrap errors with %w"). These
   auto-inject into your session via `bd prime`, so you should already
   see them in your context.
 - **Task beads** (`bd ready --exclude-type=byob`, `bd list --type=task`)

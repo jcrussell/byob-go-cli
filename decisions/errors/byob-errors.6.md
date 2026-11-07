@@ -55,10 +55,14 @@ Rules that keep it honest:
 
 - **Never join the empty sentinel with real errors.** It goes in a
   boolean, not in the error slice.
-- **Cancellation stops the loop.** Check the parent `ctx.Err()`
-  before each item; when set, append it and return
-  `errors.Join(failures...)`. An item's own timeout is an ordinary
-  failure. The exit policy is in byob-errors.1, and the save-side
+- **Cancellation stops the loop, and is reported once.** Check the
+  parent `ctx.Err()` before each item; when set, append it and return
+  `errors.Join(failures...)`. An item cut off mid-run by that same
+  cancellation returns an error that already carries `ctx.Err()`.
+  Append it (named) as the cancellation and return; don't append
+  `ctx.Err()` again. Keeping the item's error, rather than dropping it,
+  keeps a nested `ForEach`'s own failures. An item's own timeout is
+  an ordinary failure. The exit policy is in byob-errors.1, and the save-side
   rules are in byob-lifecycle.1.
 - **Warn and continue only for cosmetic failures.** A query that
   feeds nothing but a status line may warn and carry on. Whatever a
@@ -91,7 +95,13 @@ func ForEach[T any](ctx context.Context, items []T,
         if err := ctx.Err(); err != nil {
             return errors.Join(append(errs, err)...)
         }
-        switch err := fn(ctx, it); {
+        err := fn(ctx, it)
+        if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+            // Cut off by the parent: err already carries ctx.Err()
+            // (and a nested ForEach's failures). Report it once.
+            return errors.Join(append(errs, fmt.Errorf("%s: %w", name(it), err))...)
+        }
+        switch {
         case err == nil:
             sawOK = true
         case errors.Is(err, cmdutil.ErrNoResults):

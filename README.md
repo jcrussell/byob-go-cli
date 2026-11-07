@@ -29,7 +29,7 @@ Two layers of guidance live in the beads DB:
    Idea / Tradeoffs / Sketch template. Consulted on demand via
    `bd list --type=byob` and `bd show`.
 2. **Memories** — one-paragraph idiomatic tips (e.g. "wrap errors with
-   `%w`", "use `sync.OnceValue`", "call `t.Helper()` in test helpers").
+   `%w`", "use `t.TempDir()` for test files", "call `t.Helper()` in test helpers").
    These auto-inject into every agent session via `bd prime`, so they
    are always-on context without ceremony.
 
@@ -65,7 +65,10 @@ BD_NON_INTERACTIVE=1 bd init --prefix mytool
 # library records.
 current=$(bd config get types.custom 2>/dev/null)
 case "$current" in *"(not set)"*) current="" ;; esac
-bd config set types.custom "${current:+$current,}byob"
+case ",$current," in
+  *,byob,*) ;;  # already registered; setting it again fails
+  *) bd config set types.custom "${current:+$current,}byob" ;;
+esac
 curl -L -o /tmp/byob-decisions.jsonl \
   https://github.com/<user>/byob-go-cli/releases/latest/download/issues.jsonl
 bd import /tmp/byob-decisions.jsonl
@@ -113,7 +116,10 @@ cd ~/repos/my-existing-tool
 # types.custom you've already configured).
 current=$(bd config get types.custom 2>/dev/null)
 case "$current" in *"(not set)"*) current="" ;; esac
-bd config set types.custom "${current:+$current,}byob"
+case ",$current," in
+  *,byob,*) ;;  # already registered; setting it again fails
+  *) bd config set types.custom "${current:+$current,}byob" ;;
+esac
 curl -L -o /tmp/byob-decisions.jsonl \
   https://github.com/<user>/byob-go-cli/releases/latest/download/issues.jsonl
 bd import /tmp/byob-decisions.jsonl
@@ -160,9 +166,6 @@ beads are untouched. Four caveats:
   - `prompter-tty-check`: byob-prompter.3 holds the rule.
   - `receiver-name`, `initialism-casing`, `doc-comment-shape` and
     `errors-message-style`: byob-release.7's linters enforce them.
-  - `cache-evict-only-on-error` and `typed-string-enums-sql`: moved to
-    byob-storage.1.
-  - `embed-staleness`: moved to byob-release.8.
   - `sync-oncevalue`: moved to byob-factory-di.1.
 
 Import's "Updated N existing issue(s)" output lists every byob

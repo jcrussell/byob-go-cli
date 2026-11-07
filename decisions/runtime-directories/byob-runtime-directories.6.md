@@ -31,8 +31,8 @@ downstream CLIs went through four failures between them:
   a marker, so every later export refused it.
 
 Idea: the tool may write only into a directory it can prove it owns,
-and may delete only what it can prove it wrote. Hugo's rule applies:
-writing never deletes, and cleaning is scoped by a record of what was
+and may delete only what it can prove it wrote. Writing never
+deletes (Hugo's rule), and cleaning is scoped by a record of what was
 written.
 
 - **Resolve, then refuse the catastrophic targets.** Use `filepath.Abs`

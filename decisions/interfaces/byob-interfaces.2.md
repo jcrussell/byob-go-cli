@@ -47,8 +47,10 @@ no external use were wrong. The reasons that generalize:
 - **A type in an exported signature is API**, whether or not
   another package names it. Unexport a function's result type and
   everything still compiles and passes, but callers can no longer
-  declare a variable of it. No compiler error or common lint rule
-  reports it; a `go/types` pass over exported signatures does.
+  declare a variable of it. The compiler doesn't report it, and
+  byob-release.7's lint floor doesn't enable revive's
+  `unexported-return`, which does; a `go/types` pass over exported
+  signatures catches it too.
 - **A sentinel error is part of every signature that can return
   it.** `errors.Is` is the only way to consume one, so it stays
   exported.
