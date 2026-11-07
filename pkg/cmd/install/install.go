@@ -27,6 +27,7 @@ type Options struct {
 	BuildVersion string
 
 	Dir       string
+	Init      bool
 	Prefix    string
 	AsVersion string
 	Yes       bool
@@ -37,6 +38,9 @@ var prefixRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 // Validate checks flag values; it does no I/O, so every failure is a
 // usage error (exit 2).
 func (o *Options) Validate() error {
+	if o.Init != (o.Prefix != "") {
+		return cmdutil.FlagErrorf("--init and --prefix go together: --init --prefix <project-prefix>")
+	}
 	if o.Prefix != "" {
 		if !prefixRE.MatchString(o.Prefix) {
 			return cmdutil.FlagErrorf("--prefix %q: use lowercase letters, digits and hyphens, starting with a letter", o.Prefix)
@@ -66,9 +70,13 @@ dir) with the decisions and memories embedded in this binary, and
 record which byob release they came from so a later "byob upgrade"
 knows what changed since.
 
-If the repo has no beads workspace yet, --prefix names the project
-prefix for "bd init" (bd >= 1.1.0). The custom "byob" issue type is
-registered if it is not already. A repo that already holds byob
+Install never creates a beads workspace on its own: a repo without one
+is refused. "bd init" does more than create the database (it can write
+agent instructions and hooks into the repo and commit beads files), so
+run it yourself, or pass --init --prefix <project-prefix> to have
+install run "bd init --init-if-missing" for you (bd >= 1.1.0).
+
+The custom "byob" issue type is registered if it is not already. A repo that already holds byob
 records is refused: use "byob upgrade" there.
 
 Memory keys have no byob namespace. If the repo already has a memory
@@ -79,8 +87,12 @@ The release version comes from the binary's build info, so run a
 tagged build: go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z.
 A development build (go run ./cmd/byob in a checkout) has no release
 version and refuses to record one unless --as-version names it.`,
-		Example: `  go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z install --prefix mytool`,
-		Args:    cobra.NoArgs,
+		Example: `  # a repo that already has a beads workspace
+  go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z install
+
+  # a repo without one: let install run bd init
+  go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z install --init --prefix mytool`,
+		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := opts.Validate(); err != nil {
 				return err
@@ -92,7 +104,9 @@ version and refuses to record one unless --as-version names it.`,
 		},
 	}
 	cmd.Flags().StringVarP(&opts.Dir, "dir", "C", ".", "target repo directory")
-	cmd.Flags().StringVar(&opts.Prefix, "prefix", "", "issue prefix for a new beads workspace")
+	cmd.Flags().BoolVar(&opts.Init, "init", false, "run bd init if the repo has no beads workspace")
+	cmd.Flags().StringVar(&opts.Prefix, "prefix", "", "issue prefix for bd init (with --init)")
+	cmd.MarkFlagsRequiredTogether("init", "prefix")
 	cmd.Flags().StringVar(&opts.AsVersion, "as-version", "", "release version to record (development builds only)")
 	prompt.AddYesFlag(cmd, &opts.Yes)
 	return cmd
@@ -120,9 +134,9 @@ func installRun(ctx context.Context, opts *Options) error {
 		return err
 	}
 	if ws == "" {
-		if opts.Prefix == "" {
+		if !opts.Init {
 			return hint.With(cmdutil.FlagErrorf("no beads workspace in %s", opts.Dir),
-				"pass --prefix <project-prefix> to create one")
+				"run bd init yourself, or pass --init --prefix <project-prefix> to have install run it (bd init can also write agent files and hooks and commit beads files)")
 		}
 		if err := client.Init(ctx, opts.Prefix); err != nil {
 			return err
@@ -130,8 +144,8 @@ func installRun(ctx context.Context, opts *Options) error {
 		if ws, err = client.Where(ctx); err != nil {
 			return err
 		}
-	} else if opts.Prefix != "" {
-		fmt.Fprintf(opts.IO.ErrOut, "note: beads workspace already exists; ignoring --prefix %s\n", opts.Prefix)
+	} else if opts.Init {
+		fmt.Fprintf(opts.IO.ErrOut, "note: beads workspace already exists; not running bd init (--init --prefix %s ignored)\n", opts.Prefix)
 	}
 	// bd walks up from the directory like git, so name what was found.
 	fmt.Fprintf(opts.IO.ErrOut, "Workspace: %s\n", ws)

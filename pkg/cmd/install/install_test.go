@@ -31,7 +31,7 @@ func testOpts(t *testing.T, fake *bdtest.Fake) (*Options, *strings.Builder) {
 func TestInstall_freshRepo(t *testing.T) {
 	fake := &bdtest.Fake{}
 	opts, out := testOpts(t, fake)
-	opts.Prefix = "t"
+	opts.Init, opts.Prefix = true, "t"
 	if err := installRun(context.Background(), opts); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestInstall_preservesExistingCustomTypes(t *testing.T) {
 }
 
 func TestInstall_refusals(t *testing.T) {
-	t.Run("no workspace, no prefix", func(t *testing.T) {
+	t.Run("no workspace, no --init", func(t *testing.T) {
 		fake := &bdtest.Fake{}
 		opts, _ := testOpts(t, fake)
 		err := installRun(context.Background(), opts)
@@ -95,7 +95,10 @@ func TestValidate(t *testing.T) {
 		{"pseudo-version refused", Options{BuildVersion: "v0.4.1-0.20261107000000-abcdef123456"}, false},
 		{"devel with override", Options{BuildVersion: "(devel)", AsVersion: "v0.4.0"}, true},
 		{"bad override", Options{BuildVersion: "(devel)", AsVersion: "0.4"}, false},
-		{"reserved prefix", Options{BuildVersion: "v0.4.0", Prefix: "byob"}, false},
+		{"reserved prefix", Options{BuildVersion: "v0.4.0", Init: true, Prefix: "byob"}, false},
+		{"init with prefix", Options{BuildVersion: "v0.4.0", Init: true, Prefix: "mytool"}, true},
+		{"prefix without init", Options{BuildVersion: "v0.4.0", Prefix: "mytool"}, false},
+		{"init without prefix", Options{BuildVersion: "v0.4.0", Init: true}, false},
 	}
 	for _, tc := range cases {
 		err := tc.o.Validate()

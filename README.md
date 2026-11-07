@@ -55,11 +55,14 @@ your beads database through `bd` (>= 1.1.0):
 
 ```bash
 cd ~/repos/mytool
-go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.4.0 install --prefix mytool
+go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.4.0 install
 ```
 
-`install` creates the beads workspace if there isn't one (that is
-what `--prefix` is for), registers the custom `byob` issue type
+`install` needs a beads workspace. It won't run `bd init` unless you
+pass `--init --prefix mytool`, because `bd init` does more than
+create the database: depending on your bd setup it writes agent
+instructions and hooks into the repo and commits beads files.
+`install` registers the custom `byob` issue type
 alongside any you already have, imports every decision and memory,
 and records the release in the target's bd config so a later
 upgrade knows where it started. It refuses a repo that already

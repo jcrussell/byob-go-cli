@@ -24,16 +24,19 @@ beads database with byob's decisions and memories. Run this in the
 
 ```bash
 cd <target-repo>
-go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> install --prefix <project-prefix>
+go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> install
 
 # Confirm the decisions and memories landed.
 bd prime                                    # memories auto-inject here
-bd list --type=byob --no-parent | head      # ~22 category roots
+bd list --type=byob --no-parent             # ~22 category roots
 bd ready --exclude-type=byob                # your own work, byob hidden
 bd show $(bd list -l onboarding --json | jq -r '.[0].id')
 ```
 
-`--prefix` only matters when the target has no beads workspace yet.
+If the target has no beads workspace, `install` refuses rather than
+running `bd init`, which can also write agent files and hooks into
+the repo and commit beads files. Ask the owner before passing
+`--init --prefix <project-prefix>`.
 If the target already holds byob records, `install` refuses: you
 are upgrading, see below. Without Go, README's manual fallback
 (curl the release's `issues.jsonl`, `bd import` it) still works but
