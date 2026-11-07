@@ -16,8 +16,9 @@ Most of the architectural patterns in this template originate from the
   every command
 - The `Options` + `NewCmdXxx(f, runF)` + pure runFunc three-part command
   shape, including the `runF` test-injection hook inside `RunE`
-- Semantic error types (`FlagError`, `SilentError`, `CancelError`) mapped
-  to distinct exit codes by a top-level runner
+- Semantic error types (`FlagError`, `ErrSilent`, `ErrCancel`; gh's
+  `SilentError` and `CancelError`) mapped to distinct exit codes by a
+  top-level runner
 - `IOStreams` abstraction wrapping In/Out/ErrOut with TTY detection and
   a `NO_COLOR`-aware `ColorScheme`
 - Opt-in structured export via `--json` / `--jq` / `--template` as a
@@ -82,11 +83,11 @@ current practice and are worth codifying:
 
 <https://go.dev/wiki/CodeReviewComments> is the community-maintained
 list of style rules Go reviewers cite. Most of the always-on style
-memories in this template (`receiver-name`, `no-get-prefix`,
-`doc-comment-shape`, `no-blank-error-discard`, `goroutine-exit-path`,
-`context-first-param`, `pass-by-value-default`, `got-want-order`,
-`errors-message-style`, `initialism-casing`) are distillations of rules
-stated there. The wiki is also the authoritative source for the
+memories in this template (`no-get-prefix`, `no-blank-error-discard`,
+`goroutine-exit-path`, `context-first-param`, `pass-by-value-default`,
+`got-want-order`) are distillations of rules stated there, as are the
+receiver-name, doc-comment, error-string and initialism rules in
+byob-release.7's lint floor. The wiki is also the authoritative source for the
 "avoid in-band error values" guidance behind `byob-errors.5`.
 
 ## Google Go Style

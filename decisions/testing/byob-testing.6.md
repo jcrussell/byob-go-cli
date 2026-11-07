@@ -34,7 +34,7 @@ Two test tiers fall out:
 - **Program-level:** run the real `tea.Program` headlessly with
   `tea.WithoutRenderer()` and an empty `tea.WithInput(&bytes.
   Buffer{})` to detach from os.Stdin, then drive keys with
-  `p.Send(tea.KeyMsg{...})` — key handling, quit paths, and
+  `p.Send(tea.KeyPressMsg{...})` — key handling, quit paths, and
   message plumbing get covered without a PTY. Sending typed
   messages beats scripting bytes through the input reader: no
   raw-mode decoding in the loop, and multi-key sequences (a
@@ -49,6 +49,8 @@ the producer that stamps the event, never in the view.
 ## Design
 
 ```go
+import tea "charm.land/bubbletea/v2"
+
 const tickInterval = time.Second
 
 func tick() tea.Cmd {
@@ -57,6 +59,10 @@ func tick() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     switch msg := msg.(type) {
+    case tea.KeyPressMsg:
+        if msg.String() == "ctrl+c" {
+            return m, tea.Quit // without this the program-level test hangs
+        }
     case eventMsg: // authoritative snapshot from the worker
         m.elapsed = msg.Elapsed // resets any tick drift
         return m, nil
@@ -73,16 +79,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     return m, nil
 }
 
-// Unit test: drive messages, assert on View.
+func (m model) View() tea.View { return tea.NewView(formatElapsed(m.elapsed)) }
+
+// Unit test: drive messages, assert on the View's content.
 m2, _ := m.Update(tickMsg{})
-if got := m2.(model).View(); !strings.Contains(got, "0:01") { ... }
+if got := m2.(model).View().Content; !strings.Contains(got, "0:01") { ... }
 
 // Program-level test: headless, input detached, keys via Send.
 p := tea.NewProgram(newModel(...),
     tea.WithoutRenderer(),
     tea.WithInput(&bytes.Buffer{}), // detach from os.Stdin
 )
-go func() { p.Send(tea.KeyMsg{Type: tea.KeyCtrlC}) }()
+go func() { p.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}) }()
 _, err := p.Run()
 ```
 

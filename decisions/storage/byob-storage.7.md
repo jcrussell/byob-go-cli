@@ -55,8 +55,9 @@ reader to one compute run is how combined outputs stay consistent:
 both halves come from the same run, never from "whichever run last
 stored rows" (byob-config.4).
 
-Tradeoffs: two interfaces to fake in tests (the root fake is four
-func fields; see byob-testing.5). Cross-entity queries don't fit the
+Tradeoffs: two interfaces to fake in tests — the scoped `Store`
+and a small root interface of a few methods — both in the
+func-field shape of byob-testing.5. Cross-entity queries don't fit the
 scoped tier — they become `RootStore` methods or a loop over
 `ListEntities`, which is the honest shape for them anyway. And the
 entity FK must be in every table from the first migration; bolting
@@ -110,7 +111,9 @@ func (s *scopedStore) WithSnapshot(id int64) Store {
 ```go
 // Factory wiring — commands depend on the tier they need:
 f.RootDB = sync.OnceValues(func() (*storage.RootStore, error) { ... })
-f.EntityDB = func() (storage.Store, error) {
+// Memoized like RootDB: the current entity is fixed for the
+// invocation, so the EnsureEntity upsert runs once, not per call.
+f.EntityDB = sync.OnceValues(func() (storage.Store, error) {
     ctx := context.Background() // factory closures have no caller ctx
     ent, err := f.CurrentEntity() // flag override or config default
     if err != nil { return nil, err }
@@ -119,6 +122,6 @@ f.EntityDB = func() (storage.Store, error) {
     id, err := root.EnsureEntity(ctx, ent.Slug, ent.Name)
     if err != nil { return nil, err }
     return root.ForEntity(id), nil
-}
+})
 ```
 

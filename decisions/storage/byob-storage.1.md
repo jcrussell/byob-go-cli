@@ -62,7 +62,7 @@ Two contracts every `Store` method keeps:
   closure that turns a transient failure into an empty payload has
   the failure cached as a success until restart.
 - **Enums that cross SQL or JSON are typed strings.** Use `type Kind
-  string` with prefixed consts (`KindRoads`, like `http.MethodGet`),
+  string` with prefixed consts (`KindFile`, like `http.MethodGet`),
   not `iota` ints. They round-trip `database/sql` and
   `encoding/json` with no Scanner/Valuer/MarshalJSON code, stored
   rows stay readable, and an unset field is `""` rather than silently

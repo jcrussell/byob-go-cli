@@ -76,10 +76,10 @@ for this specific project.
 
 - **Revert a test mutation from a backup, never with git.** Proving
   a test can fail means mutating code and putting it back.
-  `git restore`, `git checkout <path>`, `git reset` and `git stash`
-  all discard every uncommitted change in the paths they touch,
-  with no reflog entry. When agents share a worktree, that includes
-  another agent's work. In the field, a path-level restore
+  `git restore`, `git checkout -- <path>` and `git reset --hard`
+  discard every uncommitted change in the paths they touch, with no
+  reflog entry; `git stash` sweeps them into your stash. When agents
+  share a worktree, that includes another agent's work. In the field, a path-level restore
   destroyed a parallel agent's uncommitted files. `cp -f` the
   target to a temp file before mutating and `cp -f` it back, or
   mutate in memory inside the test. Forbid the behavior, not one
@@ -95,9 +95,9 @@ for this specific project.
   generated block, and check after each `bd` upgrade that the block
   hasn't been inserted above it.
 - **`bd update --notes` replaces the notes field; it doesn't
-  append.** The same goes for `--description`, `--design` and
-  `--title`. Read
-  the current value, append to it, and write the whole thing back.
+  append.** Use `--append-notes` to add a note. `--description`,
+  `--design` and `--title` have no append form: read the current
+  value, edit it, and write the whole thing back.
 
 ### Philosophy
 

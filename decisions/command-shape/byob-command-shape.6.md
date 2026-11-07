@@ -57,7 +57,8 @@ into a clean success, and no flag-error hook sees either.
 
 - **`mytool help biuld`** prints the root help and exits 0. Cobra's
   help command reports an unknown topic only when `Find` fails, and
-  even then writes to stdout with a nil error. Wrap the help
+  even then prints the notice to `OutOrStderr()` with a nil error.
+  Wrap the help
   command: call `root.InitDefaultHelpCmd()`, find it, and replace its
   `Run` with a `RunE` that returns `FlagErrorf("unknown help topic
   %q", ...)` when `Find` fails *or* leaves arguments over (`help

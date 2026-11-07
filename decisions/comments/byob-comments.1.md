@@ -93,8 +93,8 @@ on them, and don't sweep existing code just to conform.
 
 // Surprise, worth keeping: what the API does that you wouldn't guess.
 //
-// http.Server falls back to DefaultMaxHeaderBytes (1 MiB) when the
-// field is zero, so only a cap below that changes anything.
+// http.Server treats any MaxHeaderBytes <= 0 as DefaultMaxHeaderBytes
+// (1 MiB), so a negative value does not mean "unlimited".
 
 // Data path, worth keeping: there is no symbol to name.
 //

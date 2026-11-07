@@ -86,14 +86,29 @@ func NewCmdRoot(f *Factory) *cobra.Command {
     return root
 }
 
-// runner: wrap cobra's untyped "unknown command" message as FlagError
-// before mapping. Cobra has no public sentinel for that path.
+// runner: wrap cobra's untyped usage messages as FlagError before
+// mapping. Cobra has no public sentinels for these paths; the
+// prefixes are cobra v1.10's args.go, command.go and flag_groups.go.
+// The flag-group helpers are matched by substring (byob-command-shape.6).
+var usagePrefixes = []string{
+    "unknown command ",
+    "invalid argument ",              // OnlyValidArgs
+    "accepts ", "requires at least ", // arg-count validators
+    "required flag(s) ",              // MarkFlagRequired
+}
+
 func classifyUsageError(err error) error {
     if err == nil { return nil }
     var fe *cmdutil.FlagError
     if errors.As(err, &fe) { return err }
-    if strings.HasPrefix(err.Error(), "unknown command ") {
+    msg := err.Error()
+    if strings.Contains(msg, "flags in the group [") {
         return &cmdutil.FlagError{Err: err}
+    }
+    for _, p := range usagePrefixes {
+        if strings.HasPrefix(msg, p) {
+            return &cmdutil.FlagError{Err: err}
+        }
     }
     return err
 }

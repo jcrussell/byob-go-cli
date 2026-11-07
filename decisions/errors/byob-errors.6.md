@@ -83,7 +83,7 @@ apply the same aggregation.
 
 ```go
 // ForEach runs fn over items and aggregates per the three outcomes.
-func ForEach[T any](ctx context.Context, ios *iostreams.IOStreams, items []T,
+func ForEach[T any](ctx context.Context, items []T,
     name func(T) string, fn func(context.Context, T) error) error {
     var errs []error
     sawOK, sawEmpty := false, false

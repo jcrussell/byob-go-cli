@@ -15,19 +15,30 @@ labels:
 ## Description
 
 Problem: a full-screen or inline Bubble Tea view inside a CLI that
-already owns Ctrl-C via `signal.NotifyContext` (byob-lifecycle.2)
-creates two signal owners. `tea.NewProgram` installs its own handler
-by default, so Ctrl-C becomes a `tea.Interrupt` inside the TUI and
-the background work never sees context cancellation — the screen
-closes but the job keeps running, or the job dies but the screen
-hangs.
+already owns cancellation via `signal.NotifyContext`
+(byob-lifecycle.2) splits that ownership two ways. First, the TUI
+puts the terminal in raw mode, so Ctrl-C at the keyboard is no
+longer SIGINT: it arrives as a `tea.KeyPressMsg` ("ctrl+c") to the
+model, and `NotifyContext` never fires. If the model ignores it,
+Ctrl-C does nothing; if the model quits, the screen closes but the
+job keeps running. Second, `tea.NewProgram` installs its own
+SIGINT/SIGTERM handler by default, which only matters for signals
+from outside (`kill`, a supervisor, a closing terminal): both
+handlers fire, the TUI exits with its own error, and the exit-code
+mapping now has two sources.
 
-Idea: keep exactly one cancellation path. Construct the Program with
-`tea.WithoutSignalHandler()` so the existing `NotifyContext` stays
-the sole signal owner, and invert control: the worker runs in a
-goroutine writing its result to a 1-buffered channel while the TUI
-blocks the foreground. The exit ordering is quit → cancel → wait —
-the UI returns when the user quits, the orchestration cancels the
+Idea: keep exactly one cancellation path. The model MUST map
+"ctrl+c" to `tea.Quit` — that keypress is the user's cancel, and
+quitting the UI is what triggers cancellation below. Construct the
+Program with `tea.WithoutSignalHandler()` so `NotifyContext` stays
+the sole signal owner, and with `tea.WithContext(ctx)` on that same
+context so an external SIGTERM that cancels the worker also tears
+down the UI (`Run` returns `tea.ErrProgramKilled`, which the
+orchestration treats as cancellation, not a UI failure). Then invert
+control: the worker runs in a goroutine writing its result to a
+1-buffered channel while the TUI blocks the foreground. The exit
+ordering is quit → cancel → wait — the UI returns when the user
+quits (or the context is cancelled), the orchestration cancels the
 context (a no-op if the worker already finished), then drains the
 result channel so the process never exits mid-operation. The worker
 goroutine recovers panics into the result and always signals the UI
@@ -84,6 +95,9 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
     }()
 
     uiErr := ui.Run()
+    if errors.Is(uiErr, tea.ErrProgramKilled) && ctx.Err() != nil {
+        uiErr = nil // external cancel (WithContext): the worker's ctx error reports it
+    }
     cancel()          // quit → cancel: unwind a still-running worker
     res := <-resultCh // → wait: never exit mid-operation
 
@@ -103,6 +117,13 @@ opts := append([]tea.ProgramOption{
     tea.WithOutput(ios.ErrOut),      // TUI is chatter (byob-iostreams.3)
     tea.WithInput(os.Stdin),         // keys from the real stdin
     tea.WithoutSignalHandler(),      // NotifyContext stays the only owner
+    tea.WithContext(ctx),            // ...and its cancel quits the UI too
 }, extra...) // tests append WithoutRenderer + a detached WithInput
+
+// In the model: Ctrl-C is a key, not a signal, under raw mode.
+case tea.KeyPressMsg:
+    if msg.String() == "ctrl+c" {
+        return m, tea.Quit
+    }
 ```
 

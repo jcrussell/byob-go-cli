@@ -176,7 +176,8 @@ if hour < 1 || hour > 12 || min > 59 {
 
 // In a duration parser: guard NaN + the int64 range before converting.
 ns := n * float64(24*time.Hour)
-if math.IsNaN(ns) || ns < 1 || ns > math.MaxInt64 {
+// >=, not >: float64(math.MaxInt64) rounds up to 2^63, which overflows.
+if math.IsNaN(ns) || ns < 1 || ns >= math.MaxInt64 {
     return 0, fmt.Errorf("duration out of range %q", spec)
 }
 d := time.Duration(ns)

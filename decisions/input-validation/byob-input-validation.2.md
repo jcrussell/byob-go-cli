@@ -29,8 +29,10 @@ discipline points make this work:
   everything after it. Decode a second time and refuse unless it
   returns `io.EOF`. An empty file is a bare `io.EOF` from the first
   decode (and no error at all from `yaml.Unmarshal`, which leaves
-  every field zero). Refuse it with its own error, so it reads
-  neither as "EOF" nor as "every field unset".
+  every field zero). A file holding only `---` or `~` is a null
+  document and decodes with no error, too; decode into a pointer
+  and treat a nil result as empty. Refuse both with their own
+  error, so they read neither as "EOF" nor as "every field unset".
 - **Zero is a valid "unset" only where intended.** Required fields
   use pointer types (`Timeout *time.Duration`) so a missing value is
   distinguishable from an explicit zero. `Validate()` dereferences
@@ -108,14 +110,18 @@ var (
 )
 
 // decodeStrict decodes exactly one document with no unknown keys.
-func decodeStrict(r io.Reader, v any) error {
+func decodeStrict[T any](r io.Reader) (*T, error) {
     dec := yaml.NewDecoder(r)
     dec.KnownFields(true) // reject unknown keys
-    if err := dec.Decode(v); err != nil {
+    var v *T              // stays nil for a null document ("---", "~")
+    if err := dec.Decode(&v); err != nil {
         if errors.Is(err, io.EOF) {
-            return ErrEmpty
+            return nil, ErrEmpty
         }
-        return err
+        return nil, err
+    }
+    if v == nil {
+        return nil, ErrEmpty
     }
     // A trailing empty document ("a: 1\n---\n") decodes as nil and
     // is not a second document; anything non-nil is.
@@ -123,26 +129,26 @@ func decodeStrict(r io.Reader, v any) error {
         var extra any
         err := dec.Decode(&extra)
         if errors.Is(err, io.EOF) {
-            return nil
+            return v, nil
         }
         if err != nil {
-            return err
+            return nil, err
         }
         if extra != nil {
-            return ErrMultipleDocuments
+            return nil, ErrMultipleDocuments
         }
     }
 }
 
 func Load(r io.Reader) (*Config, error) {
-    var c Config
-    if err := decodeStrict(r, &c); err != nil {
+    c, err := decodeStrict[Config](r)
+    if err != nil {
         return nil, fmt.Errorf("parsing config: %w", err)
     }
     if err := c.Validate(); err != nil {
         return nil, fmt.Errorf("config: %w", err)
     }
-    return &c, nil
+    return c, nil
 }
 ```
 

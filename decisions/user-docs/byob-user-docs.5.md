@@ -24,8 +24,7 @@ semantic error type that points at the corresponding anchor. The
 user sees
 
     error: no credentials configured
-    hint: run `mytool auth login` to store credentials
-          (see: https://mytool.dev/troubleshooting#no-credentials)
+    hint: run `mytool auth login` to store credentials (see: https://mytool.dev/troubleshooting#no-credentials)
 
 and the link resolves to the exact docs section.
 

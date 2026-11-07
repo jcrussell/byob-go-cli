@@ -23,21 +23,21 @@ YAML has `.nan` and `.inf`. `strconv.ParseFloat`, and so every pflag
 - Swept every float knob through a real config load and found six that
   loaded NaN without complaint. A report command then printed
   "NaN" in every column and exited 0.
-- Gated a grid cell size on `> 0`. NaN fails that and harmlessly took
-  the default, but `+Inf > 0` is true. The infinite size reached the
-  geometry code, built one cell with an all-NaN polygon, matched
-  nothing, and produced a silently empty layer.
+- Gated a sampling interval on `> 0`. NaN fails that and harmlessly
+  took the default, but `+Inf > 0` is true. The infinite interval
+  reached the sampler, which took zero samples, averaged them to a
+  NaN aggregate, and wrote a summary that was silently empty.
 - Fixed `Validate`, then found that two env overrides win over the
-  file value and never pass through `Validate`. `MYTOOL_CELL_M=inf`
+  file value and never pass through `Validate`. `MYTOOL_INTERVAL=inf`
   and `MYTOOL_INITIAL=nan` each escaped a different knob's check, so
   testing one literal against one knob would have missed the other.
 - Validated a nested list of tiers with ordered comparisons only. A
   NaN cost loaded clean, survived ingest and compute, and finally
   killed the export at `json.Marshal` ("unsupported value: NaN")
   after the expensive work had already run.
-- Accepted any positive cell size. Cell count grows as 1/size², so a
-  decimal-point typo (`1` for `100`) got the process OOM-killed
-  mid-compute with no diagnostic at all.
+- Accepted any positive interval. Sample count grows as 1/interval,
+  so a decimal-point typo (`0.01` for `10`) got the process
+  OOM-killed mid-compute with no diagnostic at all.
 
 Idea: treat finiteness as its own check, run it first, and run it
 everywhere a float enters.
@@ -55,13 +55,13 @@ everywhere a float enters.
   values (byob-config.2). If env is resolved separately, its resolver
   carries the same guard, and any "invalid env, ignored" warning
   moves in step so silence still means the value was honored.
-- **Floors on knobs whose cost has no upper bound.** Grid
+- **Floors on knobs whose cost has no upper bound.** Sampling
   resolution, concurrency, page size and retry counts all multiply
   work. Put a floor (or ceiling) with headroom past the smallest
   legitimate value, and reject outside it as a config error (exit 2),
   not an OOM. Zero can stay legal where it means "unset, use the
   default".
-- **Exported numeric APIs guard too.** A geometry or simulation
+- **Exported numeric APIs guard too.** A sampling or simulation
   function that's exported can be called without the config layer.
   Its own guard is defense in depth, not duplication.
 
@@ -90,9 +90,9 @@ func (c *ModelConfig) Validate() error {
             errs = append(errs, fmt.Errorf("model.tiers[%d].cost %g: want a finite number > 0", i, t.Cost))
         }
     }
-    // Cost grows as 1/size²; the floor turns a typo into exit 2, not an OOM.
-    if c.CellM != 0 && (!finite(c.CellM) || c.CellM < MinCellM) {
-        errs = append(errs, fmt.Errorf("grid.cell_m %g: want 0 (default) or a finite number >= %g", c.CellM, MinCellM))
+    // Cost grows as 1/interval; the floor turns a typo into exit 2, not an OOM.
+    if c.Interval != 0 && (!finite(c.Interval) || c.Interval < MinInterval) {
+        errs = append(errs, fmt.Errorf("model.interval %g: want 0 (default) or a finite number >= %g", c.Interval, MinInterval))
     }
     if len(errs) > 0 {
         return errors.Join(append([]error{ErrInvalidConfig}, errs...)...)
@@ -101,13 +101,13 @@ func (c *ModelConfig) Validate() error {
 }
 
 // An env override resolver carries the same guard; ParseFloat accepts "Infinity".
-func cellFromEnv() (float64, bool) {
-    v, ok := os.LookupEnv("MYTOOL_CELL_M")
+func intervalFromEnv() (float64, bool) {
+    v, ok := os.LookupEnv("MYTOOL_INTERVAL")
     if !ok || v == "" {
         return 0, false
     }
     f, err := strconv.ParseFloat(v, 64)
-    if err != nil || !finite(f) || f < MinCellM {
+    if err != nil || !finite(f) || f < MinInterval {
         return 0, false // and warnInvalidEnv says so
     }
     return f, true

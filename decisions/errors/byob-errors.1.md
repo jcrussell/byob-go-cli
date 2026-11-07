@@ -71,7 +71,7 @@ tests.
   and an arm matching on `errors.Is` swallows those failures.
   Beware prompts: a raw-mode prompt reads Ctrl-C as a keystroke, not
   a SIGINT, so the root ctx never cancels (huh returns
-  `ErrUserAborted`, for Esc too). Map that to an interrupt
+  `ErrUserAborted` on Ctrl-C). Map that to an interrupt
   (`&ExitCodeError{Code: 130}`), not `ErrCancel`, or a Ctrl-C at a
   prompt exits 0. Only an explicit "no" declines.
 
@@ -124,7 +124,7 @@ const (
 // Run uses Policy A. ctx is the root ctx from signal.NotifyContext.
 func Run(ctx context.Context, root *cobra.Command, args []string) int {
     root.SetArgs(args)
-    err := root.ExecuteContext(ctx)
+    err := classifyUsageError(root.ExecuteContext(ctx)) // byob-errors.4
     if err == nil {
         return 0 // finished, however late the signal came
     }

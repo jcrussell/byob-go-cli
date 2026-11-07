@@ -52,17 +52,19 @@ of their own because the linter states them on every violation:
   project initialisms to staticcheck's `initialisms` list rather than
   disabling the check.
 - **Receiver names (revive `receiver-naming`).** One consistent
-  receiver name per type, never `this`/`self`/`me`. The linter
-  doesn't check length; the convention is a 1–2 letter abbreviation
-  of the type (`func (s *Store)`), so a type's methods scan like
-  math and the binding never needs re-parsing.
+  receiver name per type, never `this`/`self`. The rule's
+  `maxLength` option is off by default, so length is a review
+  convention: a 1–2 letter abbreviation of the type (`func (s
+  *Store)`). A type's methods then scan like math and the binding
+  never needs re-parsing.
 - **Doc-comment shape (ST1020–ST1022, revive `exported`).** A doc
   comment on an exported declaration starts with the identifier's
   name and is a full sentence: `// Store persists items to a backing
   SQLite file.`, not `// This struct holds the store.` Package
-  comments read `// Package store ...`. godoc and IDE hovers show the
-  comment on its own, so one that doesn't name its subject loses its
-  anchor.
+  comments read `// Package store ...`, but only by review: ST1000
+  is off and revive `exported` skips package comments. godoc and IDE
+  hovers show the comment on its own, so one that doesn't name its
+  subject loses its anchor.
 - **Error strings (ST1005).** Lowercase first letter, no trailing
   punctuation, no newlines. Errors get wrapped into longer sentences
   (`loading config: reading foo.toml: no such file or directory`),

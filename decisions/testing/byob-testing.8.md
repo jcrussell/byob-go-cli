@@ -91,16 +91,16 @@ fail (byob-testing.7): break each arm once in a copy of a good fixture.
 ```go
 // Mechanism test: the document's contract, not its bytes.
 func TestExportHoldsItsContract(t *testing.T) {
-    doc := export.Build(footest.Spine()) // built in memory, not read from a golden
-    if err := schema.Validate("column.schema.json", doc); err != nil {
+    doc := export.Build(footest.Small()) // built in memory, not read from a golden
+    if err := schema.Validate("report.schema.json", doc); err != nil {
         t.Fatal(err)
     }
     for _, l := range doc.Links {
         if _, ok := doc.Nodes[l.Source]; !ok {
             t.Errorf("link %s: source %q is not a node", l.ID, l.Source)
         }
-        if got, want := l.Value, sumOf(l.Cites); got != want {
-            t.Errorf("link %s = %d, want the sum of its citations %d", l.ID, got, want)
+        if got, want := l.Value, sumOf(l.Parts); got != want {
+            t.Errorf("link %s = %d, want the sum of its parts %d", l.ID, got, want)
         }
     }
 }
@@ -119,7 +119,7 @@ func assertGolden(t *testing.T, name string, got []byte) {
         name, cmp.Diff(string(want), string(got)), out, name)
 }
 
-func TestEveryFixtureIsListed(t *testing.T) {
+func TestFixtureListMatchesDisk(t *testing.T) {
     listed := map[string]bool{}
     for _, f := range fixtures { listed[f.path] = true }
     ents, _ := os.ReadDir("testdata/pages")
@@ -129,6 +129,11 @@ func TestEveryFixtureIsListed(t *testing.T) {
     for _, e := range ents {
         if p := filepath.Join("testdata/pages", e.Name()); !listed[p] {
             t.Errorf("%s is committed but not listed, so nothing checks it", p)
+        }
+    }
+    for p := range listed {
+        if _, err := os.Stat(p); err != nil {
+            t.Errorf("%s is listed but not on disk: %v", p, err)
         }
     }
 }

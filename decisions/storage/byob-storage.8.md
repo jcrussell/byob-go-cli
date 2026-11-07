@@ -52,6 +52,12 @@ answers, a per-item ledger) rather than pure events:
 Run IDs are RFC3339-flat UTC timestamps, so the filesystem is the
 index: listing is `ReadDir` + lexicographic sort, "latest" is the
 last entry, and there is no registry file to drift out of sync.
+Two runs can start in the same second, so create the directory with
+`os.Mkdir`, not `MkdirAll` — `MkdirAll` succeeds on an existing
+directory and silently merges the two runs. On `ErrExist`, append a
+fixed-width suffix (`-01`, `-02`, …) and retry; a bare ID sorts
+before its suffixed siblings and after the previous second, so the
+order stays chronological.
 
 Tradeoffs:
 
@@ -127,6 +133,24 @@ func Fold(rows []Row) map[string]Row {
 // <state>/runs/<20260513T150405Z>/manifest.json     (atomic, versioned)
 // <state>/runs/<20260513T150405Z>/events.jsonl      (appended)
 const SchemaVersion = 1
+
+const idLayout = "20060102T150405Z"
+
+// Create makes a fresh run dir. Mkdir, not MkdirAll: an existing dir
+// means a same-second run, never "reuse it".
+func Create(root string, now time.Time) (string, error) {
+    runs := filepath.Join(root, "runs")
+    if err := os.MkdirAll(runs, 0o750); err != nil { return "", err }
+    base := now.UTC().Format(idLayout)
+    for n := 0; n < 100; n++ {
+        id := base
+        if n > 0 { id = fmt.Sprintf("%s-%02d", base, n) }
+        err := os.Mkdir(filepath.Join(runs, id), 0o750)
+        if err == nil { return id, nil }
+        if !errors.Is(err, fs.ErrExist) { return "", err }
+    }
+    return "", fmt.Errorf("runs: too many runs in %s", base)
+}
 
 var ErrSchemaTooNew = errors.New("runs: schema newer than this binary supports")
 

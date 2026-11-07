@@ -20,70 +20,102 @@ operator *who* holds the lock, sibling commands can't report "a run
 is already active as PID N", and a lock held by a hung process looks
 identical to no lock at all.
 
-Idea: a PID lockfile with stale takeover. `Acquire` writes the
-current PID to a temp file in the lock's directory and links it into
-place with `os.Link` — the file appears in the namespace atomically,
-so a reader never sees a half-written PID, and `Link` failing with
-`ErrExist` is the contention signal. On contention, read the
-recorded PID and probe liveness (`kill(pid, 0)`; treat `EPERM` as
-alive — better to refuse than to clobber). A dead PID means a stale
-file: remove it and retry inside a bounded attempt loop (a racing
-peer may win — losers either see a live PID or retry). A live PID
-returns a sentinel `ErrHeld` whose message includes the PID. A
-separate read-only `ActivePID(path)` helper lets status/gc commands
-report or avoid the active run without taking the lock.
+Idea: a PID lockfile where `flock` does the excluding and the PID is
+only for visibility. `Acquire` opens the pidfile with
+`O_CREATE|O_RDWR` (never `O_TRUNC` — that would wipe the holder's
+PID) and takes `flock(LOCK_EX|LOCK_NB)` on it. `EWOULDBLOCK` is the
+contention signal: read the recorded PID and return a sentinel
+`ErrHeld` whose message includes it. On success, truncate the file
+and write the current PID. Stale takeover falls out of the kernel: a
+crashed holder's flock is released with its file descriptors, so the
+leftover file still names a dead PID but is unlocked, and the next
+`Acquire` simply locks it and overwrites the PID. No liveness probe
+decides who wins, so two racers can't both take over. A separate
+read-only `ActivePID(path)` helper lets status/gc commands report or
+avoid the active run without taking the lock; it reports liveness by
+trying a non-blocking shared lock rather than probing the PID.
+
+Don't build exclusion out of the pidfile alone (`os.Link` to create,
+`kill(pid, 0)` to detect staleness, `os.Remove` to take over). Two
+racers can both read the same dead PID; A removes and relinks, then
+B removes A's live file and links its own, and both believe they
+hold the lock. Closing that gap needs a second lock anyway.
 
 Tradeoffs:
 
-- **vs. flock:** flock auto-releases on crash (no stale handling)
-  but is invisible to ops and other commands. The pidfile is
-  inspectable (`cat pid.lock`) and powers "already running as
-  PID N" UX, at the cost of the stale-detection code, the bounded
-  retry loop, and a theoretical PID-reuse race (an unrelated
-  process recycled the recorded PID and the lock reads as held —
-  rare enough in practice; the failure mode is refusing to start,
-  not corruption).
+- **vs. bare flock:** same exclusion and the same crash-safety; the
+  cost is a write after locking and a reader that must tolerate an
+  empty file (a holder between lock and write reads as "starting",
+  not "free"). The payoff is `cat pid.lock` and "already running as
+  PID N" UX.
+- **Release truncates, it doesn't delete.** Unlinking a flocked file
+  lets a waiter lock the old inode while a newcomer creates and locks
+  a new one at the same path — two holders again. The empty file
+  stays; `Release` truncates it, unlocks, and closes, and is
+  idempotent.
+- **Not portable as written.** `flock` is Unix-only; Windows needs
+  `LockFileEx` behind a build tag, as in byob-runtime-directories.3.
+  If you also probe the PID with `p.Signal(syscall.Signal(0))`, that
+  is Unix-only too: on Windows `Signal` rejects everything but
+  `os.Kill`, so every PID reads as dead. Keep any such probe in a
+  `_unix.go` file with a Windows counterpart (`OpenProcess` plus
+  `GetExitCodeProcess`).
 - Single-host only, like flock. State on a network filesystem needs
   a different scheme entirely.
-- `Release` deletes the file and is idempotent; a crashed holder
-  simply leaves a stale file for the next `Acquire` to take over —
-  no cleanup daemon needed.
 
 ## Design
 
 ```go
+// internal/pidlock/pidlock_unix.go
+//go:build unix
+
 var ErrHeld = errors.New("lock: held by another process")
 
-func Acquire(path string) (*Lock, error) {
-    const maxAttempts = 16
-    for attempt := 0; attempt < maxAttempts; attempt++ {
-        l, err := tryCreate(path) // temp-in-same-dir + os.Link → atomic appearance
-        if err == nil { return l, nil }
-        if !errors.Is(err, os.ErrExist) { return nil, err }
+type Lock struct{ f *os.File }
 
-        pid, readErr := readPID(path)
-        if errors.Is(readErr, os.ErrNotExist) { continue } // peer released; retry
-        if readErr != nil { return nil, readErr }
-        if processAlive(pid) {
+func Acquire(path string) (*Lock, error) {
+    f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+    if err != nil { return nil, err }
+    if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+        f.Close()
+        if errors.Is(err, unix.EWOULDBLOCK) {
+            pid, _ := readPID(path) // best effort; 0 if the holder hasn't written yet
             return nil, fmt.Errorf("%w: pid %d", ErrHeld, pid)
         }
-        // Stale — remove and retry.
-        if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-            return nil, err
-        }
+        return nil, err
     }
-    return nil, fmt.Errorf("lock: could not acquire %s", path)
+    // We hold the lock. Any PID in the file is a crashed holder's.
+    if err := f.Truncate(0); err != nil { f.Close(); return nil, err }
+    if _, err := f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0); err != nil {
+        f.Close(); return nil, err
+    }
+    return &Lock{f: f}, nil
 }
 
-// ActivePID reports the recorded PID and its liveness without taking
-// the lock. Missing file → (0, false, nil): nothing is running.
-func ActivePID(path string) (pid int, alive bool, err error)
+func (l *Lock) Release() error {
+    if l == nil || l.f == nil { return nil }
+    f := l.f
+    l.f = nil
+    f.Truncate(0) // leave the file; see "Release truncates" above
+    return f.Close() // closing the last fd drops the flock
+}
 
-func processAlive(pid int) bool {
-    p, err := os.FindProcess(pid)
-    if err != nil { return false }
-    err = p.Signal(syscall.Signal(0))
-    return err == nil || errors.Is(err, syscall.EPERM)
+// ActivePID reports the recorded PID and whether a holder is alive,
+// without taking the lock. Missing file → (0, false, nil). The
+// shared lock lasts only for the probe, but an Acquire that lands in
+// that window gets ErrHeld; callers that start right after a status
+// check should retry once.
+func ActivePID(path string) (pid int, alive bool, err error) {
+    f, err := os.Open(path)
+    if errors.Is(err, os.ErrNotExist) { return 0, false, nil }
+    if err != nil { return 0, false, err }
+    defer f.Close()
+    pid, _ = readPID(path)
+    if err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+        if errors.Is(err, unix.EWOULDBLOCK) { return pid, true, nil }
+        return pid, false, err
+    }
+    return pid, false, nil // we got it, so nobody holds it; Close drops it
 }
 ```
 

@@ -50,8 +50,8 @@ Tradeoffs:
   down — no goroutine-select workaround, no leak. Two catches:
   huh reports parent-context cancellation as `huh.ErrTimeout` (it
   funnels through the same program-killed path as `WithTimeout`),
-  so check `ctx.Err()` first and return that; and Esc / Ctrl-C
-  returns `huh.ErrUserAborted`. In raw mode Ctrl-C is a keystroke,
+  so check `ctx.Err()` first and return that; and Ctrl-C returns
+  `huh.ErrUserAborted` (Esc does not abort). In raw mode Ctrl-C is a keystroke,
   not a SIGINT, so the root ctx never cancels; map the abort to an
   interrupt (`&cmdutil.ExitCodeError{Code: 130}`), not `ErrCancel`,
   which exits 0 under byob-errors.1's Policy B. Only an explicit
@@ -89,7 +89,7 @@ func NewLive(io *iostreams.IOStreams) Prompter { return &live{io: io} }
 
 // mapRunErr translates huh's sentinels into the CLI's contract: parent
 // cancellation is ctx.Err() (huh reports it as ErrTimeout, so ask the
-// context first), and Esc/Ctrl-C is an interrupt, never a decline
+// context first), and Ctrl-C is an interrupt, never a decline
 // (byob-errors.1). A declined Confirm returns false, not an error.
 func mapRunErr(ctx context.Context, err error) error {
     switch {

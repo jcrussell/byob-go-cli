@@ -92,6 +92,7 @@ func ValidatePublicHTTPURL(ctx context.Context, urlStr string) error {
 }
 
 func checkPublicAddr(addr netip.Addr, host string) error {
+    addr = addr.Unmap() // ::ffff:0.0.0.0 is not IsUnspecified until unmapped
     switch {
     case addr.IsLoopback(),
         addr.IsLinkLocalUnicast(), addr.IsLinkLocalMulticast(),

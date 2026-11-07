@@ -21,7 +21,7 @@ the heuristic stopped after page one and dropped 3780 of 5780 rows,
 with no error anywhere.) Two more traps hide in the same loop:
 
 - **Offset drift.** If the client filters rows after parsing
-  (dropping null geometries, malformed records), advancing the
+  (dropping empty or malformed records), advancing the
   offset by the *filtered* count stalls the cursor and re-fetches or
   skips rows. The offset must advance by the **raw** row count the
   server returned.
@@ -29,7 +29,8 @@ with no error anywhere.) Two more traps hide in the same loop:
   order is pinned. Servers that don't guarantee order across
   requests can reorder between pages, silently duplicating some rows
   and skipping others. Always send an explicit sort
-  (`ORDER BY id` / `orderByFields=OBJECTID` / equivalent).
+  (`ORDER BY id`, or ArcGIS's `orderByFields=OBJECTID`, or the
+  API's equivalent).
 
 Idea: loop on the server's **explicit continuation signal** — a
 boolean flag (`exceededTransferLimit`), a cursor token, a
@@ -57,7 +58,7 @@ this order:
 5. Hard page cap as a runaway backstop, failing **loudly** with the
    count fetched so far.
 
-A repeated page means either "the layer fit in one response" or "the
+A repeated page means either "the result fit in one response" or "the
 server clamped page one and can't page past it"; the two look the
 same. Settle it by comparing the raw row count of the first page with
 the cap that actually bound it, which is **the lower of the server's
@@ -87,8 +88,8 @@ data loss into a visible error; it is untested in the field. The count
 must be comparable to what you counted: compare it against the
 **unique pre-filter IDs** you saw, not a sum of raw page counts (an
 offset that lands mid-clamp re-fetches rows and double-counts), and
-never a count taken *after* client-side filtering (dropped null
-geometries). Every layer with a single filtered row would otherwise
+never a count taken *after* client-side filtering (dropped empty
+records). Every source with a single filtered row would otherwise
 look truncated, and a "fix" that loosens the check hides real
 truncation.
 
