@@ -24,7 +24,7 @@ func TestManifestParse(t *testing.T) {
 		t.Fatalf("control: got %v, %v", got, err)
 	}
 	for _, bad := range []string{
-		"", "other 1\n", "t manifest 1\nb\na\n", "t manifest 1\na\na\n",
+		"", "other 1\n", "t manifest 1\na.html", "t manifest 1\nb\na\n", "t manifest 1\na\na\n",
 		"t manifest 1\n../x\n", "t manifest 1\n/abs\n", "t manifest 1\n.t-out\n", "t manifest 1\na//b\n",
 	} {
 		if _, err := m.Parse([]byte(bad)); err == nil {
@@ -164,7 +164,7 @@ func TestGuard(t *testing.T) {
 // wrote, so the next run can take over instead of refusing the files.
 func TestWriteTree_interruptedRunRecovers(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "out")
-	if err := m.WriteTree(dir, map[string][]byte{"x.html": []byte("x")}); err != nil {
+	if err := m.WriteTree(dir, map[string][]byte{"x.html": []byte("x")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if os.Geteuid() == 0 {
@@ -178,7 +178,7 @@ func TestWriteTree_interruptedRunRecovers(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(ro, 0o755) })
 	files := map[string][]byte{"0.html": []byte("0"), "a/b.html": []byte("b"), "x.html": []byte("x")}
-	if err := m.WriteTree(dir, files); err == nil {
+	if err := m.WriteTree(dir, files, nil); err == nil {
 		t.Fatal("control: the write into the read-only directory should fail")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "0.html")); err != nil {
@@ -187,7 +187,7 @@ func TestWriteTree_interruptedRunRecovers(t *testing.T) {
 	if err := os.Chmod(ro, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.WriteTree(dir, files); err != nil {
+	if err := m.WriteTree(dir, files, nil); err != nil {
 		t.Errorf("rerun after the interruption: %v", err)
 	}
 }
@@ -196,11 +196,11 @@ func TestWriteTree_interruptedRunRecovers(t *testing.T) {
 // before anything is written.
 func TestWriteTree_refusesUnlistedFileInTheWay(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "out")
-	if err := m.WriteTree(dir, map[string][]byte{"x.html": []byte("x")}); err != nil {
+	if err := m.WriteTree(dir, map[string][]byte{"x.html": []byte("x")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	mkfile(t, filepath.Join(dir, "a"), "in the way")
-	err := m.WriteTree(dir, map[string][]byte{"0.html": []byte("0"), "a/b.html": []byte("b")})
+	err := m.WriteTree(dir, map[string][]byte{"0.html": []byte("0"), "a/b.html": []byte("b")}, nil)
 	if !errors.Is(err, ErrRefused) {
 		t.Fatalf("err = %v, want refusal", err)
 	}

@@ -152,7 +152,7 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 	// The site owns outDir through its manifest: a non-empty directory
 	// without one is refused, and only files the last build listed are
 	// removed (byob-runtime-directories.6).
-	return Manifest.WriteTree(outDir, files)
+	return Manifest.WriteTree(outDir, files, nil)
 }
 
 func (s *Site) renderDecision(md goldmark.Markdown, d *Decision, refLog func(string)) {

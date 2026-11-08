@@ -210,11 +210,15 @@ back into the DB.
 The make targets run the maintainer commands (`join`, `split`,
 `check`, `site`) from a separate binary, `go run ./cmd/byob-dev`.
 `cmd/byob` holds only what target repos run, so `go run …/cmd/byob@vX`
-downloads none of the site renderer's dependencies. `split` writes
-only into a tree that is missing, empty, or carries its
-`.byob-split` marker (committed in `decisions/` and `memories/`), and
-removes only the decision and memory `.md` files the export no
-longer has.
+downloads none of the site renderer's dependencies.
+
+`decisions/.byob-split` and `memories/.byob-split` are manifests
+listing every file `split` wrote; commit them with the trees. `split`
+deletes only files a manifest lists, so a decision you wrote by hand
+and haven't imported yet survives `make export`. When a manifest
+doesn't match its tree (say, a hand-added decision not yet through
+bd), `make check` fails and tells you to run `make import && make
+export`.
 
 ### Revision entries
 

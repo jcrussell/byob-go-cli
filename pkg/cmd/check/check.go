@@ -36,8 +36,10 @@ func NewCmdCheck(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 		Short: "Validate revision entries and the retired-memory list",
 		Long: `Validate what the join/split roundtrip cannot: each decision's
 revision entries (kind, version, required check line, oldest-first
-order) and memories/retired.txt (well-formed, no duplicates, no key
-that is still a live memory).
+order), memories/retired.txt (well-formed, no duplicates, no key
+that is still a live memory), and each tree's split manifest
+(.byob-split), which must list exactly the tree's decision or memory
+files.
 
 The release workflow passes --release with the tag being built, so an
 entry labelled with a later version fails the build: nobody upgrading
@@ -64,15 +66,27 @@ func checkRun(opts *Options) error {
 	if err != nil {
 		return cmdutil.CorpusRefusal(err)
 	}
+	var errs []error
 	if err := c.Check(opts.Release); err != nil {
 		var multi interface{ Unwrap() []error }
-		if errors.As(err, &multi) {
-			for _, e := range multi.Unwrap() {
-				fmt.Fprintln(opts.IO.ErrOut, "error:", e)
-			}
-			return cmdutil.ErrSilent
+		if !errors.As(err, &multi) {
+			return err
 		}
-		return err
+		errs = multi.Unwrap()
+	}
+	// Each tree's split manifest must list exactly its decision or
+	// memory files: a file it doesn't list hasn't been through bd, and
+	// a later split would leave it out of the release.
+	stale := append(corpus.CheckManifest(opts.DecisionsDir, true), corpus.CheckManifest(opts.MemoriesDir, false)...)
+	errs = append(errs, stale...)
+	for _, e := range errs {
+		fmt.Fprintln(opts.IO.ErrOut, "error:", e)
+	}
+	if len(stale) > 0 {
+		fmt.Fprintln(opts.IO.ErrOut, "hint: run make import && make export to bring the files through bd and rewrite the manifests, then commit them")
+	}
+	if len(errs) > 0 {
+		return cmdutil.ErrSilent
 	}
 	n := 0
 	for _, d := range c.Decisions {

@@ -107,7 +107,8 @@ when a release drops a shipped memory, append its key to
 `memories/retired.txt` — README's "Revision entries" section says
 how; `make check` validates both. The make targets drive the
 maintainer binary, `go run ./cmd/byob-dev`; `cmd/byob` is only
-install and upgrade.
+install and upgrade. Commit the `.byob-split` manifests that
+`make export` rewrites alongside the trees.
 
 After cloning byob fresh, initialize a local beads database with
 `--skip-agents` so `bd init` doesn't re-inject its boilerplate into

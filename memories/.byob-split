@@ -1,5 +1,21 @@
-byob-dev split tree 1
-# byob-dev split owns the decision and memory *.md files in this tree:
-# it rewrites them from bd export and removes the ones the export no
-# longer has. It leaves other files alone, and refuses a non-empty
-# directory without this file.
+byob-dev split manifest 1
+atomic-rename-samedir.md
+blank-ident-assert.md
+cancellable-sleep.md
+context-first-param.md
+coverage-is-not-a-goal.md
+decisions-lookup.md
+defer-unlock.md
+errors-is-as.md
+errors-wrap-w.md
+goroutine-exit-path.md
+got-want-order.md
+no-blank-error-discard.md
+no-get-prefix.md
+pass-by-value-default.md
+principles-dry-kiss-solid.md
+quote-strings-in-errors.md
+test-cleanup.md
+test-helper.md
+test-tempdir.md
+validate-at-boundaries.md

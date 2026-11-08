@@ -4,17 +4,14 @@
 // or carries the command's ownership file; it deletes only what that
 // ownership covers, never the directory itself.
 //
-// Two ownership files exist. A site build writes a manifest listing
-// every file it wrote, and removes only listed files on the next run.
-// The split trees (decisions/, memories/) are committed and edited by
-// hand, so a file list would go stale on every hand-added decision;
-// their marker instead says "split owns the *.md files here", and split
-// leaves every other file alone.
+// Ownership is a manifest: a header line with a format version, then
+// the sorted relative path of every file the command wrote. A command
+// removes only files its manifest lists. The site build keeps one in
+// its output directory; byob-dev split keeps one per tree
+// (corpus.SplitManifest), committed with the tree.
 package outdir
 
 import (
-	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,6 +20,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // ErrRefused marks a directory the command will not write into. Callers
@@ -260,10 +258,14 @@ func RemoveFiles(root string, rels []string) error {
 	})
 	for _, d := range ordered {
 		p := filepath.Join(root, filepath.FromSlash(d))
-		if ents, err := os.ReadDir(p); err == nil && len(ents) == 0 {
-			if err := os.Remove(p); err != nil {
-				return err
-			}
+		// Rmdir, not os.Remove: if a file has replaced the directory,
+		// nothing listed it, and os.Remove would unlink it.
+		err := syscall.Rmdir(p)
+		switch {
+		case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTEMPTY),
+			errors.Is(err, syscall.EEXIST), errors.Is(err, syscall.ENOTDIR):
+		default:
+			return err
 		}
 	}
 	return nil
@@ -308,26 +310,58 @@ type Manifest struct {
 	Header string // first line, with a format version
 }
 
-// Parse reads a manifest's content, rejecting an unknown header,
-// unsorted or duplicate lines and paths that leave the directory.
+// Parse reads a manifest's content strictly: the exact header line,
+// then entries that are clean relative paths strictly inside the
+// directory, in strictly ascending order, each line ending in a
+// newline. Anything else is not a manifest this version reads.
 func (m Manifest) Parse(data []byte) ([]string, error) {
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	if !sc.Scan() || sc.Text() != m.Header {
-		return nil, fmt.Errorf("first line is not %q", m.Header)
+	text := string(data)
+	if !strings.HasSuffix(text, "\n") {
+		return nil, errors.New("it does not end in a newline")
 	}
-	var paths []string
-	for sc.Scan() {
-		p := sc.Text()
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	if lines[0] != m.Header {
+		return nil, fmt.Errorf("its first line is %q, not %q", lines[0], m.Header)
+	}
+	paths := lines[1:]
+	for i, p := range paths {
 		if !LocalPath(p) || p == m.Name {
-			return nil, fmt.Errorf("bad entry %q", p)
+			return nil, fmt.Errorf("line %d, %q, is not a clean relative path", i+2, p)
 		}
-		if n := len(paths); n > 0 && paths[n-1] >= p {
-			return nil, fmt.Errorf("entries are not sorted and unique at %q", p)
+		if i > 0 && p <= paths[i-1] {
+			return nil, fmt.Errorf("line %d, %q, is out of order or repeated", i+2, p)
 		}
-		paths = append(paths, p)
 	}
-	return paths, sc.Err()
+	return paths, nil
 }
+
+// Read returns what dir's manifest lists: nil for no manifest, an
+// ErrRefused error for one that doesn't parse or isn't a regular file.
+func (m Manifest) Read(dir string) ([]string, error) {
+	name := filepath.Join(dir, m.Name)
+	info, err := os.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: %s is not a regular file", ErrRefused, name)
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := m.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrRefused, name, err)
+	}
+	return paths, nil
+}
+
+// Encode is the manifest listing paths, which must be sorted.
+func (m Manifest) Encode(paths []string) []byte { return m.encode(paths) }
 
 // Valid is Parse for CheckOwned.
 func (m Manifest) Valid(data []byte) error {
@@ -344,26 +378,28 @@ func (m Manifest) encode(paths []string) []byte {
 	return []byte(b.String())
 }
 
-// WriteTree makes dir hold exactly files (relative slash paths to
-// content) plus the manifest, removing what the previous manifest
-// listed and files no longer has. The order keeps a run stopped
-// anywhere recoverable: the manifest first covers the previous and the
-// planned files, leftovers go, the files are written, and the manifest
-// is rewritten to list only them. It refuses to write over a file the
-// previous manifest doesn't list.
-func (m Manifest) WriteTree(dir string, files map[string][]byte) error {
+// Adopt decides whether an existing file the manifest doesn't list may
+// be overwritten by the planned file at rel, and so become listed. nil
+// adopts nothing.
+type Adopt func(rel string, existing []byte) bool
+
+// WriteTree writes files (relative slash paths to content) into dir and
+// removes what the previous manifest listed and files no longer has;
+// nothing the manifest doesn't list is ever removed. The order keeps a
+// run stopped anywhere recoverable: the manifest first lists the
+// previous and the planned files, leftovers go, the files are written,
+// and the manifest is rewritten to list only them. It refuses to write
+// over, or through, anything the previous manifest doesn't list, unless
+// adopt accepts the file at that path.
+func (m Manifest) WriteTree(dir string, files map[string][]byte, adopt Adopt) error {
 	if err := Guard(dir); err != nil {
 		return err
 	}
 	if err := CheckOwned(dir, m.Name, m.Valid); err != nil {
 		return err
 	}
-	var prev []string
-	if data, err := os.ReadFile(filepath.Join(dir, m.Name)); err == nil {
-		if prev, err = m.Parse(data); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	prev, err := m.Read(dir)
+	if err != nil {
 		return err
 	}
 	listed := map[string]bool{}
@@ -379,18 +415,29 @@ func (m Manifest) WriteTree(dir string, files map[string][]byte) error {
 	}
 	sort.Strings(planned)
 	for _, p := range planned {
+		// Never through anything unlisted: a file or symlink where a
+		// directory goes. A listed file there is a leftover removed first.
+		for d := path.Dir(p); d != "."; d = path.Dir(d) {
+			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(d)))
+			if err == nil && !info.IsDir() && !listed[d] {
+				return fmt.Errorf("%w: %s in %s is in the way of %s and %s does not list it", ErrRefused, d, dir, p, m.Name)
+			}
+		}
 		if listed[p] {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p))); err == nil {
-			return fmt.Errorf("%w: %s already exists in %s and %s does not list it", ErrRefused, p, dir, m.Name)
-		}
-		// Nor through one: a file or symlink where a directory goes.
-		for d := path.Dir(p); d != "."; d = path.Dir(d) {
-			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(d)))
-			if err == nil && !info.IsDir() {
-				return fmt.Errorf("%w: %s in %s is in the way of %s and %s does not list it", ErrRefused, d, dir, p, m.Name)
+		if info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p))); err == nil {
+			if !info.Mode().IsRegular() || adopt == nil || !throughRealDirs(dir, p) {
+				return fmt.Errorf("%w: %s already exists in %s and %s does not list it", ErrRefused, p, dir, m.Name)
 			}
+			existing, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
+			if err != nil {
+				return err
+			}
+			if !adopt(p, existing) {
+				return fmt.Errorf("%w: %s already exists in %s, %s does not list it, and it is not the record this run writes there", ErrRefused, p, dir, m.Name)
+			}
+			continue
 		}
 	}
 
@@ -403,23 +450,49 @@ func (m Manifest) WriteTree(dir string, files map[string][]byte) error {
 	if err := WriteAtomic(dir, m.Name, m.encode(all)); err != nil {
 		return err
 	}
+	// Only listed files are ever stale. Those in the way of a planned
+	// path (a file where a planned directory goes, or one under a
+	// planned file's path) go before writing; the rest after, so a run
+	// that stops partway leaves the old files beside the new ones.
 	keep := map[string]bool{}
+	above := map[string]bool{}
 	for _, p := range planned {
 		keep[p] = true
-	}
-	var stale []string
-	for _, p := range prev {
-		if !keep[p] {
-			stale = append(stale, p)
+		for d := path.Dir(p); d != "."; d = path.Dir(d) {
+			above[d] = true
 		}
 	}
-	if err := RemoveFiles(dir, stale); err != nil {
+	inTheWay := func(rel string) bool {
+		if above[rel] {
+			return true
+		}
+		for d := path.Dir(rel); d != "."; d = path.Dir(d) {
+			if keep[d] {
+				return true
+			}
+		}
+		return false
+	}
+	var now, later []string
+	for _, p := range prev {
+		switch {
+		case keep[p]:
+		case inTheWay(p):
+			now = append(now, p)
+		default:
+			later = append(later, p)
+		}
+	}
+	if err := RemoveFiles(dir, now); err != nil {
 		return err
 	}
 	for _, p := range planned {
 		if err := WriteFile(dir, p, files[p]); err != nil {
 			return err
 		}
+	}
+	if err := RemoveFiles(dir, later); err != nil {
+		return err
 	}
 	if err := WriteAtomic(dir, m.Name, m.encode(planned)); err != nil {
 		return err

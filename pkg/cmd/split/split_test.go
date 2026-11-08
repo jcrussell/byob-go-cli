@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jcrussell/byob-go-cli/internal/corpus"
 	"github.com/jcrussell/byob-go-cli/internal/hint"
 	"github.com/jcrussell/byob-go-cli/internal/outdir"
 	"github.com/jcrussell/byob-go-cli/pkg/cmdutil"
@@ -103,8 +104,8 @@ func TestSplitRun_preservesRevisions(t *testing.T) {
 	revs := "revisions:\n  - version: v0.4.0\n    kind: correction\n    summary: old advice was wrong\n    check: grep for the bug\n"
 	old := "---\nid: x.1\ntitle: First Child\ntype: byob\npriority: 2\nstatus: open\nparent: x\nlabels: []\n" + revs + "---\n\n## Description\n\nOld body.\n\n"
 	for name, body := range map[string]string{
-		filepath.Join(dec, Marker):               markerText,
-		filepath.Join(mem, Marker):               markerText,
+		filepath.Join(dec, man):                  manifestOf("x-cat/gone.1.md", "x-cat/x.1.md"),
+		filepath.Join(mem, man):                  manifestOf(),
 		filepath.Join(dec, "x-cat", "x.1.md"):    old,
 		filepath.Join(dec, "x-cat", "gone.1.md"): strings.Replace(old, "id: x.1", "id: gone.1", 1),
 		filepath.Join(mem, "retired.txt"):        "k v0.4.0 note\n",
@@ -180,6 +181,10 @@ func write(t *testing.T, p, body string) {
 	}
 }
 
+var man = corpus.SplitManifest.Name
+
+func manifestOf(paths ...string) string { return string(corpus.SplitManifest.Encode(paths)) }
+
 func oldDecision(id string) string {
 	return "---\nid: " + id + "\ntitle: Old\ntype: byob\npriority: 2\nstatus: open\nlabels: []\n---\n\n## Description\n\nOld.\n"
 }
@@ -216,7 +221,7 @@ func TestSplit_refusesForeignDir(t *testing.T) {
 		}
 
 		// Control: the same tree with the marker is split's.
-		write(t, filepath.Join(tmp, tree, Marker), markerText)
+		write(t, filepath.Join(tmp, tree, man), manifestOf())
 		if err := o.Validate(); err != nil {
 			t.Errorf("%s: marked tree refused: %v", tree, err)
 		}
@@ -225,7 +230,7 @@ func TestSplit_refusesForeignDir(t *testing.T) {
 
 func TestSplit_refusesCatastrophicTargets(t *testing.T) {
 	home := t.TempDir()
-	write(t, filepath.Join(home, Marker), markerText) // owned or not, never $HOME
+	write(t, filepath.Join(home, man), manifestOf()) // owned or not, never $HOME
 	t.Setenv("HOME", home)
 	wd, err := os.Getwd()
 	if err != nil {
@@ -276,18 +281,18 @@ func TestSplit_rejectsPathEscape(t *testing.T) {
 	if err := splitRun(o); err != nil {
 		t.Fatal(err)
 	}
-	if !exists(filepath.Join(tmp, "memories", "tip.md")) || !exists(filepath.Join(tmp, "memories", Marker)) || !exists(filepath.Join(tmp, "decisions", Marker)) {
+	if !exists(filepath.Join(tmp, "memories", "tip.md")) || !exists(filepath.Join(tmp, "memories", man)) || !exists(filepath.Join(tmp, "decisions", man)) {
 		t.Error("control split did not write the memory and markers")
 	}
 }
 
-// Split removes only its own leftovers (decision and memory *.md), and
-// only after writing the new tree.
+// Split removes only listed leftovers, and nothing unlisted (a .md
+// included).
 func TestSplit_removesOnlyOwnedLeftovers(t *testing.T) {
 	tmp := t.TempDir()
 	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
-	write(t, filepath.Join(dec, Marker), markerText)
-	write(t, filepath.Join(mem, Marker), markerText)
+	write(t, filepath.Join(dec, man), manifestOf("gone-cat/gone.1.md"))
+	write(t, filepath.Join(mem, man), manifestOf("old-tip.md"))
 	write(t, filepath.Join(dec, "gone-cat", "gone.1.md"), oldDecision("gone.1"))
 	write(t, filepath.Join(dec, "x-cat", "notes.txt"), "mine")
 	write(t, filepath.Join(mem, "old-tip.md"), "old")
@@ -307,7 +312,7 @@ func TestSplit_removesOnlyOwnedLeftovers(t *testing.T) {
 		filepath.Join(mem, "old-tip.md"):         false,
 		filepath.Join(mem, "retired.txt"):        true,
 		filepath.Join(mem, "sub", "deep.md"):     true,
-		filepath.Join(dec, Marker):               true,
+		filepath.Join(dec, man):                  true,
 	} {
 		if exists(p) != want {
 			t.Errorf("%s: exists = %v, want %v", p, !want, want)
@@ -315,27 +320,158 @@ func TestSplit_removesOnlyOwnedLeftovers(t *testing.T) {
 	}
 }
 
-// A run that fails partway leaves the previous files in place: split
-// writes the new tree before removing anything.
-func TestSplit_failedWriteKeepsOldTree(t *testing.T) {
+// A run that fails partway leaves the previous files in place and a
+// manifest covering old and new: split writes the new tree before it
+// removes anything, and lists it first.
+func TestSplit_interruptedRunKeepsOldAndListsBoth(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the read-only directory that stops the run")
+	}
 	tmp := t.TempDir()
 	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
-	write(t, filepath.Join(dec, Marker), markerText)
+	write(t, filepath.Join(dec, man), manifestOf("old-cat/old.1.md"))
 	write(t, filepath.Join(dec, "old-cat", "old.1.md"), oldDecision("old.1"))
-	write(t, filepath.Join(dec, "y-cat"), "a file where a category directory goes")
+	ro := filepath.Join(dec, "y-cat")
+	if err := os.Mkdir(ro, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(ro, 0o755) })
 
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions +
 		`{"id":"y","title":"Y Cat","issue_type":"byob","priority":2,"status":"open","dependencies":[]}` + "\n")
-	err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
-	if !errors.Is(err, outdir.ErrRefused) {
-		t.Fatalf("err = %v, want a refusal for the file in the way", err)
+	if err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err == nil {
+		t.Fatal("control: the write into the read-only directory should fail")
 	}
 	if !exists(filepath.Join(dec, "x-cat", "x.1.md")) {
 		t.Error("control: files before the blocked one should have been written")
 	}
 	if !exists(filepath.Join(dec, "old-cat", "old.1.md")) {
 		t.Error("old tree removed before the new one was written")
+	}
+	got, err := corpus.SplitManifest.Read(dec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"old-cat/old.1.md", "x-cat/x.1.md", "x-cat/x.md", "y-cat/y.md"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("manifest = %v, want old ∪ new %v", got, want)
+	}
+}
+
+// A file in the way that nothing lists is refused before anything is
+// written.
+func TestSplit_refusesUnlistedFileInTheWay(t *testing.T) {
+	tmp := t.TempDir()
+	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
+	write(t, filepath.Join(dec, man), manifestOf())
+	write(t, filepath.Join(dec, "y-cat"), "a file where a category directory goes")
+	ios, _, _, _ := iostreams.Test()
+	ios.In = bytes.NewBufferString(twoDecisions +
+		`{"id":"y","title":"Y Cat","issue_type":"byob","priority":2,"status":"open","dependencies":[]}` + "\n")
+	err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
+	if !errors.Is(err, outdir.ErrRefused) || !errors.As(err, new(*cmdutil.FlagError)) {
+		t.Fatalf("err = %v, want a usage refusal", err)
+	}
+	if exists(filepath.Join(dec, "x-cat")) {
+		t.Error("wrote before refusing")
+	}
+}
+
+// The make export case: a decision written by hand and not yet imported
+// into bd is not in the input. Split must leave it as it is, unlisted,
+// and say so.
+func TestSplit_keepsUnimportedDecision(t *testing.T) {
+	tmp := t.TempDir()
+	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
+	ios, _, _, _ := iostreams.Test()
+	ios.In = bytes.NewBufferString(twoDecisions)
+	if err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
+		t.Fatal(err)
+	}
+	hand := filepath.Join(dec, "x-cat", "x.2.md")
+	body := oldDecision("x.2")
+	write(t, hand, body)
+
+	ios, _, _, errOut := iostreams.Test()
+	ios.In = bytes.NewBufferString(twoDecisions)
+	if err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(hand); string(got) != body {
+		t.Errorf("hand-written decision deleted or changed: %q", got)
+	}
+	if !strings.Contains(errOut.String(), "x.2.md is not in the input") {
+		t.Errorf("not reported: %q", errOut.String())
+	}
+	listed, _ := corpus.SplitManifest.Read(dec)
+	if strings.Join(listed, ",") != "x-cat/x.1.md,x-cat/x.md" {
+		t.Errorf("manifest = %v, want it to list only what split wrote", listed)
+	}
+}
+
+// The import → export path: the hand-written file comes back from bd,
+// unlisted. Split adopts it because it is the same record (decision id,
+// memory key), rewrites it and lists it. A different record at that
+// path is refused.
+func TestSplit_adoptsSameRecordOnly(t *testing.T) {
+	tmp := t.TempDir()
+	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
+	write(t, filepath.Join(dec, man), manifestOf())
+	write(t, filepath.Join(mem, man), manifestOf())
+	write(t, filepath.Join(dec, "x-cat", "x.1.md"), oldDecision("x.1"))
+	write(t, filepath.Join(mem, "tip.md"), "---\nkey: tip\n---\n\nHand-written.\n")
+
+	in := twoDecisions + `{"_type":"memory","key":"tip","value":"From bd."}` + "\n"
+	ios, _, _, _ := iostreams.Test()
+	ios.In = bytes.NewBufferString(in)
+	if err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dec, "x-cat", "x.1.md")); !strings.Contains(string(got), "title: First Child") {
+		t.Errorf("adopted decision not rewritten from the input:\n%s", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(mem, "tip.md")); !strings.Contains(string(got), "From bd.") {
+		t.Errorf("adopted memory not rewritten: %q", got)
+	}
+	if l, _ := corpus.SplitManifest.Read(dec); strings.Join(l, ",") != "x-cat/x.1.md,x-cat/x.md" {
+		t.Errorf("decisions manifest = %v", l)
+	}
+	if l, _ := corpus.SplitManifest.Read(mem); strings.Join(l, ",") != "tip.md" {
+		t.Errorf("memories manifest = %v", l)
+	}
+
+	// A different id at a planned path is not the same record.
+	for name, setup := range map[string]func(dir string){
+		"decision": func(d string) { write(t, filepath.Join(d, "decisions", "x-cat", "x.1.md"), oldDecision("other.9")) },
+		"memory":   func(d string) { write(t, filepath.Join(d, "memories", "tip.md"), "---\nkey: other\n---\n\nNot tip.\n") },
+	} {
+		root := t.TempDir()
+		setup(root)
+		dec, mem := filepath.Join(root, "decisions"), filepath.Join(root, "memories")
+		write(t, filepath.Join(dec, man), manifestOf())
+		write(t, filepath.Join(mem, man), manifestOf())
+		var before []byte
+		if name == "decision" {
+			before, _ = os.ReadFile(filepath.Join(dec, "x-cat", "x.1.md"))
+		} else {
+			before, _ = os.ReadFile(filepath.Join(mem, "tip.md"))
+		}
+		ios, _, _, _ := iostreams.Test()
+		ios.In = bytes.NewBufferString(in)
+		err := splitRun(&Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
+		if !errors.Is(err, outdir.ErrRefused) || !errors.As(err, new(*cmdutil.FlagError)) {
+			t.Errorf("%s: err = %v, want a usage refusal", name, err)
+		}
+		var after []byte
+		if name == "decision" {
+			after, _ = os.ReadFile(filepath.Join(dec, "x-cat", "x.1.md"))
+		} else {
+			after, _ = os.ReadFile(filepath.Join(mem, "tip.md"))
+		}
+		if string(after) != string(before) {
+			t.Errorf("%s: the other record was overwritten", name)
+		}
 	}
 }
 
@@ -373,7 +509,7 @@ func TestSplit_refusesOverlappingTrees(t *testing.T) {
 func TestSplit_refusesEmptyingMemories(t *testing.T) {
 	tmp := t.TempDir()
 	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
-	write(t, filepath.Join(mem, Marker), markerText)
+	write(t, filepath.Join(mem, man), manifestOf("tip.md"))
 	write(t, filepath.Join(mem, "tip.md"), "---\nkey: tip\n---\n\nA tip.\n")
 
 	ios, _, _, _ := iostreams.Test()
@@ -405,7 +541,7 @@ func TestSplit_refusalHints(t *testing.T) {
 	for dir, want := range map[string]string{
 		home:    "pick a dedicated output directory",
 		"/":     "pick a dedicated output directory",
-		foreign: "add " + Marker,
+		foreign: "a tree split wrote carries",
 	} {
 		err := (&Options{DecisionsDir: dir, MemoriesDir: filepath.Join(t.TempDir(), "m")}).Validate()
 		var h *hint.ErrHint
@@ -413,7 +549,7 @@ func TestSplit_refusalHints(t *testing.T) {
 			t.Errorf("%s: err = %v, want hint containing %q", dir, err, want)
 			continue
 		}
-		if dir != foreign && strings.Contains(h.Hint, Marker) {
+		if dir != foreign && strings.Contains(h.Hint, man) {
 			t.Errorf("%s: hint %q suggests marking it", dir, h.Hint)
 		}
 	}

@@ -30,42 +30,22 @@ type Options struct {
 	AllowEmpty   bool
 }
 
-// Marker is split's ownership file in each tree it writes. A tree that
-// carries it is split's to rewrite: split owns the decision and memory
-// *.md files there (every *.md under decisions/, the top-level *.md in
-// memories/) and leaves every other file alone. The trees are committed
-// and edited by hand, so ownership is by pattern, not by a list of
-// files that would go stale on every hand-added decision.
-const Marker = ".byob-split"
-
-const markerHeader = "byob-dev split tree 1"
-
-var markerText = markerHeader + `
-# byob-dev split owns the decision and memory *.md files in this tree:
-# it rewrites them from bd export and removes the ones the export no
-# longer has. It leaves other files alone, and refuses a non-empty
-# directory without this file.
-`
-
-func validMarker(data []byte) error {
-	if line, _, _ := strings.Cut(string(data), "\n"); line != markerHeader {
-		return fmt.Errorf("first line is not %q", markerHeader)
-	}
-	return nil
-}
+// Ownership of each tree is corpus.SplitManifest: split removes only
+// files the manifest lists (byob-runtime-directories.6), so a decision
+// written by hand and not yet imported into bd is never deleted.
 
 // Validate refuses trees split doesn't own before stdin is read: a
-// non-empty directory without the marker, the filesystem root, $HOME,
+// non-empty directory without a valid manifest, the filesystem root, $HOME,
 // the working directory, a repository root, or one directory for both
 // trees (byob-runtime-directories.6).
 func (o *Options) Validate() error {
 	for _, dir := range []string{o.DecisionsDir, o.MemoriesDir} {
 		err := outdir.Guard(dir)
 		if err == nil {
-			err = outdir.CheckOwned(dir, Marker, validMarker)
+			err = outdir.CheckOwned(dir, corpus.SplitManifest.Name, corpus.SplitManifest.Valid)
 		}
 		if err != nil {
-			return cmdutil.OutDirRefusal(err, "split into a new or empty directory, or add "+Marker+" to a tree byob-dev split wrote")
+			return cmdutil.OutDirRefusal(err, "split into a new or empty directory; a tree split wrote carries its "+corpus.SplitManifest.Name+" manifest")
 		}
 	}
 	// Compare resolved paths: a symlink or a nested tree would let one
@@ -98,10 +78,13 @@ func NewCmdSplit(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 		Long: "Writes one markdown file per decision/epic record and per memory " +
 			"record, then removes the decision and memory files the input no " +
 			"longer has. Reads JSONL from stdin: `bd export | byob-dev split`.\n\n" +
-			"Each tree must be missing, empty, or carry the " + Marker + " marker " +
-			"(written when split creates a tree). Split owns the *.md files in a " +
-			"marked tree and leaves other files (such as memories/retired.txt) " +
-			"alone.\n\n" +
+			"Each tree must be missing, empty, or carry the " + corpus.SplitManifest.Name + " " +
+			"manifest, which lists every file split wrote there. Split removes only " +
+			"listed files, so a decision written by hand and not yet imported " +
+			"into bd is left in place and reported. An unlisted file where split " +
+			"writes is overwritten only when it holds the same record (the same " +
+			"decision id or memory key), the import-then-export path; anything " +
+			"else in the way is refused.\n\n" +
 			"bd has nowhere to store a decision's `revisions:` frontmatter, so " +
 			"split reads each existing file's entries first and writes them back " +
 			"into the rewritten file.",
@@ -123,7 +106,7 @@ func NewCmdSplit(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 }
 
 // plainName reports whether s can be a file name as it stands: no path
-// separator, no "..", no leading dot (which could replace the marker),
+// separator, no "..", no leading dot (which could replace the manifest),
 // nothing a filesystem would read as more than one name.
 func plainName(s string) bool {
 	return s != "" && !strings.ContainsAny(s, "/\\\x00\r\n") && !strings.Contains(s, "..") &&
@@ -231,6 +214,7 @@ func splitRun(opts *Options) error {
 		titles[b.ID] = b.Title
 	}
 	decFiles := map[string][]byte{}
+	decIDs := map[string]string{}
 	for _, b := range beadsList {
 		slugSource := b.Title
 		if pid := b.ParentID(); pid != "" {
@@ -248,6 +232,7 @@ func splitRun(opts *Options) error {
 			return fmt.Errorf("%s: %w", b.ID, err)
 		}
 		decFiles[slug+"/"+b.ID+".md"] = []byte(md)
+		decIDs[slug+"/"+b.ID+".md"] = b.ID
 	}
 	memFiles := map[string][]byte{}
 	for _, m := range memories {
@@ -258,23 +243,58 @@ func splitRun(opts *Options) error {
 		memFiles[m.Key+".md"] = []byte(md)
 	}
 
-	// Write the new files, then remove the old ones the input no longer
-	// has. A run stopped partway leaves old and new files side by side,
-	// never an emptied tree.
-	if err := writeTree(opts.DecisionsDir, decFiles, true); err != nil {
-		return cmdutil.OutDirRefusal(err, "remove what is in the way and split again")
+	// Adoption: `make import` then `make export` brings a hand-written
+	// file back from bd, unlisted. Split overwrites it only when it is
+	// that same record; anything else in the way is refused.
+	adoptDecision := func(rel string, existing []byte) bool {
+		b, _, err := beads.ParseDecision(string(existing))
+		return err == nil && b.ID == decIDs[rel]
 	}
-	if err := writeTree(opts.MemoriesDir, memFiles, false); err != nil {
-		return cmdutil.OutDirRefusal(err, "remove what is in the way and split again")
+	adoptMemory := func(rel string, existing []byte) bool {
+		m, err := beads.MemoryFromMarkdown(string(existing))
+		return err == nil && m.Key+".md" == rel
+	}
+	prevDec, err := corpus.SplitManifest.Read(opts.DecisionsDir)
+	if err != nil {
+		return cmdutil.OutDirRefusal(err, "split into a new or empty directory")
 	}
 
-	dropped := make([]string, 0, len(revisions))
-	for id := range revisions {
-		dropped = append(dropped, id)
+	// The manifest goes first (old ∪ new) and last (new): a run stopped
+	// partway leaves old and new files side by side, all listed, never
+	// an emptied tree.
+	const inTheWay = "move the file out of the tree, or import it into bd first (make import) if it is a record split should write"
+	if err := corpus.SplitManifest.WriteTree(opts.DecisionsDir, decFiles, adoptDecision); err != nil {
+		return cmdutil.OutDirRefusal(err, inTheWay)
 	}
-	sort.Strings(dropped)
-	for _, id := range dropped {
-		fmt.Fprintf(opts.IO.ErrOut, "warning: %s is gone from the input; dropped its revision entries\n", id)
+	if err := corpus.SplitManifest.WriteTree(opts.MemoriesDir, memFiles, adoptMemory); err != nil {
+		return cmdutil.OutDirRefusal(err, inTheWay)
+	}
+
+	// Revision entries are lost only with a listed file split removed.
+	listed := map[string]bool{}
+	for _, p := range prevDec {
+		listed[p] = true
+	}
+	for _, d := range existing {
+		if _, still := revisions[d.Bead.ID]; still && listed[d.Path] {
+			fmt.Fprintf(opts.IO.ErrOut, "warning: %s is gone from the input; removed %s and its revision entries\n", d.Bead.ID, d.Path)
+		}
+	}
+	for _, tree := range []struct {
+		dir       string
+		files     map[string][]byte
+		recursive bool
+	}{{opts.DecisionsDir, decFiles, true}, {opts.MemoriesDir, memFiles, false}} {
+		kept, err := corpus.SplitShaped(tree.dir, tree.recursive)
+		if err != nil {
+			return err
+		}
+		for _, p := range kept {
+			if _, planned := tree.files[p]; !planned {
+				fmt.Fprintf(opts.IO.ErrOut, "warning: %s is not in the input and split did not write it, so it was left in place; run make import && make export to bring it through bd\n",
+					filepath.Join(tree.dir, p))
+			}
+		}
 	}
 
 	fmt.Fprintf(opts.IO.ErrOut, "Wrote %d decision files and %d memory files\n", len(beadsList), len(memories))
@@ -293,55 +313,4 @@ func splitRun(opts *Options) error {
 		fmt.Fprintf(opts.IO.ErrOut, "Skipped %d non-decision issues (%s)\n", total, strings.Join(parts, ", "))
 	}
 	return nil
-}
-
-// writeTree writes files into dir, creating it with the marker if it is
-// missing, then removes split's files that files doesn't name: every
-// *.md under dir when recursive, else the top-level *.md.
-func writeTree(dir string, files map[string][]byte, recursive bool) error {
-	// Re-check here, not only in Validate: stdin was read in between.
-	if err := outdir.Guard(dir); err != nil {
-		return err
-	}
-	if err := outdir.CheckOwned(dir, Marker, validMarker); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	if _, err := os.Lstat(filepath.Join(dir, Marker)); errors.Is(err, fs.ErrNotExist) {
-		if err := outdir.WriteAtomic(dir, Marker, []byte(markerText)); err != nil {
-			return err
-		}
-	}
-	paths := make([]string, 0, len(files))
-	for p := range files {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-	for _, p := range paths {
-		if err := outdir.WriteFile(dir, p, files[p]); err != nil {
-			return err
-		}
-	}
-	var stale []string
-	err := fs.WalkDir(os.DirFS(dir), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != "." && !recursive {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if _, planned := files[p]; d.Type().IsRegular() && strings.HasSuffix(p, ".md") && !planned {
-			stale = append(stale, p)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return outdir.RemoveFiles(dir, stale)
 }
