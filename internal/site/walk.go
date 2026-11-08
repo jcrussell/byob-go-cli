@@ -3,30 +3,34 @@ package site
 import (
 	"fmt"
 	"io/fs"
-	"os"
 
 	"github.com/jcrussell/byob-go-cli/internal/corpus"
 )
 
 // Walk reads decisionsDir and memoriesDir from disk; see WalkFS.
 func Walk(decisionsDir, memoriesDir string) (*Site, error) {
-	return WalkFS(os.DirFS(decisionsDir), os.DirFS(memoriesDir))
+	c, err := corpus.LoadDir(decisionsDir, memoriesDir)
+	if err != nil {
+		return nil, err
+	}
+	return fromCorpus(c)
 }
 
 // WalkFS returns a Site with categories, decisions, and memories
 // populated from the two trees. It parses through corpus.Load, the same
-// loader join uses. HTML rendering happens in a separate Render pass so
-// the walk stays purely IO.
+// loader join uses, so an empty or missing tree is corpus.ErrNoCorpus.
+// HTML rendering happens in a separate Render pass so the walk stays
+// purely IO.
 func WalkFS(decisions, memories fs.FS) (*Site, error) {
-	s := &Site{idToPath: map[string]string{}}
-
-	if _, err := fs.ReadDir(decisions, "."); err != nil {
-		return nil, fmt.Errorf("read decisions: %w", err)
-	}
 	c, err := corpus.Load(decisions, memories)
 	if err != nil {
 		return nil, err
 	}
+	return fromCorpus(c)
+}
+
+func fromCorpus(c *corpus.Corpus) (*Site, error) {
+	s := &Site{idToPath: map[string]string{}}
 
 	bySlug := map[string]*Category{}
 	for _, cd := range c.Decisions {

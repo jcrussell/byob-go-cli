@@ -1,10 +1,8 @@
-// Package join implements `byob join`: walk decisions/ and memories/
+// Package join implements `byob-dev join`: walk decisions/ and memories/
 // and emit one bd JSONL record per file to stdout. Inverse of split.
 package join
 
 import (
-	"os"
-
 	"github.com/spf13/cobra"
 
 	"github.com/jcrussell/byob-go-cli/internal/corpus"
@@ -41,9 +39,9 @@ func NewCmdJoin(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 }
 
 func joinRun(opts *Options) error {
-	c, err := corpus.Load(os.DirFS(opts.DecisionsDir), os.DirFS(opts.MemoriesDir))
+	c, err := corpus.LoadDir(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
-		return err
+		return cmdutil.CorpusRefusal(err)
 	}
 	return c.WriteJSONL(opts.IO.Out)
 }

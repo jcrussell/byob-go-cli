@@ -1,10 +1,11 @@
-// Package site implements `byob site`: render decisions/ + memories/ as a
+// Package site implements `byob-dev site`: render decisions/ + memories/ as a
 // browsable static site under -out (default _site).
 package site
 
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/jcrussell/byob-go-cli/internal/outdir"
 	sitepkg "github.com/jcrussell/byob-go-cli/internal/site"
 	"github.com/jcrussell/byob-go-cli/pkg/cmdutil"
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
@@ -22,6 +23,18 @@ type Options struct {
 	Strict       bool
 }
 
+// Validate refuses an output directory the site doesn't own before
+// anything is rendered: a non-empty directory without the site's
+// manifest, the filesystem root, $HOME, the working directory or a
+// repository root (byob-runtime-directories.6).
+func (o *Options) Validate() error {
+	err := outdir.Guard(o.OutDir)
+	if err == nil {
+		err = outdir.CheckOwned(o.OutDir, sitepkg.Manifest.Name, sitepkg.Manifest.Valid)
+	}
+	return cmdutil.OutDirRefusal(err, "build into a new or empty directory, or remove "+o.OutDir+" and build again")
+}
+
 func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
@@ -29,8 +42,15 @@ func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 		Short: "Render decisions/ + memories/ as a static site",
 		Long: "Walks decisions/<cat>/*.md and memories/*.md, rewrites bare " +
 			"`byob-foo.N` cross-references to anchor links, renders markdown " +
-			"with goldmark + Chroma, and writes one index.html per route.",
+			"with goldmark + Chroma, and writes one index.html per route.\n\n" +
+			"The output directory must be missing, empty, or a previous site " +
+			"build: the build lists what it wrote in " + sitepkg.Manifest.Name + " " +
+			"and on the next run removes only files that list names.",
+		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := opts.Validate(); err != nil {
+				return err
+			}
 			if runF != nil {
 				return runF(opts)
 			}
@@ -51,9 +71,10 @@ func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 func siteRun(opts *Options) error {
 	s, err := sitepkg.Walk(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
-		return err
+		return cmdutil.CorpusRefusal(err)
 	}
 	s.BaseURL = opts.BaseURL
 	s.RepoURL = opts.RepoURL
-	return sitepkg.Render(s, opts.OutDir, opts.ReadmePath, opts.CreditsPath, opts.Strict, opts.IO.ErrOut)
+	err = sitepkg.Render(s, opts.OutDir, opts.ReadmePath, opts.CreditsPath, opts.Strict, opts.IO.ErrOut)
+	return cmdutil.OutDirRefusal(err, "build into a new or empty directory, or remove "+opts.OutDir+" and build again")
 }

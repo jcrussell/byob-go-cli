@@ -15,6 +15,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Lossy-conversion traps - bounds-check before time.Date normalizes, guard NaN/int64 range before float-to-Duration; look up before MkdirAll
+  - version: v0.4.0
+    kind: extension
+    summary: A refusal the run function finds in the target's state exits 2 like a Validate refusal when the user fixes it by changing the invocation or the target; environment failures stay 1
 ---
 
 ## Description
@@ -63,6 +66,19 @@ every error from the check in `FlagErrorf` tells a script that
 retries on 1 and fixes arguments on 2 to do the wrong thing. Give the
 refusals a sentinel the I/O errors don't match (wrap it with `%w`,
 as byob-runtime-directories.6 does), and test both directions.
+
+Some refusals can only be found past `Validate()`, once the run has
+looked at the target: no workspace there, the target already seeded,
+a recorded version the tool can't read. Give them the code a
+`Validate()` refusal gets. The rule is what the user does next: if
+they fix it by changing the invocation or the target (pass
+`--since`, run `init` first, use `upgrade` instead), it's exit 2,
+returned as `FlagErrorf`. If the environment failed (a subprocess
+erroring, a network or permission failure), it's exit 1. Decide by
+that, not by where the check happens to sit, or two refusals with
+the same fix end up with different codes because one was found in
+`Validate()` and the other three calls later. Write the rule down
+where the runner maps codes.
 
 The same ordering rule applies past `Validate()`: inside the
 runFunc, **do the lookup that can fail before the first side

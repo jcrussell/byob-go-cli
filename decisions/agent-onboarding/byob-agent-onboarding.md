@@ -24,8 +24,8 @@ for this specific project.
 
 ### What's in the workspace
 
-- **byob library beads** (`bd list --type=byob`) — ~125 records
-  shipped by the template under a custom `byob` type, organized
+- **byob library beads** (`bd list --type=byob`) — every
+  decision the template ships, under a custom `byob` type, organized
   into category roots (parentless) with child decisions. These are
   the preferred structure and idioms. They are NOT work: never
   `bd update --claim` or `bd close` a `byob-*` bead, no matter how
@@ -48,7 +48,7 @@ for this specific project.
    workflow context and any memories.
 2. Run `bd ready --exclude-type=byob` to find tasks ready to work
    on. Claim one with `bd update <id> --claim`. (Without the
-   filter, byob's ~125 library beads flood the ready list; your
+   filter, byob's library beads flood the ready list; your
    own decision/epic/task beads are unaffected.)
 3. Before implementing, consult the relevant byob beads. To find
    them:

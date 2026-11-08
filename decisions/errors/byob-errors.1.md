@@ -10,8 +10,8 @@ labels:
 revisions:
   - version: v0.4.0
     kind: correction
-    summary: Cancellation must not share exit 2 with usage - ErrCancel exits 130 (Policy A) or 0 when declined (Policy B); an interrupted run never exits 0
-    check: grep the top-level runner for ErrCancel or CancelError; if it returns 2, pick 130 or the Policy B split, decide on the root ctx (ctx.Err() after err != nil) rather than errors.Is(err, context.Canceled), and do not let a context.Canceled arm swallow errors.Join'd real failures
+    summary: Cancellation must not share exit 2 with usage - ErrCancel exits 130 (Policy A) or 0 when declined (Policy B, or the hybrid that keeps interrupts at 130); an interrupted run never exits 0
+    check: grep the top-level runner for ErrCancel or CancelError; if it returns 2, pick 130, the Policy B split or the hybrid, decide on the root ctx (ctx.Err() after err != nil) rather than errors.Is(err, context.Canceled), and do not let a context.Canceled arm swallow errors.Join'd real failures
   - version: v0.4.0
     kind: extension
     summary: Vocabulary gains ExitCodeError{Code} to propagate a child process or domain outcome exit code verbatim without printing, and ErrNoResults maps to exit 3
@@ -53,8 +53,8 @@ user what happened.
 Cancellation needs its own policy, and it must never share exit 2
 with usage errors: a script that retries on 2 ("fix the flags") or
 treats 2 as "the user typed it wrong" gets the wrong answer. There are
-two defensible policies; pick one, write it down, and pin it with
-tests.
+three defensible policies; pick one, write it down where the runner
+maps codes, and pin it with tests.
 
 - **Policy A — cancellation is 130.** Exit 130 (128+SIGINT, the shell
   convention) when the user declines a confirmation prompt
@@ -82,8 +82,18 @@ tests.
   `ErrUserAborted` on Ctrl-C). Map that to an interrupt
   (`&ExitCodeError{Code: 130}`), not `ErrCancel`, or a Ctrl-C at a
   prompt exits 0. Only an explicit "no" declines.
+- **Hybrid — declining is success, interrupting is 130.** Policy B's
+  decline and Policy A's interrupt. A command whose only prompt is
+  "apply these changes?" can treat "no" as a finished run: it prints
+  "No changes made." to ErrOut and returns nil, so it needs no
+  `ErrCancel` at all. A Ctrl-C, at the prompt or mid-run, cancels
+  the root ctx and exits 130 exactly as in Policy A. Scripts get
+  0 for "nothing went wrong and nothing changed", 130 for "a person
+  stopped this", and neither shares a code with usage errors. The
+  raw-mode caveat from Policy B applies: a Ctrl-C a prompt reads as
+  a keystroke must become an interrupt, not a "no".
 
-Under either policy, an interrupted run must not exit 0: `mytool
+Under any of them, an interrupted run must not exit 0: `mytool
 export && deploy` must not ship a half-written site. And the reverse:
 a command that *returned nil* exits 0 however late the signal came —
 don't print "cancelled" over output that was fully written. Check
@@ -149,7 +159,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
     }
     switch {
     case errors.Is(err, ErrCancel):
-        return exitCancel // Policy B: return 0
+        return exitCancel // Policy B: return 0 (the hybrid never returns ErrCancel)
     case errors.Is(err, ErrSilent):
         return 1
     case errors.Is(err, ErrNoResults):

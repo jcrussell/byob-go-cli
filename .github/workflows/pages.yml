@@ -5,10 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only by default (byob-security.5); only deploy gets the Pages
+# and OIDC grants.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -22,16 +22,24 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          # Pinned, not read from go.mod: go.mod's go line is the floor
+          # for users of go run/go install and carries no toolchain line
+          # (one would make every user on an older Go download it). CI
+          # builds, tests and scans with this exact Go (byob-security.2).
+          # Keep it the same in ci.yml, release.yml and pages.yml.
+          go-version: '1.27.3'
           cache: true
 
       - name: Build site
         run: |
-          go run ./cmd/byob site \
+          go run ./cmd/byob-dev site \
             --out _site \
             --base-url /byob-go-cli \
             --repo-url https://github.com/jcrussell/byob-go-cli \
             --strict
+          # The build's ownership manifest is for the next local build,
+          # not for readers of the published site.
+          rm -f _site/.byob-site
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
@@ -42,6 +50,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -207,6 +207,15 @@ as a build artifact, but that file is gitignored — it's not source,
 it's what CI uploads. `make import` pushes the markdown file tree
 back into the DB.
 
+The make targets run the maintainer commands (`join`, `split`,
+`check`, `site`) from a separate binary, `go run ./cmd/byob-dev`.
+`cmd/byob` holds only what target repos run, so `go run …/cmd/byob@vX`
+downloads none of the site renderer's dependencies. `split` writes
+only into a tree that is missing, empty, or carries its
+`.byob-split` marker (committed in `decisions/` and `memories/`), and
+removes only the decision and memory `.md` files the export no
+longer has.
+
 ### Revision entries
 
 When an edit changes what a decision tells people to do, add an
@@ -270,7 +279,10 @@ truth this repo tracks.
 The decisions and memories also render as a browsable static site at
 **https://jcrussell.github.io/byob-go-cli/**. The site is built by
 `.github/workflows/pages.yml` on every push to `main`; locally,
-`make site` produces a copy in `_site/`.
+`make site` produces a copy in `_site/`. The build records what it
+wrote in `_site/.byob-site` and refuses a non-empty directory
+without that manifest, so a `_site/` from an older build has to be
+removed once.
 
 The first time the site is enabled in a fork, the repo owner needs
 to flip Settings → Pages → "Build and deployment → Source" to

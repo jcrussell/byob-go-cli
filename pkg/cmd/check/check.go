@@ -1,4 +1,4 @@
-// Package check implements `byob check`: validate the parts of the
+// Package check implements `byob-dev check`: validate the parts of the
 // template that the JSONL roundtrip cannot see — decision revision
 // entries and the retired-memory list.
 package check
@@ -6,7 +6,6 @@ package check
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
@@ -61,9 +60,9 @@ to this release would ever be shown it.`,
 }
 
 func checkRun(opts *Options) error {
-	c, err := corpus.Load(os.DirFS(opts.DecisionsDir), os.DirFS(opts.MemoriesDir))
+	c, err := corpus.LoadDir(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
-		return err
+		return cmdutil.CorpusRefusal(err)
 	}
 	if err := c.Check(opts.Release); err != nil {
 		var multi interface{ Unwrap() []error }
@@ -79,7 +78,7 @@ func checkRun(opts *Options) error {
 	for _, d := range c.Decisions {
 		n += len(d.Revisions)
 	}
-	fmt.Fprintf(opts.IO.Out, "Check OK (%d decisions, %d revision entries, %d retired memory keys)\n",
+	fmt.Fprintf(opts.IO.ErrOut, "Check OK (%d decisions, %d revision entries, %d retired memory keys)\n",
 		len(c.Decisions), n, len(c.Retired))
 	return nil
 }

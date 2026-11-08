@@ -6,8 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege (byob-security.5): every job only reads the repo.
+permissions:
+  contents: read
+
 jobs:
-  roundtrip:
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -16,13 +20,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          # Pinned, not read from go.mod: go.mod's go line is the floor
+          # for users of go run/go install and carries no toolchain line
+          # (one would make every user on an older Go download it). CI
+          # builds, tests and scans with this exact Go (byob-security.2).
+          # Keep it the same in ci.yml, release.yml and pages.yml.
+          go-version: '1.27.3'
           cache: true
-
-      - name: Vet and test
-        run: |
-          go vet ./...
-          go test ./...
 
       - name: Install bd
         # Pinned: the release asset is built with this bd, so a new bd
@@ -39,6 +43,13 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           tar -xzf "$archive" -C "$HOME/.local/bin" bd
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Vet and test
+        # After installing bd: with bd on PATH, make test also runs the
+        # integration tests (./integration) against it.
+        run: |
+          go vet ./...
+          make test
 
       - name: Initialize an empty beads database
         run: |
@@ -59,3 +70,25 @@ jobs:
             git diff -- decisions/ memories/
             exit 1
           fi
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # Pinned, not read from go.mod: go.mod's go line is the floor
+          # for users of go run/go install and carries no toolchain line
+          # (one would make every user on an older Go download it). CI
+          # builds, tests and scans with this exact Go (byob-security.2).
+          # Keep it the same in ci.yml, release.yml and pages.yml.
+          go-version: '1.27.3'
+          cache: true
+
+      - name: govulncheck
+        # Pinned in the Makefile (GOVULNCHECK_VERSION); scans the
+        # standard library of the Go set up above.
+        run: make vuln

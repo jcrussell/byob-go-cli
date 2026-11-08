@@ -2,6 +2,12 @@
 // models the bd behaviors byob depends on: import upserts records and
 // memories (and rejects type=byob until types.custom registers it), list
 // fails for an unregistered type, close sets status, forget removes.
+//
+// Like bd.Exec, whose exec.CommandContext never starts bd on a done
+// ctx, a write on a cancelled ctx fails with ctx.Err() and changes
+// nothing. The fake also records it in LateWrites, so a test can assert
+// that the command checked ctx before writing instead of leaning on the
+// client to refuse.
 package bdtest
 
 import (
@@ -30,6 +36,28 @@ type Fake struct {
 	Calls []string
 	// Fail makes the named operation ("import", "delete", ...) return the error.
 	Fail map[string]error
+
+	// OnWrite, if set, runs after each successful write with its op name
+	// ("init", "config set", "import", "close", "forget"). A test cancels
+	// the command's ctx from it to interrupt a run between writes.
+	OnWrite func(op string)
+	// LateWrites logs each write attempted on a cancelled ctx.
+	LateWrites []string
+}
+
+// begin gates a write: on a done ctx it logs the attempt and refuses.
+func (f *Fake) begin(ctx context.Context, op string) error {
+	if err := ctx.Err(); err != nil {
+		f.LateWrites = append(f.LateWrites, op)
+		return err
+	}
+	return f.fail(op)
+}
+
+func (f *Fake) done(op string) {
+	if f.OnWrite != nil {
+		f.OnWrite(op)
+	}
 }
 
 var _ bd.Client = (*Fake)(nil)
@@ -62,13 +90,14 @@ func (f *Fake) Where(context.Context) (string, error) {
 	return Path, f.fail("where")
 }
 
-func (f *Fake) Init(_ context.Context, prefix string) error {
-	if err := f.fail("init"); err != nil {
+func (f *Fake) Init(ctx context.Context, prefix string) error {
+	if err := f.begin(ctx, "init"); err != nil {
 		return err
 	}
 	f.log("init %s", prefix)
 	f.Workspace = true
 	f.set("issue_prefix", prefix)
+	f.done("init")
 	return nil
 }
 
@@ -86,8 +115,8 @@ func (f *Fake) ConfigGet(_ context.Context, key string) (string, error) {
 	return f.Config[key], f.fail("config get")
 }
 
-func (f *Fake) ConfigSet(_ context.Context, key, value string) error {
-	if err := f.fail("config set"); err != nil {
+func (f *Fake) ConfigSet(ctx context.Context, key, value string) error {
+	if err := f.begin(ctx, "config set"); err != nil {
 		return err
 	}
 	if key == bd.KeyTypesCustom {
@@ -101,6 +130,7 @@ func (f *Fake) ConfigSet(_ context.Context, key, value string) error {
 	}
 	f.log("config set %s %s", key, value)
 	f.set(key, value)
+	f.done("config set")
 	return nil
 }
 
@@ -136,8 +166,8 @@ func (f *Fake) Memories(context.Context) (map[string]string, error) {
 	return out, f.fail("memories")
 }
 
-func (f *Fake) Import(_ context.Context, path string) error {
-	if err := f.fail("import"); err != nil {
+func (f *Fake) Import(ctx context.Context, path string) error {
+	if err := f.begin(ctx, "import"); err != nil {
 		return err
 	}
 	file, err := os.Open(path)
@@ -193,11 +223,12 @@ func (f *Fake) Import(_ context.Context, path string) error {
 		f.Mems[k] = v
 	}
 	f.log("import")
+	f.done("import")
 	return nil
 }
 
-func (f *Fake) Close(_ context.Context, ids []string, reason string) error {
-	if err := f.fail("close"); err != nil {
+func (f *Fake) Close(ctx context.Context, ids []string, reason string) error {
+	if err := f.begin(ctx, "close"); err != nil {
 		return err
 	}
 	for _, id := range ids {
@@ -218,11 +249,12 @@ func (f *Fake) Close(_ context.Context, ids []string, reason string) error {
 		f.Records[id] = r
 		f.log("close %s: %s", id, reason)
 	}
+	f.done("close")
 	return nil
 }
 
-func (f *Fake) Forget(_ context.Context, key string) error {
-	if err := f.fail("forget"); err != nil {
+func (f *Fake) Forget(ctx context.Context, key string) error {
+	if err := f.begin(ctx, "forget"); err != nil {
 		return err
 	}
 	if _, ok := f.Mems[key]; !ok {
@@ -230,6 +262,7 @@ func (f *Fake) Forget(_ context.Context, key string) error {
 	}
 	delete(f.Mems, key)
 	f.log("forget %s", key)
+	f.done("forget")
 	return nil
 }
 

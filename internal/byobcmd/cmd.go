@@ -1,6 +1,7 @@
-// Package byobcmd is the middle tier between cmd/byob/main.go and the
-// per-verb command packages: it owns the error→exit-code mapping.
-// See byob-layout.1.
+// Package byobcmd is the middle tier between the mains (cmd/byob,
+// cmd/byob-dev) and the per-verb command packages: it builds the root
+// ctx and owns the error→exit-code mapping. See byob-layout.1, which
+// puts Run in pkg/cmdutil; byob keeps it here, next to Main.
 package byobcmd
 
 import (
@@ -8,7 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -17,12 +21,40 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Main runs the root command newRoot builds for the process's
+// arguments and exits with Run's code.
+func Main(executable string, newRoot func(*cmdutil.Factory) *cobra.Command) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Release the handler after the first signal so a second Ctrl-C
+	// force-exits (byob-lifecycle.2).
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	f := cmdutil.New(executable)
+	code := Run(ctx, newRoot(f), os.Args[1:], f.IOStreams)
+	stop()
+	os.Exit(code)
+}
+
 const exitCancel = 130 // 128+SIGINT; never 2, which means "usage"
 
 // Run executes root with args and maps the resulting error to an exit
-// code, using byob-errors.1's Policy A: an interrupted run (ctx is the
-// root ctx from signal.NotifyContext) exits 130. Commands return
-// errors, never call os.Exit.
+// code. Commands return errors and never call os.Exit. The codes:
+//
+//	0    success, including a declined confirmation prompt: the command
+//	     prints "No changes made." and returns nil
+//	1    the environment failed: bd missing or erroring, I/O errors
+//	2    a refusal the user fixes by changing the invocation or the
+//	     target's state: bad flags and args, unknown commands and help
+//	     topics, and refusals the command finds in the target (no
+//	     workspace, already seeded, no recorded version). Commands
+//	     return these as *cmdutil.FlagError.
+//	130  interrupted: any error while the root ctx (from
+//	     signal.NotifyContext) is cancelled
+//
+// This is byob-errors.1's hybrid of its two policies: interrupt → 130
+// as in Policy A, decline → 0 as in Policy B.
 func Run(ctx context.Context, root *cobra.Command, args []string, ios *iostreams.IOStreams) int {
 	root.SetArgs(args)
 	root.SetIn(ios.In)
@@ -41,8 +73,6 @@ func Run(ctx context.Context, root *cobra.Command, args []string, ios *iostreams
 		return exitCancel
 	}
 	switch {
-	case errors.Is(err, cmdutil.ErrCancel):
-		return exitCancel
 	case errors.Is(err, cmdutil.ErrSilent):
 		return 1
 	case errors.As(err, new(*cmdutil.FlagError)):

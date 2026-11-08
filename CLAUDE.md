@@ -105,7 +105,9 @@ gate that enforces it. When an edit changes a decision's advice (not
 just its wording), add a `revisions:` entry to its frontmatter, and
 when a release drops a shipped memory, append its key to
 `memories/retired.txt` — README's "Revision entries" section says
-how; `make check` validates both.
+how; `make check` validates both. The make targets drive the
+maintainer binary, `go run ./cmd/byob-dev`; `cmd/byob` is only
+install and upgrade.
 
 After cloning byob fresh, initialize a local beads database with
 `--skip-agents` so `bd init` doesn't re-inject its boilerplate into

@@ -46,7 +46,6 @@ func TestRun_exitCodes(t *testing.T) {
 	}{
 		{"success", []string{"sub"}, func(*cobra.Command, []string) error { return nil }, 0},
 		{"silent → 1", []string{"sub"}, func(*cobra.Command, []string) error { return cmdutil.ErrSilent }, 1},
-		{"cancel → 130", []string{"sub"}, func(*cobra.Command, []string) error { return cmdutil.ErrCancel }, 130},
 		{"arg count → 2", []string{"sub", "extra"}, nil, 2},
 		{"flag error → 2", []string{"sub", "--bogus"}, nil, 2},
 		{"unknown command → 2", []string{"missing"}, nil, 2},

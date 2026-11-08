@@ -33,11 +33,11 @@ type Factory struct {
 	Corpus func() (*corpus.Corpus, error)
 }
 
-func New() *Factory {
+func New(executable string) *Factory {
 	ios := iostreams.System()
 	return &Factory{
 		IOStreams:      ios,
-		ExecutableName: "byob",
+		ExecutableName: executable,
 		Prompter:       prompt.NewLive(ios),
 		Version:        buildVersion(),
 		BD: func(dir string) (bd.Client, error) {

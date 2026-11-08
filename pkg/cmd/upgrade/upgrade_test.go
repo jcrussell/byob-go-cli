@@ -47,14 +47,16 @@ func seeded(t *testing.T) (*bdtest.Fake, *corpus.Corpus) {
 	return fake, next
 }
 
+// opts returns Options for fake and the stderr the text report and
+// status lines go to.
 func opts(fake *bdtest.Fake, c *corpus.Corpus, p prompt.Prompter) (*Options, *strings.Builder) {
 	ios, _, _, _ := iostreams.Test()
-	out := &strings.Builder{}
-	ios.Out = out
+	errOut := &strings.Builder{}
+	ios.ErrOut = errOut
 	return &Options{
 		IO: ios, BD: cmdtest.BD(fake), Prompter: p, BuildVersion: "v0.4.0", Dir: ".",
 		Corpus: func() (*corpus.Corpus, error) { return c, nil },
-	}, out
+	}, errOut
 }
 
 func TestUpgrade_appliesAfterYes(t *testing.T) {
@@ -160,16 +162,93 @@ func TestUpgrade_needsSinceWithoutRecordedVersion(t *testing.T) {
 	}
 }
 
-func TestUpgrade_notSeeded(t *testing.T) {
+// Refusals about the target's state exit 2, like install's (see
+// byobcmd.Run): the user fixes them with --since, install, or a newer
+// byob.
+func TestUpgrade_targetStateRefusalsAreUsageErrors(t *testing.T) {
 	fake := bdtest.NewWorkspace()
 	o, _ := opts(fake, &corpus.Corpus{}, &prompt.Stub{})
-	if err := upgradeRun(context.Background(), o); err == nil || !strings.Contains(err.Error(), "no byob records") {
-		t.Errorf("err = %v", err)
+	if err := upgradeRun(context.Background(), o); !errors.As(err, new(*cmdutil.FlagError)) || !strings.Contains(err.Error(), "no byob records") {
+		t.Errorf("not seeded: err = %v", err)
+	}
+	for _, recorded := range []string{"v0.4.0-rc.1", "v0.9.0"} {
+		fake, next := seeded(t)
+		fake.Config[bd.KeyVersion] = recorded
+		o, _ := opts(fake, next, &prompt.Stub{Answer: true})
+		if err := upgradeRun(context.Background(), o); !errors.As(err, new(*cmdutil.FlagError)) {
+			t.Errorf("recorded %s: err = %v, want FlagError", recorded, err)
+		}
+	}
+	// Control: bd itself failing is the environment's problem, exit 1.
+	fake, next := seeded(t)
+	fake.Fail = map[string]error{"list all": errors.New("bd exploded")}
+	o, _ = opts(fake, next, &prompt.Stub{Answer: true})
+	if err := upgradeRun(context.Background(), o); err == nil || errors.As(err, new(*cmdutil.FlagError)) {
+		t.Errorf("bd failure: err = %v, want a plain error", err)
+	}
+}
+
+func TestValidate_dir(t *testing.T) {
+	o := &Options{BuildVersion: "v0.4.0", Dir: "/nonexistent/byob-test"}
+	if err := o.Validate(); !errors.As(err, new(*cmdutil.FlagError)) || !strings.Contains(err.Error(), "no such directory") {
+		t.Errorf("err = %v, want a FlagError naming the missing directory", err)
+	}
+}
+
+// An interrupt between apply's writes must stop it before the next one.
+// The fake refuses writes on a done ctx (as bd.Exec does) and logs the
+// attempt, so this fails if apply drops its ctx.Err() checks.
+func TestUpgrade_stopsBetweenWritesOnCancel(t *testing.T) {
+	for _, after := range []string{"import", "close", "forget"} {
+		fake, next := seeded(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		fake.OnWrite = func(op string) {
+			if op == after {
+				cancel()
+			}
+		}
+		o, _ := opts(fake, next, &prompt.Stub{Answer: true})
+		o.Yes = true
+		err := upgradeRun(ctx, o)
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("cancel after %s: err = %v, want context.Canceled", after, err)
+		}
+		if len(fake.LateWrites) != 0 {
+			t.Errorf("cancel after %s: wrote after cancellation: %v", after, fake.LateWrites)
+		}
+		if fake.Config[bd.KeyVersion] != "v0.3.1" {
+			t.Errorf("cancel after %s: version recorded as %q", after, fake.Config[bd.KeyVersion])
+		}
+		if len(fake.Calls) == 0 {
+			t.Errorf("cancel after %s: control: nothing was written before the cancel", after)
+		}
+	}
+}
+
+func TestUpgrade_jsonOnStdoutReportOnStderr(t *testing.T) {
+	fake, next := seeded(t)
+	ios, _, out, errOut := iostreams.Test()
+	o := &Options{IO: ios, BD: cmdtest.BD(fake), Prompter: &prompt.Stub{}, BuildVersion: "v0.4.0", Dir: ".",
+		Corpus: func() (*corpus.Corpus, error) { return next, nil }, DryRun: true}
+	if err := upgradeRun(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 || !strings.Contains(errOut.String(), "byob-x.3") {
+		t.Errorf("text report: stdout %q, stderr %q", out.String(), errOut.String())
+	}
+	out.Reset()
+	o.JSON = true
+	if err := upgradeRun(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "{") || !strings.Contains(out.String(), `"byob-x.3"`) {
+		t.Errorf("--json: stdout %q", out.String())
 	}
 }
 
 func TestValidate_devBuild(t *testing.T) {
-	o := &Options{BuildVersion: "(devel)"}
+	o := &Options{BuildVersion: "(devel)", Dir: t.TempDir()}
 	if err := o.Validate(); !errors.As(err, new(*cmdutil.FlagError)) {
 		t.Errorf("devel apply: err = %v, want FlagError", err)
 	}

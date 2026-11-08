@@ -37,7 +37,8 @@ type Options struct {
 	Yes       bool
 }
 
-// Validate checks flag values without I/O; failures exit 2.
+// Validate checks flag values and that --dir names a directory; refusals
+// exit 2.
 func (o *Options) Validate() error {
 	if o.Since != "" && !semver.IsRelease(o.Since) {
 		return cmdutil.FlagErrorf("--since %q: want vMAJOR.MINOR.PATCH", o.Since)
@@ -50,7 +51,7 @@ func (o *Options) Validate() error {
 			cmdutil.FlagErrorf("this byob is a development build (%s) and cannot name the release it carries", o.BuildVersion),
 			"run a tagged release (go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z upgrade), or pass --as-version")
 	}
-	return nil
+	return cmdutil.ValidateDir("--dir", o.Dir)
 }
 
 func NewCmdUpgrade(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
@@ -82,8 +83,9 @@ The repo's release is read from bd config (written by install and
 upgrade). Repos seeded before byob recorded it need --since naming the
 release they were seeded from; --since also overrides a recorded one.
 
-Confirmation needs a terminal; in scripts and CI pass --yes. A dry run
-prints the report and changes nothing. A development build can dry-run
+The report goes to stderr, beside the prompt; --json prints it as JSON
+on stdout instead. Confirmation needs a terminal; in scripts and CI
+pass --yes. A dry run prints the report and changes nothing. A development build can dry-run
 but refuses to apply unless --as-version names the release it carries.`,
 		Example: `  go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z upgrade --dry-run
   go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.4.0 upgrade --since v0.3.1`,
@@ -128,7 +130,10 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 		return hint.With(err, "upgrade bd: https://github.com/gastownhall/beads/releases")
 	}
 
-	notSeeded := hint.With(fmt.Errorf("no byob records in %s", opts.Dir), "seed it with \"byob install\"")
+	// Refusals about the target's state are FlagErrors (exit 2), like
+	// install's: the user fixes them by changing the invocation or the
+	// target. bd failures stay plain (exit 1). See byobcmd.Run.
+	notSeeded := hint.With(cmdutil.FlagErrorf("no byob records in %s", opts.Dir), "seed it with \"byob install\"")
 	ws, err := client.Where(ctx)
 	if err != nil {
 		return err
@@ -157,7 +162,7 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 		return err
 	}
 	if recorded != "" && !semver.IsRelease(recorded) && opts.Since == "" {
-		return hint.Withf(fmt.Errorf("recorded byob version %q (bd config %s) is not a release", recorded, bd.KeyVersion),
+		return hint.Withf(cmdutil.FlagErrorf("recorded byob version %q (bd config %s) is not a release", recorded, bd.KeyVersion),
 			"pass --since with the release the repo holds")
 	}
 	from := opts.Since
@@ -190,7 +195,7 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 			if err != nil || semver.Compare(got, r) <= 0 {
 				continue
 			}
-			return hint.Withf(fmt.Errorf("the repo holds byob %s, newer than this binary's %s", v, guard),
+			return hint.Withf(cmdutil.FlagErrorf("the repo holds byob %s, newer than this binary's %s", v, guard),
 				"run that release or newer: go run github.com/jcrussell/byob-go-cli/cmd/byob@%s upgrade", v)
 		}
 	}
@@ -206,6 +211,9 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 	if err != nil {
 		return err
 	}
+	// --json is data for a script, so it goes to stdout. The text
+	// report is for the person at the prompt that follows it, so it
+	// goes to stderr with the rest of the chatter (byob-iostreams.3).
 	if opts.JSON {
 		enc := json.NewEncoder(opts.IO.Out)
 		enc.SetIndent("", "  ")
@@ -213,7 +221,7 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 			return err
 		}
 	} else {
-		rep.WriteText(opts.IO.Out)
+		rep.WriteText(opts.IO.ErrOut)
 	}
 
 	recordVersion := release != "" && recorded != release

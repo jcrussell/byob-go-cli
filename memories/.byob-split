@@ -1,0 +1,5 @@
+byob-dev split tree 1
+# byob-dev split owns the decision and memory *.md files in this tree:
+# it rewrites them from bd export and removes the ones the export no
+# longer has. It leaves other files alone, and refuses a non-empty
+# directory without this file.

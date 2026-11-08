@@ -13,6 +13,10 @@ revisions:
     kind: correction
     summary: Dirty marker was lost - always read vcs.modified even with ldflags, keep Modified as a field rendered after hash shortening
     check: grep for vcs.modified and "-dirty" in the build/version package; if dirty is appended to the full Commit before a 12-char truncation, or BuildInfo is only consulted when Version == dev, plain go build reports a clean hash for a dirty tree
+  - version: v0.4.0
+    kind: correction
+    summary: go install / go run builds get no ldflags, so Version stayed dev - fill it from debug.ReadBuildInfo's Main.Version whenever ldflags left the sentinel
+    check: if the tool is distributed with go install or go run pkg@version, install a tagged release that way and run its version command; if it prints dev, the build package never reads info.Main.Version
 ---
 
 ## Description
@@ -55,6 +59,20 @@ package: an `Info()` accessor fills from it whatever the ldflags left
 at the sentinel (VCS revision, commit time), so a plain `go build` or
 `go install github.com/x/y@latest` still produces a usable `version`
 output.
+
+How the tool reaches users decides which source is primary. For a
+tool people get with `go install github.com/x/y/cmd/y@v1.2.3` or
+`go run …@v1.2.3`, nobody passes ldflags: the user's `go` builds the
+binary, and `debug.ReadBuildInfo()`'s `info.Main.Version` *is* the
+version source. The go command stamps the module version it fetched
+(`v1.2.3`); a build from a checkout reports `(devel)` or a
+pseudo-version. So fill `Version` from `Main.Version` whenever
+ldflags left the sentinel. Such builds also carry no `vcs.*`
+settings (a module zip has no `.git`), so the version string is the
+whole provenance. Everything here about ldflags, the Makefile and
+goreleaser matters only for binaries you build and ship; a tool
+distributed only through `go install` can drop the `-X` flags and
+keep the `ReadBuildInfo` path.
 
 The dirty marker is where this goes wrong, and the gap is exactly
 those plain `go build` / `go install` builds. A Makefile that sets
@@ -138,6 +156,11 @@ type BuildInfo struct {
 var Info = sync.OnceValue(func() BuildInfo {
     bi := BuildInfo{Version: Version, Commit: Commit, Date: Date}
     if info, ok := debug.ReadBuildInfo(); ok {
+        // go install / go run …@v1.2.3: no ldflags, but the go
+        // command stamped the module version.
+        if bi.Version == VersionDev && info.Main.Version != "" && info.Main.Version != "(devel)" {
+            bi.Version = info.Main.Version
+        }
         bi = fromSettings(bi, info.Settings)
     }
     return bi

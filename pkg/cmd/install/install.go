@@ -35,8 +35,9 @@ type Options struct {
 
 var prefixRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
-// Validate checks flag values; it does no I/O, so every failure is a
-// usage error (exit 2).
+// Validate checks flag values and that --dir names a directory. Every
+// refusal is a usage error (exit 2); only a stat failure other than
+// "no such directory" exits 1.
 func (o *Options) Validate() error {
 	if o.Init != (o.Prefix != "") {
 		return cmdutil.FlagErrorf("--init and --prefix go together: --init --prefix <project-prefix>")
@@ -57,7 +58,7 @@ func (o *Options) Validate() error {
 			cmdutil.FlagErrorf("this byob is a development build (%s) and cannot name the release it carries", o.BuildVersion),
 			"run a tagged release (go run github.com/jcrussell/byob-go-cli/cmd/byob@vX.Y.Z install), or pass --as-version")
 	}
-	return nil
+	return cmdutil.ValidateDir("--dir", o.Dir)
 }
 
 func NewCmdInstall(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
@@ -198,11 +199,12 @@ func installRun(ctx context.Context, opts *Options) error {
 		return fmt.Errorf("records imported, but recording the version failed (rerun \"byob upgrade --since %s\"): %w", release, err)
 	}
 
-	fmt.Fprintf(opts.IO.Out, "Installed byob %s: %d decisions, %d memories.\n", release, len(c.Decisions), len(c.Memories))
+	// Status, not data: install has nothing to pipe (byob-iostreams.3).
+	fmt.Fprintf(opts.IO.ErrOut, "Installed byob %s: %d decisions, %d memories.\n", release, len(c.Decisions), len(c.Memories))
 	if len(collide) > 0 {
-		fmt.Fprintf(opts.IO.Out, "Overwrote %d existing memories with byob's: %s\n", len(collide), strings.Join(collide, ", "))
+		fmt.Fprintf(opts.IO.ErrOut, "Overwrote %d existing memories with byob's: %s\n", len(collide), strings.Join(collide, ", "))
 	}
-	fmt.Fprintln(opts.IO.Out, "Next: bd prime; bd list --type=byob --no-parent")
+	fmt.Fprintln(opts.IO.ErrOut, "Next: bd prime; bd list --type=byob --no-parent")
 	return nil
 }
 

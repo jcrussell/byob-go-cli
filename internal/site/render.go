@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,6 +19,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
+
+	"github.com/jcrussell/byob-go-cli/internal/outdir"
 )
 
 //go:embed templates/*.html
@@ -97,50 +98,33 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 		return fmt.Errorf("parse templates: %w", err)
 	}
 
-	if err := os.RemoveAll(outDir); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-
-	// Homepage.
-	if err := writePage(tpl, "index.html", filepath.Join(outDir, "index.html"), pageData{
-		Site:  s,
-		Title: "byob-go-cli",
-	}); err != nil {
-		return err
+	files := map[string][]byte{}
+	page := func(tmpl, rel string, data pageData) error {
+		var buf bytes.Buffer
+		if err := tpl.ExecuteTemplate(&buf, tmpl, data); err != nil {
+			return fmt.Errorf("execute %s: %w", tmpl, err)
+		}
+		files[rel] = buf.Bytes()
+		return nil
 	}
 
-	// Memories page.
-	if err := writePage(tpl, "memories.html", filepath.Join(outDir, "memories", "index.html"), pageData{
-		Site:  s,
-		Title: "Memories — byob-go-cli",
-	}); err != nil {
+	if err := page("index.html", "index.html", pageData{Site: s, Title: "byob-go-cli"}); err != nil {
 		return err
 	}
-
-	// Decisions index page.
-	if err := writePage(tpl, "decisions.html", filepath.Join(outDir, "decisions", "index.html"), pageData{
-		Site:  s,
-		Title: "Decisions — byob-go-cli",
-	}); err != nil {
+	if err := page("memories.html", "memories/index.html", pageData{Site: s, Title: "Memories — byob-go-cli"}); err != nil {
 		return err
 	}
-
+	if err := page("decisions.html", "decisions/index.html", pageData{Site: s, Title: "Decisions — byob-go-cli"}); err != nil {
+		return err
+	}
 	// Credits page (only when CREDITS.md was supplied).
 	if s.CreditsHTML != "" {
-		if err := writePage(tpl, "credits.html", filepath.Join(outDir, "credits", "index.html"), pageData{
-			Site:  s,
-			Title: "Credits — byob-go-cli",
-		}); err != nil {
+		if err := page("credits.html", "credits/index.html", pageData{Site: s, Title: "Credits — byob-go-cli"}); err != nil {
 			return err
 		}
 	}
-
-	// Categories + decisions.
 	for _, c := range s.Categories {
-		if err := writePage(tpl, "category.html", filepath.Join(outDir, "decisions", c.Slug, "index.html"), pageData{
+		if err := page("category.html", "decisions/"+c.Slug+"/index.html", pageData{
 			Site:     s,
 			Category: c,
 			Title:    c.Title() + " — byob-go-cli",
@@ -148,7 +132,7 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 			return err
 		}
 		for _, d := range c.Children {
-			if err := writePage(tpl, "decision.html", filepath.Join(outDir, "decisions", c.Slug, d.ID, "index.html"), pageData{
+			if err := page("decision.html", "decisions/"+c.Slug+"/"+d.ID+"/index.html", pageData{
 				Site:     s,
 				Category: c,
 				Decision: d,
@@ -158,21 +142,17 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 			}
 		}
 	}
-
-	// 404 page.
-	if err := writePage(tpl, "404.html", filepath.Join(outDir, "404.html"), pageData{
-		Site:  s,
-		Title: "Not found — byob-go-cli",
-	}); err != nil {
+	if err := page("404.html", "404.html", pageData{Site: s, Title: "Not found — byob-go-cli"}); err != nil {
+		return err
+	}
+	if err := addStatic(files); err != nil {
 		return err
 	}
 
-	// Static assets.
-	if err := copyStatic(outDir); err != nil {
-		return err
-	}
-
-	return nil
+	// The site owns outDir through its manifest: a non-empty directory
+	// without one is refused, and only files the last build listed are
+	// removed (byob-runtime-directories.6).
+	return Manifest.WriteTree(outDir, files)
 }
 
 func (s *Site) renderDecision(md goldmark.Markdown, d *Decision, refLog func(string)) {
@@ -371,6 +351,10 @@ func renderMarkdown(md goldmark.Markdown, src string) template.HTML {
 	return template.HTML(buf.String())
 }
 
+// Manifest is the site's ownership file in the output directory. The
+// pages workflow deletes it before upload so it is never published.
+var Manifest = outdir.Manifest{Name: ".byob-site", Header: "byob-dev site manifest 1"}
+
 type pageData struct {
 	Site     *Site
 	Category *Category
@@ -378,18 +362,9 @@ type pageData struct {
 	Title    string
 }
 
-func writePage(tpl *template.Template, tmpl, outPath string, data pageData) error {
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-		return err
-	}
-	var buf bytes.Buffer
-	if err := tpl.ExecuteTemplate(&buf, tmpl, data); err != nil {
-		return fmt.Errorf("execute %s: %w", tmpl, err)
-	}
-	return os.WriteFile(outPath, buf.Bytes(), 0o644)
-}
-
-func copyStatic(outDir string) error {
+// addStatic adds the embedded static assets and the generated chroma
+// stylesheet under static/.
+func addStatic(files map[string][]byte) error {
 	if err := fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -401,11 +376,8 @@ func copyStatic(outDir string) error {
 		if err != nil {
 			return err
 		}
-		dst := filepath.Join(outDir, p) // p includes "static/" prefix
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(dst, data, 0o644)
+		files[p] = data // p includes the "static/" prefix
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -413,7 +385,8 @@ func copyStatic(outDir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(outDir, "static", "chroma.css"), css, 0o644)
+	files["static/chroma.css"] = css
+	return nil
 }
 
 // splitKeep mirrors the helper in beads/parse.go (kept private here to

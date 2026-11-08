@@ -122,7 +122,7 @@ func Plan(in Input) (*Report, error) {
 	inRange := func(r beads.Revision) bool {
 		v, err := semver.Parse(r.Version)
 		if err != nil {
-			return false // byob check rejects these before a release
+			return false // byob-dev check rejects these before a release
 		}
 		return semver.Compare(v, from) > 0 && (to == nil || semver.Compare(v, *to) <= 0)
 	}

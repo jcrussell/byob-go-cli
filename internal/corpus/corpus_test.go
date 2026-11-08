@@ -2,6 +2,10 @@ package corpus
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -94,5 +98,27 @@ func TestLoad_unknownRevisionFieldIsAnError(t *testing.T) {
 	dec := fstest.MapFS{"x/byob-x.1.md": {Data: []byte(child("revisions:\n  - version: v0.4.0\n    kind: correction\n    summary: s\n    chek: typo\n"))}}
 	if _, err := Load(dec, fstest.MapFS{}); err == nil || !strings.Contains(err.Error(), "chek") {
 		t.Errorf("err = %v, want unknown-field error naming chek", err)
+	}
+}
+
+// A missing or empty tree is ErrNoCorpus, never an empty corpus.
+func TestLoad_noCorpusIsAnError(t *testing.T) {
+	dec := fstest.MapFS{"x/byob-x.md": {Data: []byte(epic)}}
+	mem := fstest.MapFS{"tip.md": {Data: []byte("---\nkey: tip\n---\n\nA tip.\n")}}
+	if _, err := Load(dec, mem); err != nil {
+		t.Fatalf("control: %v", err)
+	}
+	dir := t.TempDir()
+	for name, c := range map[string]struct{ dec, mem fs.FS }{
+		"no decisions":      {fstest.MapFS{"x/notes.txt": {Data: []byte("x")}}, mem},
+		"missing decisions": {os.DirFS(filepath.Join(dir, "missing")), mem},
+		"missing memories":  {dec, os.DirFS(filepath.Join(dir, "missing"))},
+	} {
+		if _, err := Load(c.dec, c.mem); !errors.Is(err, ErrNoCorpus) {
+			t.Errorf("%s: err = %v, want ErrNoCorpus", name, err)
+		}
+	}
+	if _, err := LoadDir(filepath.Join(dir, "missing"), dir); !errors.Is(err, ErrNoCorpus) || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("LoadDir: err = %v, want ErrNoCorpus naming the directory", err)
 	}
 }

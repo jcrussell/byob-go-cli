@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,9 +21,14 @@ func testOpts(t *testing.T, fake *bdtest.Fake) (*Options, *strings.Builder) {
 	c := cmdtest.Corpus(t,
 		map[string]string{"x/byob-x.md": cmdtest.Decision("byob-x", "", "root", ""), "x/byob-x.1.md": cmdtest.Decision("byob-x.1", "byob-x", "one", "")},
 		map[string]string{"tip.md": cmdtest.Memory("tip", "A tip.")})
-	ios, _, _, _ := iostreams.Test()
+	ios, _, out, _ := iostreams.Test()
 	sb := &strings.Builder{}
-	ios.Out = sb
+	ios.ErrOut = sb // install's status lines; stdout stays empty
+	t.Cleanup(func() {
+		if out.Len() != 0 {
+			t.Errorf("install wrote to stdout: %q", out.String())
+		}
+	})
 	return &Options{
 		IO: ios, BD: cmdtest.BD(fake), BuildVersion: "v0.4.0", Dir: ".",
 		Corpus: func() (*corpus.Corpus, error) { return c, nil },
@@ -85,12 +92,18 @@ func TestInstall_refusals(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name string
 		o    Options
 		ok   bool
 	}{
 		{"release build", Options{BuildVersion: "v0.4.0"}, true},
+		{"missing --dir", Options{BuildVersion: "v0.4.0", Dir: "/nonexistent/byob-test"}, false},
+		{"--dir is a file", Options{BuildVersion: "v0.4.0", Dir: file}, false},
 		{"devel refused", Options{BuildVersion: "(devel)"}, false},
 		{"pseudo-version refused", Options{BuildVersion: "v0.4.1-0.20261107000000-abcdef123456"}, false},
 		{"devel with override", Options{BuildVersion: "(devel)", AsVersion: "v0.4.0"}, true},
@@ -101,6 +114,9 @@ func TestValidate(t *testing.T) {
 		{"init without prefix", Options{BuildVersion: "v0.4.0", Init: true}, false},
 	}
 	for _, tc := range cases {
+		if tc.o.Dir == "" {
+			tc.o.Dir = t.TempDir()
+		}
 		err := tc.o.Validate()
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", tc.name, err)
@@ -129,5 +145,27 @@ func TestInstall_memoryCollision(t *testing.T) {
 	}
 	if fake.Mems["tip"] != "A tip." || !strings.Contains(out.String(), "Overwrote 1 existing memories") {
 		t.Errorf("mem=%q out=%q", fake.Mems["tip"], out.String())
+	}
+}
+
+// An interrupt after a write must stop install before the next one: the
+// fake refuses writes on a done ctx like bd.Exec does, and LateWrites
+// shows whether install tried anyway.
+func TestInstall_stopsBetweenWritesOnCancel(t *testing.T) {
+	fake := bdtest.NewWorkspace()
+	opts, _ := testOpts(t, fake)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fake.OnWrite = func(op string) {
+		if op == "config set" {
+			cancel()
+		}
+	}
+	err := installRun(ctx, opts)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if len(fake.Calls) != 1 || len(fake.LateWrites) != 0 {
+		t.Errorf("calls = %v, late writes = %v; want only the types.custom write", fake.Calls, fake.LateWrites)
 	}
 }

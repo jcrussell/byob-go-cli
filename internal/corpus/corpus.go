@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"sort"
 	"strings"
 
@@ -77,13 +78,29 @@ type Corpus struct {
 	Retired   []RetiredMemory
 }
 
+// ErrNoCorpus means a tree holds no byob corpus: a missing decisions or
+// memories root, or a decisions tree without a single decision. Every
+// caller treats it as an error, never as an empty corpus, so a command
+// pointed at the wrong directory can't report success over nothing
+// (byob-command-shape.8).
+var ErrNoCorpus = errors.New("no byob corpus")
+
 // Load reads decisions/**/*.md in sorted path order and memories/*.md in
-// sorted order, plus memories/retired.txt. A missing root is an empty
-// tree, matching how join has always treated it.
+// sorted order, plus memories/retired.txt. A missing root, or a
+// decisions tree with no decisions, is an ErrNoCorpus error.
 func Load(decisions, memories fs.FS) (*Corpus, error) {
+	if err := requireRoot(memories, "memories"); err != nil {
+		return nil, err
+	}
 	ds, err := LoadDecisions(decisions)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: the decisions tree does not exist", ErrNoCorpus)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if len(ds) == 0 {
+		return nil, fmt.Errorf("%w: the decisions tree holds no decision files (*.md)", ErrNoCorpus)
 	}
 	c := &Corpus{Decisions: ds}
 
@@ -117,8 +134,36 @@ func Load(decisions, memories fs.FS) (*Corpus, error) {
 	return c, nil
 }
 
-// LoadDecisions reads decisions/**/*.md in sorted path order. A missing
-// root yields no decisions.
+func requireRoot(fsys fs.FS, name string) error {
+	_, err := fs.Stat(fsys, ".")
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: the %s tree does not exist", ErrNoCorpus, name)
+	}
+	return err
+}
+
+// LoadDir is Load over two directories on disk, naming them in errors.
+func LoadDir(decisionsDir, memoriesDir string) (*Corpus, error) {
+	for _, dir := range []string{decisionsDir, memoriesDir} {
+		info, err := os.Stat(dir)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, fmt.Errorf("%w: %s does not exist", ErrNoCorpus, dir)
+		case err != nil:
+			return nil, err
+		case !info.IsDir():
+			return nil, fmt.Errorf("%w: %s is not a directory", ErrNoCorpus, dir)
+		}
+	}
+	c, err := Load(os.DirFS(decisionsDir), os.DirFS(memoriesDir))
+	if errors.Is(err, ErrNoCorpus) {
+		return nil, fmt.Errorf("%s: %w", decisionsDir, err)
+	}
+	return c, err
+}
+
+// LoadDecisions reads decisions/**/*.md in sorted path order. It may
+// return no decisions; a missing root is an fs.ErrNotExist error.
 func LoadDecisions(decisions fs.FS) ([]*Decision, error) {
 	var paths []string
 	err := fs.WalkDir(decisions, ".", func(p string, d fs.DirEntry, err error) error {
@@ -130,7 +175,7 @@ func LoadDecisions(decisions fs.FS) ([]*Decision, error) {
 		}
 		return nil
 	})
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return nil, err
 	}
 	sort.Strings(paths)
