@@ -12,80 +12,57 @@ labels:
 
 ## Description
 
-Problem: `mytool export --output DIR [--clean]` writes a tree of files
-into a directory the user names, and `--clean` removes what's stale.
-Neither half can be trusted to guess what's safe. In the field, two
-downstream CLIs went through four failures between them:
+Problem: `mytool export --output DIR [--clean]` writes into a
+directory the user names and deletes what's stale, and neither half
+can guess what's safe. Downstream, an export overwrote an uncommitted
+source edit and exited 0, and a marker-trusting `--clean` ran
+`RemoveAll` over committed inputs.
 
-- `export -o site` was pointed at a source directory. It replaced an
-  uncommitted edit with the embedded copy and exited 0.
-- A source-file sniffing guard (refuse if it holds `.go`/`.mod`) was
-  added. `export -o data --clean` then saw the tool's marker file,
-  took it at its word and called `RemoveAll` on `data/`, deleting the
-  large committed inputs with it. Sniffing lists are never complete.
-- An earlier `--clean` removed the whole previous site *before*
-  writing. A run interrupted partway left neither the old site nor a
-  whole new one (and, under an exit policy since fixed, exited 0).
-- The marker was written through the atomic-write helper. A crash
-  stranded its temp file, which made the directory non-empty without
-  a marker, so every later export refused it.
+Idea: write only into a directory the tool can prove it owns, and
+delete only what it can prove it wrote. Writing never deletes
+(Hugo's rule); a record of what was written scopes cleaning.
 
-Idea: the tool may write only into a directory it can prove it owns,
-and may delete only what it can prove it wrote. Writing never
-deletes (Hugo's rule), and cleaning is scoped by a record of what was
-written.
-
-- **Resolve, then refuse the catastrophic targets.** Use `filepath.Abs`
-  and resolve symlinks on the longest existing prefix (the leaf may
-  not exist yet). Then refuse the filesystem root and `$HOME`, and
-  symlink-resolve `$HOME` too, or the guard is disarmed wherever home
-  sits behind a symlink. Containment (byob-input-validation.1) is the
-  wrong test here, because an output directory may legitimately live
-  anywhere.
+- **Resolve, then refuse catastrophic targets.** `filepath.Abs`,
+  resolve symlinks on the longest existing prefix, then refuse the
+  filesystem root and `$HOME`, with `$HOME` symlink-resolved too.
+  Containment (byob-input-validation.1) is the wrong test: an output
+  directory may live anywhere.
 - **Ownership is a manifest, not a marker.** `.mytool-output` holds a
-  header line with a format version, then the sorted, clean, relative,
-  slash-separated path of every file the export wrote. Write only into
-  a directory that's missing, empty, or carries a *valid* manifest.
-  Refuse a non-empty directory with no manifest, or with one that
-  doesn't parse (an unknown header, unsorted lines, or `..` paths).
-  The error says how to recover. Make the check in `Validate`, before
-  any side effect (byob-input-validation.5). `Stat` first: a path
-  that exists and isn't a directory is a refusal too (exit 2), not a
-  raw `ENOTDIR` from `ReadDir`. An unreadable directory is an I/O
-  error and exits 1. Never treat it as empty.
+  versioned header, then the sorted, clean, relative, slash-separated
+  path of every file written. Write only into a directory that's
+  missing, empty, or has a *valid* manifest; refuse one with none or
+  one that doesn't parse (unknown header, unsorted, `..` paths), with
+  a recovery hint. Check in `Validate`, before any side effect
+  (byob-input-validation.5). A non-directory is a refusal (exit 2),
+  not a raw `ENOTDIR`; an unreadable directory is an I/O error (exit
+  1), never "empty". Don't sniff for source files: the list is never
+  complete.
 - **Manifest first and last.** Before cleaning or writing, atomically
-  write a manifest listing the previous paths ∪ the planned paths.
-  After writing, rewrite it as the planned paths (plus surviving
-  leftovers without `--clean`). A run stopped anywhere leaves a
-  manifest that covers everything on disk.
-- **Never write over what nothing listed.** If a planned path would
-  overwrite, or pass through, a file the previous manifest doesn't
-  list, refuse. Recording it would license a later `--clean` to delete
-  it.
-- **`--clean` deletes only listed leftovers.** It removes what the
-  previous manifest lists and this plan doesn't write, reached through
-  real directories only (`Lstat` each component and never follow a
-  symlinked directory). Then it removes the directories that left
-  empty, deepest first, with `rmdir` rather than `RemoveAll`. Remove
-  leftovers before writing, or a path that turns from file to
-  directory never converges; without `--clean`, refuse a leftover in
-  a planned path's way with a hint naming `--clean`. `--dry-run`
-  (which requires `--clean`) prints exactly that list from the same
-  function and changes nothing.
-- **Recognize your own litter by exact name.** Give the atomic-write
-  helper (byob-runtime-directories.3) a tool-specific temp prefix,
-  `.mytool-tmp-` followed by digits, and match that exact shape.
-  Ignore a regular file named that way when judging emptiness, and let
-  `--clean` remove it. A directory or symlink with that name still
-  counts as foreign.
+  write previous ∪ planned paths; after, rewrite as planned (plus
+  surviving leftovers without `--clean`). A run stopped anywhere
+  leaves a manifest covering everything on disk.
+- **Never write over what nothing listed.** Refuse a planned path
+  that would overwrite or pass through an unlisted file; recording it
+  would license a later `--clean` to delete it.
+- **`--clean` deletes only listed leftovers**: previous minus
+  planned, through real directories only (`Lstat` each component,
+  never follow a symlinked directory), then `rmdir` emptied
+  directories deepest first, never `RemoveAll`. Remove leftovers
+  before writing, or a file-to-directory change never converges.
+  Without `--clean`, refuse a leftover in the way with a hint naming
+  `--clean`. `--dry-run` (requires `--clean`) prints that list from
+  the same function.
+- **Recognize your own litter by exact name.** A crash strands the
+  atomic-write temp file (byob-runtime-directories.3); give it a
+  `.mytool-tmp-<digits>` prefix and match that shape exactly. Ignore
+  such a regular file when judging emptiness and let `--clean`
+  remove it; a directory or symlink so named is still foreign.
 
-Tradeoffs: this is real code (the field version runs to several
-hundred lines plus tests), and the manifest becomes a format with a
-version (byob-runtime-directories.4). Users who want to publish into
-a checkout that holds other files, such as a Pages branch, must export
-to a fresh directory and copy across. Outputs written before the
-manifest existed are refused once, with a message saying to remove
-the directory and export again.
+Tradeoffs: several hundred lines plus tests, and the manifest is a
+versioned format (byob-runtime-directories.4). Publishing into a
+checkout with other files (a Pages branch) means export fresh and
+copy across. Pre-manifest outputs are refused once, with a message
+to remove and re-export.
 
 ## Design
 

@@ -11,17 +11,16 @@ labels:
 
 ## Description
 
-Problem: terminal color codes embedded across the codebase create three
-failure modes: (1) garbage in pipes and log files, (2) ignoring the user's
-`NO_COLOR` preference, (3) ugly `if isTTY` guards at every print site.
+Problem: color codes scattered through a codebase put garbage in
+pipes and logs, ignore `NO_COLOR`, and need an `if isTTY` guard at
+every print site.
 
-Idea: attach a `ColorScheme` to `IOStreams`. It exposes `Red(s)`, `Green(s)`,
-`Bold(s)`, etc. When colors are disabled (non-TTY stdout, `NO_COLOR` env var
-set, or explicit `--no-color`), those methods return the input unchanged.
-Call sites always write `cs.Red("error")` without guarding.
+Idea: attach a `ColorScheme` to `IOStreams` with `Red(s)`,
+`Green(s)`, `Bold(s)` and so on. When color is off (non-TTY stdout,
+`NO_COLOR` set, or `--no-color`) they return the input unchanged, so
+call sites write `cs.Red("error")` unguarded.
 
-Tradeoffs: method-per-color grows the surface slightly. Respecting the
-`NO_COLOR` standard is table stakes in 2025; costs nothing to honor.
+Tradeoffs: one method per color grows the surface slightly.
 
 ## Design
 

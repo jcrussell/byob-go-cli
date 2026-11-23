@@ -22,69 +22,49 @@ revisions:
 
 ## Description
 
-Problem: `yaml.Unmarshal([]byte(data), &cfg)` succeeds with the zero
-value for any missing field and silently ignores unknown fields by
-default. Code downstream reaches into `cfg.HTTP.Timeout` expecting a
-positive duration and gets 0, which HTTP clients interpret as "no
-timeout." The bug surfaces hours later in production.
+Problem: `yaml.Unmarshal` fills missing fields with zero values and
+ignores unknown ones. Downstream code reads `cfg.HTTP.Timeout` as 0,
+which HTTP clients take as "no timeout", and the bug surfaces hours
+later.
 
-Idea: after parsing, every config struct has a `Validate() error`
-method that runs before the Factory hands the config out. Two
-discipline points make this work:
+Idea: every config struct has a `Validate() error` that runs before
+the Factory hands the config out.
 
-- **Reject unknown fields at decode time.** `yaml.NewDecoder(r).KnownFields(true)`
-  or `json.NewDecoder(r).DisallowUnknownFields()` — typos in the
-  config fail loudly instead of being silently ignored.
+- **Reject unknown fields at decode time** (`KnownFields(true)`,
+  `DisallowUnknownFields()`), so typos fail loudly.
 - **One document, and not zero.** A YAML decoder reads the first
-  document and ignores the rest, so a stray `---` silently discards
-  everything after it. Decode a second time and refuse unless it
-  returns `io.EOF`. An empty file is a bare `io.EOF` from the first
-  decode (and no error at all from `yaml.Unmarshal`, which leaves
-  every field zero). A file holding only `---` or `~` is a null
-  document and decodes with no error, too; decode into a pointer
-  and treat a nil result as empty. Refuse both with their own
-  error, so they read neither as "EOF" nor as "every field unset".
-- **Zero is a valid "unset" only where intended.** Required fields
-  use pointer types (`Timeout *time.Duration`) so a missing value is
-  distinguishable from an explicit zero. `Validate()` dereferences
+  document and ignores the rest, so a stray `---` discards everything
+  after it: decode again and refuse unless it returns `io.EOF`. An
+  empty file is a bare `io.EOF` from the first decode (and no error
+  from `yaml.Unmarshal`, which leaves every field zero); a file of
+  only `---` or `~` is a null document that decodes cleanly, so
+  decode into a pointer and treat nil as empty. Refuse both with
+  their own error, not as "EOF" or "every field unset".
+- **Required fields are pointers** (`Timeout *time.Duration`), so
+  missing differs from an explicit zero. `Validate()` dereferences
   and range-checks.
-- **The same goes for the records the CLI produces.** A parsed
-  source row, a fact or a metric that can be missing needs an
-  absence the type can express. In the field, a downstream CLI
-  stored a fund ID as `int`, so `0` meant both "this table has no
-  fund axis" and "this row deliberately names no fund". Its amounts
-  had the same flaw, with a printed dash read as a real `0`. A
-  $13.2M total and a dashed row then landed on one key, which only
-  the absent value could tell apart. Use a pointer (`Fund *int`, which becomes JSON `null`) when
-  there are two states. When the source can also *print* a blank,
-  which is a different claim from omitting the row, use an explicit
-  state type, decide it in one predicate, and have every consumer
-  ask that predicate. The same CLI had blank handling split across
-  mapping, structure and checks, and spent about twenty fixes
-  merging it into one place.
+- **Absent is not zero in produced records either.** A source row,
+  fact or metric that can be missing needs a type that can say so.
+  Downstream, an `int` fund ID meant both "no fund axis" and "names
+  no fund", so a $13.2M total and a dashed row landed on one key. Use
+  a pointer (`Fund *int`, JSON `null`) for two states. When the source
+  can also *print* a blank, a different claim from omitting the row,
+  use an explicit state type decided in one predicate that every
+  consumer asks.
+- **Hand-rolled `Validate()` methods, not struct tags**
+  (`go-playground/validator`). Methods keep the logic in Go beside the
+  struct, show in godoc, and compose through substruct calls.
+- **Validate emitted JSON too.** For JSON another tool consumes,
+  embed a JSON Schema and check the marshaled bytes before writing
+  (marshal, unmarshal into `any`, validate), through one helper for
+  every emitter. It catches a missing or misspelled JSON tag no type
+  check sees; the error names the artifact and the schema.
 
-Prefer hand-rolled `Validate()` methods over struct-tag libraries
-(`go-playground/validator`). The tags move validation out of Go and
-into string literals; the methods keep logic co-located with the
-struct, show up in godoc, and let you compose validation naturally
-via substruct calls.
+Tradeoffs: a few lines per config struct, repaid the first time a
+deployment fails at startup instead of corrupting state.
 
-The same boundary applies on the way out. When the CLI emits JSON
-that something else consumes (a site's config blob, an interchange
-file), publish a JSON Schema for it, embed the schema, and check the
-marshaled bytes against it before writing: marshal, unmarshal into
-`any`, validate. That catches a missing or misspelled JSON tag that
-no Go type check can see, and the error names the artifact and the
-schema ("the page config this build produced does not match
-page.schema.json"). Use one helper for every emitter so the check
-can't be forgotten on the next one.
-
-Tradeoffs: a few lines per config struct. Pays off the first time a
-deployment fails cleanly at startup instead of producing corrupted
-state in hour three.
-
-When not to use: config structs with one scalar field. The ceremony
-doesn't earn its keep until there are 3+ fields.
+When not to use: config structs with one scalar field; it earns its
+keep at three or more.
 
 ## Design
 

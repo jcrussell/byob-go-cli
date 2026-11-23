@@ -16,41 +16,27 @@ revisions:
 
 ## Description
 
-Problem: running `goreleaser release` from a developer laptop works
-but mints a release from unreproducible state (laptop-specific Go
-toolchain, environment variables, possibly uncommitted files). A
-tag-triggered GitHub Action runs from a clean checkout with a pinned
-Go version.
+Problem: `goreleaser release` from a laptop mints a release from
+unreproducible state: a local toolchain, local env, maybe
+uncommitted files.
 
-Idea: `.github/workflows/release.yml` triggers on `v*` tag push.
-Steps:
+Idea: `.github/workflows/release.yml` runs on a `v*` tag push from a
+clean checkout.
 
-1. `actions/checkout` with `fetch-depth: 0` (goreleaser needs full
-   git history for `git describe`).
-2. `actions/setup-go` with `go-version-file: go.mod`, so the release
-   builds with the toolchain the module declares.
-3. `goreleaser/goreleaser-action` running `release --clean`, with
-   goreleaser itself pinned to an exact `version:` (`latest`, or a
-   range like `~> v2`, rebuilds an old tag with whatever shipped
-   since).
+- **Checkout with `fetch-depth: 0`**, since goreleaser needs full
+  history.
+- **`setup-go` with `go-version-file: go.mod`**, so the release uses
+  the toolchain the tagged module declares.
+- **Pin goreleaser to an exact `version:`.** `latest` or `~> v2`
+  rebuilds an old tag with whatever shipped since.
+- **Pin all three actions by commit SHA** (byob-security.5), the same
+  SHAs as CI (byob-security.2).
+- **Secrets:** `GITHUB_TOKEN` is automatic; a Homebrew tap needs a
+  `HOMEBREW_TAP_TOKEN`.
+- **Upload project-specific assets in separate steps** after
+  goreleaser, to the same release. Don't make goreleaser manage them.
 
-Pin all three actions by commit SHA (byob-security.5), with the same
-SHAs as the CI workflow (byob-security.2).
-
-The workflow needs `GITHUB_TOKEN` (automatic) for release creation
-and archive upload, and `HOMEBREW_TAP_TOKEN` (manual secret) if a
-homebrew tap is configured.
-
-Any project-specific release artifacts (e.g. the byob template
-itself exports `.beads/issues.jsonl`) are attached as **separate**
-workflow steps that upload to the same GitHub release after
-goreleaser finishes — don't try to make goreleaser manage them.
-
-Tradeoffs: the workflow is declarative and re-runnable. Go's version
-comes from the tagged `go.mod` and goreleaser's from the YAML, so an
-old release tag rebuilt months later still uses its original
-toolchain. Only caveat: a tag
-accidentally pushed triggers a publish. Use a release branch
+Tradeoffs: an accidentally pushed tag publishes; use a release branch
 convention if that's a concern.
 
 ## Design

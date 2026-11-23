@@ -11,33 +11,21 @@ labels:
 
 ## Description
 
-Problem: hand-written man pages and Markdown docs drift out of sync the
-moment you add a flag or rename a subcommand. Users read stale examples
-and file bugs. Maintaining a docs site that mirrors your CLI is a
-second job.
+Problem: hand-written man pages and Markdown docs drift the moment a
+flag is added or a subcommand renamed.
 
-Idea: the `github.com/spf13/cobra/doc` package walks your cobra tree and
-emits documentation in several formats: Markdown (`GenMarkdownTree`), man
-pages (`GenManTree`), reStructuredText (`GenRestTree`), and YAML
-(`GenYamlTree`). Point it at your root command and it produces one
-document per subcommand, with Usage, Flags, Inherited Flags, Examples,
-and See-Also cross-links. Hook it up as a `go generate` target or a
-CI step so the docs site is rebuilt on every change.
+Idea: generate reference docs from the cobra tree with
+`github.com/spf13/cobra/doc` (Markdown, man, reStructuredText, YAML),
+one page per subcommand. Run it as a `go generate` target or CI step.
+Each command's `Short`, `Long` and `Example` become the doc body, so
+writing them well improves both `--help` and the published docs.
 
-Your help text becomes the authoritative source: the `Short`, `Long`, and
-`Example` fields you fill in on each command are the doc body. Writing
-them well is now doubly rewarded — better `--help` output *and* better
-published docs.
+Tradeoffs: no free-form structure in the reference. Write any
+narrative tutorial as a separate hand-maintained page and keep the
+generated reference authoritative.
 
-Tradeoffs: you lose free-form prose structure in the docs — everything is
-generated from command help. For most tools that's a feature, not a bug.
-If you need a narrative tutorial alongside the reference, write that as a
-separate hand-maintained page and keep the generated reference
-authoritative.
-
-When not to use: single-command tools where `--help` is already enough.
-Also skip if you've deliberately chosen a docs style (storybook, walkthrough)
-that doesn't map to one-page-per-command.
+When not to use: single-command tools where `--help` suffices, or a
+docs style that doesn't map to one page per command.
 
 ## Design
 

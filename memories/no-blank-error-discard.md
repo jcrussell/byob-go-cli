@@ -2,9 +2,8 @@
 key: no-blank-error-discard
 ---
 
-Don't write `_ = err` or `_, _ = io.Copy(dst, src)` to silence an
-error. Either handle it (return, log, fall back), or annotate the
-discard with a comment explaining why the error is provably safe to
-ignore: `_ = f.Close() // best-effort close on read-only file`.
-Silent discards are how production bugs hide in plain sight — every
-one is either a missed return path or worth one line of justification.
+Don't silence an error with `_ = err` or `_, _ = io.Copy(dst, src)`.
+Handle it (return, log, fall back) or comment why ignoring it is
+provably safe: `_ = f.Close() // best-effort close on read-only
+file`. Every silent discard is a missed return path or owes one line
+of justification.

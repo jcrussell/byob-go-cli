@@ -11,40 +11,28 @@ labels:
 
 ## Description
 
-Problem: `go build` + `go test` + `go install` works for single-file
-demos. Real tools want `make build`, `make test`, `make lint`,
-`make clean` plus a way to invoke the release pipeline locally
-(dry-run an archive build). A shell script works; a Makefile works
-better for target dependencies and partial rebuilds.
+Problem: real tools need build, test, lint, clean and a local
+dry-run of the release pipeline, and a shell script handles target
+dependencies worse than make.
 
-Idea: the Makefile owns every dev entrypoint. Targets:
+Idea: the Makefile owns every dev entrypoint.
 
-- `build` — host binary at `./bin/mytool` with ldflags (byob-release.1)
-  and reproducibility flags (byob-release.6).
-- `install` — `go install` with the same flags.
-- `test` — `go test -race ./...`.
-- `lint` — `golangci-lint run` (when configured).
-- `clean` — remove `bin/` and cached artifacts.
-- `release` — shell out to `goreleaser release --clean` (byob-release.4).
-- `snapshot` — `goreleaser build --snapshot --clean` for local
-  dry-run of the cross-compile matrix.
+- **Targets:** `build` (`./bin/mytool` with ldflags, byob-release.1,
+  and reproducibility flags, byob-release.6), `install`, `test`
+  (`-race`), `lint`, `clean`, `release` (goreleaser,
+  byob-release.4), and `snapshot` for a local cross-compile dry-run.
+- **Compute version, commit and date once** from `git describe
+  --tags --always --dirty` and export them as `LDFLAGS`.
+- **Dev and release version strings differ on purpose.** `make
+  build` on a dirty post-tag tree stamps `v1.0.0-5-g1234567-dirty`;
+  goreleaser on the tag stamps `1.0.0`. What holds is that every
+  binary stamps its own provenance via ldflags on
+  `internal/<bin>cmd/build`.
+- **The cross-compile matrix is goreleaser's**, not the Makefile's.
 
-Version / commit / date are computed once at the top of the Makefile
-from `git describe --tags --always --dirty` and exported as
-`LDFLAGS`. The Makefile injects that string into dev builds;
-goreleaser (byob-release.4) computes its own `{{.Version}}` from the
-release tag and injects that into release builds. The two strings
-are intentionally different: `make build` on a post-tag or dirty
-tree produces `v1.0.0-5-g1234567-dirty`, while goreleaser on the
-same tag produces `1.0.0`. The invariant worth preserving is not
-"same string" but "every binary stamps its own version via ldflags
-on `internal/<bin>cmd/build`" — so `mytool version` always reports
-the build's own provenance regardless of which path built it.
-
-Tradeoffs: Makefile syntax is finicky (tab indentation, recursive
-expansion, `.PHONY` discipline). The payoff is a muscle-memory
-entrypoint every Go developer already uses. Alternative: a
-`task`/`just`/`mage` file — each less standard than Makefile.
+Tradeoffs: Makefile syntax is finicky (tabs, recursive expansion,
+`.PHONY`), but every Go developer already types `make`;
+`task`/`just`/`mage` are less standard.
 
 ## Design
 

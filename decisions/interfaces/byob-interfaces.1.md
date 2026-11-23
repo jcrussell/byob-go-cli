@@ -11,28 +11,21 @@ labels:
 
 ## Description
 
-Problem: commands that depend on concrete types can't be tested without
-mocking deep internals, and they can't be extended to a second backend
+Problem: commands that depend on concrete types can't be tested
+without mocking deep internals, and can't take a second backend
 without editing the command.
 
-Idea: define interfaces in the *consumer* package, narrow to what the
-consumer actually uses. Concrete implementations live elsewhere and
-satisfy the interface structurally. "Accept interfaces, return
-structs" — at every package seam that matters.
+Idea: define interfaces in the consumer package, narrowed to what
+the consumer uses; implementations elsewhere satisfy them
+structurally. Common seams:
 
-Common seams:
-- `Store` — commands use `List`, `Get`, `Save`; implementations are
-  sqlite, postgres, in-memory.
-- `Prompter` — commands use `Confirm`, `Select`; implementations are
-  live (stdin-reading) and fake (scripted replies).
-- `Backend` — commands use `Create`, `Destroy`; implementations are
-  libvirt, proxmox, ...
+- `Store`: `List`, `Get`, `Save`; sqlite, postgres, in-memory.
+- `Prompter`: `Confirm`, `Select`; live and scripted fake.
+- `Backend`: `Create`, `Destroy`; libvirt, proxmox, ...
 
-Tradeoffs: slightly more types. Huge payoff the first time you add a
-second backend or write a test that needs a fake. Known limit: when
-one shared interface grows genuinely wide anyway (a 20-method store
-used across many commands), per-consumer interfaces stop paying — see
-byob-testing.5 for the fake pattern that scales there.
+Tradeoffs: a few more types. When one shared interface is genuinely
+wide (a 20-method store used by many commands), per-consumer
+interfaces stop paying; see byob-testing.5 for the fake that scales.
 
 ## Design
 

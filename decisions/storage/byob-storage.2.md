@@ -17,28 +17,20 @@ revisions:
 
 ## Description
 
-Problem: a single fused URL like `DATABASE_URL=sqlite:///path.db` or
-`postgres://user:pass@host/db` seems tidy but re-invents URL parsing
-in user code. sqlite file paths have hairy edge cases (`:memory:`,
-`file:...?mode=memory&cache=shared`, relative vs absolute). Postgres
-DSNs can be URL-form or libpq keyword-form. MySQL uses its own
-`user:pass@tcp(...)` format. Scheme-dispatch code drifts into a full
-parser as users hit edge cases.
+Problem: a fused URL (`DATABASE_URL=sqlite:///path.db`) re-invents
+URL parsing in user code. sqlite paths (`:memory:`, `file:` URIs,
+relative paths), libpq keyword DSNs and MySQL's `tcp(...)` form all
+push scheme-dispatch code toward a full parser.
 
-Idea: match stdlib `sql.Open(driver, dsn)` directly. Config exposes
-two fields — `Driver string` and `DSN string` — populated from env
-vars (`DB_DRIVER`, `DB_DSN`) or TOML keys. The storage factory reads
-them, calls `sql.Open`, and dispatches to the per-backend constructor.
-Each driver parses its own DSN in whatever format it prefers; byob
-code never touches string-level parsing. The one exception is
-sqlite, whose DSN is a bare path: `Open` appends the pragmas it owns
-and refuses a `?` in the path (byob-storage.1).
+Idea: mirror `sql.Open(driver, dsn)`. Config has two fields,
+`Driver` and `DSN`, from env (`DB_DRIVER`, `DB_DSN`) or TOML. The
+factory dispatches on `Driver` and each driver parses its own DSN.
+The sqlite DSN is a bare path: `Open` appends the pragmas it owns
+and refuses a `?` (byob-storage.1).
 
-Tradeoffs: users set two env vars / TOML keys instead of one URL. In
-return: no scheme bikeshedding, no re-parsing edge cases, and the
-factory code is five lines. If a user really wants URL convenience
-later, a tiny `ParseURL(s) (driver, dsn string, error)` helper can be
-added on top without changing the core config shape.
+Tradeoffs: users set two values instead of one. A
+`ParseURL(s) (driver, dsn string, error)` helper can be layered on
+later without changing the config shape.
 
 ## Design
 

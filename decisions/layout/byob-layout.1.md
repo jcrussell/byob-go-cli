@@ -16,38 +16,33 @@ revisions:
 
 ## Description
 
-Problem: fat `main.go` files accrue flag parsing, business logic, and error
-handling. Single-package `cmd/` trees force circular-import gymnastics when
-commands want to share helpers.
+Problem: fat `main.go` files accrue flag parsing, business logic and
+error handling. A single-package `cmd/` tree forces circular-import
+gymnastics when commands share helpers.
 
-Idea: a conventional three-tier layout.
-- `cmd/<bin>/main.go` — ~20 lines. Build the factory and root ctx,
+Idea: three tiers.
+
+- `cmd/<bin>/main.go`: ~20 lines. Build the factory and root ctx,
   then `os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))`.
-- `internal/<bin>cmd/cmd.go` — process-global wiring that outgrows
-  `main` (factory construction, profile flag, build info).
-  Error-type → exit-code mapping lives in `cmdutil.Run`
-  (byob-errors.1), not here.
-- `pkg/cmd/root/root.go` — root cobra command, groups, aggregates features.
-- `pkg/cmd/<feature>/<feature>.go` — one NewCmdXxx per feature, each with
-  its own `_test.go`.
+- `internal/<bin>cmd/cmd.go`: process-global wiring that outgrows
+  `main` (factory construction, profile flag, build info). The
+  exit-code mapping lives in `cmdutil.Run` (byob-errors.1), not here.
+- `pkg/cmd/root/root.go`: the root cobra command and its groups.
+- `pkg/cmd/<feature>/<feature>.go`: one `NewCmdXxx` per feature, each
+  with its own `_test.go`. A new feature is a new package plus one
+  import line in `root.go`.
 
-Adding a new feature is a self-contained PR: new package under `pkg/cmd/`,
-one import line in `root.go`.
-
-Dependencies point down: `pkg/cmd/*` may import `internal/*`, never the
-reverse. A domain package under `internal/` that imports `pkg/cmdutil`
-to reach one small helper (an error hint, a repo-layout path, a
-pluralizer, the atomic-write helper) has made the domain depend on the
-CLI. Give each such helper its own leaf package under `internal/`
-(`internal/hint` for byob-errors.2's `ErrHint`), and keep in
-`pkg/cmdutil` only what is the CLI's: the Factory, `Run`,
-`FlagError`, `ErrSilent`, `ErrCancel`, `ErrNoResults`,
-`ExitCodeError`. The atomic-write helper is the usual straggler:
-domain writers need it, so if it stays in `cmdutil` the first
-package that writes a file drags the dependency back.
-`internal/<bin>cmd` is the one `internal/` package that legitimately
-imports `cmdutil` (it builds the Factory that `main` hands to the
-root command), so leave it out of the check:
+Dependencies point down: `pkg/cmd/*` may import `internal/*`, never
+the reverse. A domain package that imports `pkg/cmdutil` for one
+small helper (an error hint, a layout path, a pluralizer, the
+atomic-write helper) makes the domain depend on the CLI. Give each
+such helper a leaf package under `internal/` (`internal/hint` for
+byob-errors.2's `ErrHint`). Keep in `pkg/cmdutil` only the CLI's
+own: the Factory, `Run`, `FlagError`, `ErrSilent`, `ErrCancel`,
+`ErrNoResults`, `ExitCodeError`. The atomic-write helper is the usual
+straggler: left in `cmdutil`, the first package that writes a file
+drags the dependency back. `internal/<bin>cmd` builds the Factory,
+so it alone may import `cmdutil`; leave it out of the check:
 
 ```
 # lists domain packages that reach pkg/cmdutil (diagnostic, not a gate)
@@ -56,8 +51,8 @@ for p in $(go list ./internal/... | grep -v '/<bin>cmd$'); do
 done
 ```
 
-Tradeoffs: more directories than a flat layout. The flat layout dies around
-5 commands; this scales to 50.
+Tradeoffs: more directories than a flat layout, which dies around 5
+commands; this scales to 50.
 
 ## Design
 

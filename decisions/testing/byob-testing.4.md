@@ -15,57 +15,31 @@ revisions:
 
 ## Description
 
-Problem: tests deferred to "I'll add them once the feature works"
-rarely arrive in the same shape, and often don't arrive at all. The
-implementation hardens around an untestable surface — package-level
-state, awkward signatures, hidden side effects — and the eventual test
-backfill either reshapes the production code under pressure or settles
-for the few assertions the existing API happens to permit. Either
-way, the suite becomes a partial witness of the codebase rather than a
-definition of its behaviour.
+Problem: tests deferred until "the feature works" arrive late or not
+at all, and the code hardens around an untestable surface: package
+state, awkward signatures, hidden side effects.
 
-Idea: every meaningful change ships with its tests in the same commit
-(or in the immediately preceding commit, if the workflow is test-first).
-The byob command shape is built to make this cheap: the `runF`
-injection hook on the Options struct (byob-command-shape.1) lets the
-test construct an Options literal and call `runF` directly, without
-invoking cobra. There is no "I'll add tests once the command is wired
-up" excuse, because the testable boundary exists from line one.
+Idea: every meaningful change ships with its tests in the same commit,
+or in the commit just before it.
 
-The cadence in practice:
+- **Start from `runF`** (byob-command-shape.1). Sketch the Options
+  struct and `runF`, test `runF` directly, implement until it passes,
+  then add the `NewCmdXxx` wrapper and one `cmd.Execute()`
+  integration test. Testing and implementing may swap order; the diff
+  always holds both.
+- **Gate every commit** on `make test` and `make lint`
+  (byob-release.9).
+- **The gate must be able to stop the commit.** In
+  `make test | tail -1 && git commit`, the pipeline's status is
+  `tail`'s, so a red suite commits. Use `set -o pipefail`, or don't
+  pipe a gate.
 
-1. Sketch the Options struct and the `runF` signature.
-2. Write the first test against `runF` (often a failing one).
-3. Implement `runF` until the test passes.
-4. Add the cobra wrapper (`NewCmdXxx`) and a single integration test
-   that exercises the full path through `cmd.Execute()`.
-5. Run `make test` (and `make lint`, per byob-release.9 — same
-   pre-commit gate, both checks) before the commit lands.
+Tradeoffs: naming Options and `runF` before the implementation can
+feel premature, and the API may change after the test exists. That
+friction surfaces shape problems at design time.
 
-This is not dogmatic TDD — the order of steps 2 and 3 can flip, and it
-often does. The non-negotiable is that step 5 runs every time, and
-that the diff under review always contains both production code and
-tests.
-
-Step 5 has to be able to stop the commit. Agents chain the gate and
-the commit in one shell line and pipe the noise away:
-`make test | tail -1 && git commit ...`. A pipeline's status is its
-last command's, so `tail` succeeds and the commit lands on a red
-suite. Run the chain under `set -o pipefail`, or don't pipe a gate
-at all.
-
-Tradeoffs: upfront friction. Naming an Options struct and a `runF`
-before the implementation is fully sketched can feel premature, and
-sometimes the API does change after the test is written. That's a
-feature: the friction surfaces shape problems at design time, not
-after the code has solidified. The cost is small for byob-shaped
-commands because the boilerplate is mechanical (byob-command-shape.1
-walks through it).
-
-When not to use: spikes and throwaway experiments — but mark them as
-such, branch them, and don't merge them. The "I'm just exploring"
-exemption decays into "this is production code with no tests" faster
-than expected.
+When not to use: spikes and experiments, kept on a branch and never
+merged.
 
 ## Design
 
@@ -105,10 +79,8 @@ func TestListRunTSV(t *testing.T) {
 // 5. make test before commit.
 ```
 
-The `runF` field on Options is what makes step 2 cheap. Without it,
-every test would route through cobra (`cmd.Execute()`), which is fine
-for the integration test in step 4 but heavyweight for the unit tests
-in step 2.
+The `runF` field keeps step 2 off cobra; `cmd.Execute()` is for
+step 4's one integration test.
 
 Step 5 as a one-liner:
 

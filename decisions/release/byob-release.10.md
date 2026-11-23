@@ -12,48 +12,30 @@ labels:
 
 ## Description
 
-Problem: every direct dependency is a permanent maintenance commitment
-— security updates, breaking changes, transitive bloat, the risk that
-an upstream goes unmaintained. The Go standard library covers most of
-what a CLI needs (`net/http`, `encoding/json`, `os/exec`, `log/slog`,
-`database/sql`, `context`, `flag`/`pflag`), and the gap between
-"writing it myself with stdlib" and "pulling a wrapper library" is
-usually a hundred lines that the wrapper would have written anyway —
-but without the wrapper's API surface, version pinning, and
-supply-chain risk.
+Problem: every direct dependency is a permanent commitment to
+security updates, breaking changes, transitive bloat and upstream
+abandonment. The stdlib covers most of a CLI, and the gap a wrapper
+fills is usually a hundred lines.
 
-Idea: the default is the standard library. Reach for an external
-dependency only when the stdlib is genuinely insufficient *and* the
-dep itself follows pure-Go discipline (byob-release.8). The two
-decisions stack: byob-release.8 is the floor any accepted dep must
-clear (pure-Go); this decision is the prior question of whether to
-take a dep at all. The blessed exceptions byob ships are:
+Idea: default to the standard library. Take a dep only when the
+stdlib is genuinely insufficient *and* the dep is pure-Go
+(byob-release.8, the floor any dep must clear).
 
-- `github.com/spf13/cobra` — the CLI command tree (byob-command-shape).
-  Stdlib `flag` doesn't do subcommand trees.
-- `github.com/google/go-cmp` — non-trivial test diffs
-  (byob-testing.2). Stdlib `reflect.DeepEqual` returns a boolean with
-  no diff.
-- `modernc.org/sqlite` — pure-Go SQLite driver (byob-release.8). No
-  stdlib equivalent.
-- `github.com/goreleaser/goreleaser` — release matrix (build-time
-  only, not a runtime dep) (byob-release.4).
+- **Blessed exceptions**, each with its own decision:
+  `spf13/cobra` (subcommand trees, byob-command-shape),
+  `google/go-cmp` (test diffs, byob-testing.2), `modernc.org/sqlite`
+  (byob-release.8), and goreleaser (build-time only,
+  byob-release.4).
+- **Vet a new dep:** could a small stdlib helper do it? Is it
+  pure-Go (else stop)? Is it stdlib-first itself? Which decision
+  justifies it?
+- **A new dep lands with its decision bead** in the same PR.
 
-Each exception has a decision bead that justifies it. A new dependency
-proposal needs the same form: name the stdlib API it replaces, explain
-why that API is insufficient *for this CLI*, and confirm the dep is
-pure-Go.
+Tradeoffs: writing it yourself is slower than `go get`; the payoff
+is a smaller `go.sum` and a codebase that survives upstream churn.
 
-Tradeoffs: writing it yourself takes longer than `go get` and pasting
-a snippet from the README. The payoff is a smaller `go.sum`, faster
-builds, fewer security-advisory false alarms, and a codebase that
-survives upstream churn. For a CLI whose lifetime is measured in
-years, the math favors stdlib-first by a wide margin.
-
-When not to use: prototypes and spikes. If you're sketching to learn
-whether an idea works at all, grab the dep. Before the prototype
-becomes the real thing, re-evaluate every dep against the stdlib-first
-test below.
+When not to use: prototypes and spikes. Re-vet every dep before the
+prototype becomes the real thing.
 
 ## Design
 

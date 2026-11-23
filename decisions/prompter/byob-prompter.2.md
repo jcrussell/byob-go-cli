@@ -21,67 +21,41 @@ revisions:
 
 ## Description
 
-Problem: every prompt library has trade-offs. `AlecAivazis/survey/v2`
-is in maintenance mode; `charmbracelet/huh` is actively maintained
-and pretty; raw `bubbletea` is too low-level to be a prompter. A
-stdlib-only live prompter is doable (~120 lines + `golang.org/x/term`
-for no-echo passwords) but ships an underwhelming Select/MultiSelect
-UX compared to an arrow-key picker.
+Problem: `AlecAivazis/survey/v2` is in maintenance mode, raw
+`bubbletea` is too low-level for a prompter, and a stdlib-only
+prompter (~120 lines plus `golang.org/x/term`) has a weak
+Select/MultiSelect without an arrow-key picker.
 
-Idea: ship huh as the default `prompt.NewLive` impl —
-`charm.land/huh/v2` (v2.0.3+), riding the charm v2 stack
-(`charm.land/bubbletea/v2` + `lipgloss/v2`).
-It covers Confirm / Input / Password / Select / MultiSelect with a
-consistent TTY UX, degrades deterministically when stdin isn't a
-terminal (coordinated with byob-prompter.3's `ErrNotTTY` sentinel), and
-is actively maintained by a team that ships other CLI-adjacent
-libraries.
+Idea: ship `charm.land/huh/v2` (v2.0.3+, on the
+`charm.land/bubbletea/v2` and `lipgloss/v2` stack) as
+`prompt.NewLive`. It covers all five methods with a consistent TTY
+UX and is actively maintained; the narrow interface
+(byob-prompter.1) keeps its types away from callers.
 
-Because the Prompter is a narrow interface (byob-prompter.1), huh's types
-never leak to callers; swapping the impl later is mechanical.
+- **Run every field through `Form.RunWithContext(ctx)`.** It wires
+  ctx into bubbletea, so cancellation tears the prompt down with no
+  goroutine-plus-select and no leak. `huh.Run(field)` has no ctx
+  variant; wrap the field as `huh.NewForm(huh.NewGroup(field))`.
+- **Check `ctx.Err()` first.** huh reports parent-context
+  cancellation as `huh.ErrTimeout`.
+- **Map `huh.ErrUserAborted` (Ctrl-C) to exit 130**
+  (`&cmdutil.ExitCodeError{Code: 130}`). In raw mode Ctrl-C is a
+  keystroke, so the root ctx never cancels. Not `ErrCancel`, which
+  exits 0 under byob-errors.1's Policy B: only an explicit "no"
+  declines. Esc does not abort.
+- **Keep `github.com/charmbracelet/...` out of `go.mod`.** Go treats
+  the v1 module as a separate module, so a stray v1 import doesn't
+  conflict; it silently compiles a second rendering stack.
 
-Tradeoffs:
-
-- **Transitive dep weight.** huh pulls bubbletea + lipgloss. Against
-  byob-release.8's pure-Go minimalism the UX win is worth the weight,
-  but it IS a meaningful ask — flag it explicitly in `go.mod`
-  review.
-- **Known risk: API churn.** Charmbracelet's ecosystem has shipped
-  breaking changes across minor/major revisions more than once.
-  The narrow interface insulates callers, but the `live` impl in
-  this file will need rework on those bumps. Treat the `huh` pin
-  in `go.mod` as a conscious version choice, not a floating
-  dependency, and expect to spend time on updates.
-- **Cancellation is native, but the error mapping has teeth.**
-  `Form.RunWithContext(ctx)` wires the context straight into
-  bubbletea (`tea.WithContext`), so cancellation tears the prompt
-  down — no goroutine-select workaround, no leak. Two catches:
-  huh reports parent-context cancellation as `huh.ErrTimeout` (it
-  funnels through the same program-killed path as `WithTimeout`),
-  so check `ctx.Err()` first and return that; and Ctrl-C returns
-  `huh.ErrUserAborted` (Esc does not abort). In raw mode Ctrl-C is a keystroke,
-  not a SIGINT, so the root ctx never cancels; map the abort to an
-  interrupt (`&cmdutil.ExitCodeError{Code: 130}`), not `ErrCancel`,
-  which exits 0 under byob-errors.1's Policy B. Only an explicit
-  "no" declines. The single-field convenience
-  `huh.Run(field)` has no ctx variant; wrap the field as
-  `huh.NewForm(huh.NewGroup(field))` to reach `RunWithContext`.
-  (Edge: under `TERM=dumb` huh auto-switches to accessible mode,
-  which never wires the ctx in — byob-prompter.3's TTY gate makes
-  that path near-unreachable, but it exists.)
-- **Import-path trap.** The v2 modules live under the `charm.land`
-  vanity path, not `github.com/charmbracelet/...`, and Go's
-  semantic import versioning treats the old `github.com` v1 module
-  as a *separate module* — an accidental v1 import alongside the
-  v2 stack doesn't conflict, it silently compiles **both**
-  rendering stacks into the binary. Watch for the `github.com`
-  path in `go.mod` review.
-- **Fallback if the above risks bite.** Switch to a stdlib-only
-  impl (`bufio.Scanner` + `golang.org/x/term` for no-echo
-  passwords; verified in the field: 5 methods, losing only the
-  arrow-key Select UX) or `AlecAivazis/survey/v2` (stable API,
-  maintenance-mode but functional). Both satisfy the same
-  `Prompter` interface.
+Tradeoffs: huh pulls in bubbletea and lipgloss, a real ask against
+byob-release.8's pure-Go minimalism; flag it in `go.mod` review.
+Charm has shipped breaking changes more than once, so pin huh
+deliberately and expect the live impl to need rework on bumps. Under
+`TERM=dumb` huh's accessible mode never wires ctx in;
+byob-prompter.3's TTY gate makes that path near-unreachable. If the
+risks bite, fall back to a stdlib impl (`bufio.Scanner` plus
+`golang.org/x/term`, losing only the arrow-key Select) or survey/v2;
+both satisfy the same interface.
 
 ## Design
 

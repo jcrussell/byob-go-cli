@@ -15,26 +15,24 @@ revisions:
 
 ## Description
 
-Problem: a `list` command that prints a pretty ANSI table breaks every
-pipeline. A `list` command that prints tab-separated values is unreadable in
-a terminal. Users want both, and `--output=plain` is a clumsy workaround.
+Problem: a pretty ANSI table breaks every pipeline; tab-separated
+values are unreadable in a terminal. `--output=plain` is a clumsy
+workaround.
 
-Idea: one table printer, two render paths. On `Render()`, branch on
-`IsStdoutTTY()`. TTY path: colored headers, auto-width columns, fuzzy
-timestamps ("2h ago"). Non-TTY path: tab-separated columns, RFC3339
-timestamps, no color. Users never pass a flag; the tool does the right thing
-based on where stdout points.
+Idea: one table printer, two render paths, chosen by
+`IsStdoutTTY()` in `Render()`. No flag.
 
-Measure, pad, and truncate cells by rune, never by byte.
-`len("José")` is 5, so byte-width padding misaligns every column
-after a non-ASCII cell, and a byte-index cut like `s[:w-1] + "…"`
-can split a multi-byte character into invalid UTF-8.
-One shared truncate helper keeps every panel and table on the same
-rule. Runes are still not display cells (wide CJK, combining marks);
-if those matter, measure with a display-width library instead.
+- **TTY:** colored headers, auto-width columns, fuzzy timestamps
+  ("2h ago").
+- **Non-TTY:** tab-separated columns, RFC3339 timestamps, no color.
+- **Measure, pad and truncate by rune, never byte.** `len("José")` is
+  5, so byte padding misaligns every later column, and `s[:w-1] +
+  "…"` can split a character into invalid UTF-8. Use one shared
+  truncate helper. Runes still aren't display cells; if wide CJK or
+  combining marks matter, use a display-width library.
 
-Tradeoffs: authors must remember timestamps, widths, and colors diverge
-between paths. Push the divergence into the printer; commands stay simple.
+Tradeoffs: timestamps, widths and colors diverge between paths. Keep
+that divergence in the printer so commands stay simple.
 
 ## Design
 

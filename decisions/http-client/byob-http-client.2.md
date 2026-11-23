@@ -17,51 +17,35 @@ revisions:
 
 ## Description
 
-Problem: `http.DefaultClient` has no timeouts — a hung TCP handshake
-hangs forever regardless of `ctx.Done()`. A separately configured
-client shared across commands avoids this, but constructing it
-eagerly in `main()` costs time for commands that never make a
-request.
+Problem: `http.DefaultClient` has no timeouts, so a hung TCP
+handshake hangs forever regardless of `ctx.Done()`. Building a
+tuned client eagerly in `main()` costs every command that never
+makes a request.
 
-Idea: put the client construction behind a lazy closure on the
-Factory (byob-factory-di.1, byob-config.3). `f.HTTPClient() (*http.Client,
-error)`; `sync.OnceValues` caches the result (two-return, so
-`OnceValues`, not `OnceValue`). The client itself
-wraps a `*http.Transport` with explicit timeouts — `DialContext`,
-`TLSHandshakeTimeout`, `ResponseHeaderTimeout`,
-`ExpectContinueTimeout`, `IdleConnTimeout` — rather than relying on
-`DefaultTransport` (which has some, but not `ResponseHeaderTimeout`).
-Per-request cancellation still flows through `ctx`, but the transport
-timeouts catch cases where ctx alone can't (network-level hangs
-during handshake).
+Idea:
 
-Gzip: do **not** set `Accept-Encoding` manually on outgoing requests.
-stdlib's `http.Transport.DisableCompression` defaults to false, which
-means the transport auto-sets `Accept-Encoding: gzip` and
-auto-decompresses response bodies — you get transparent gzip for
-free. Setting the header explicitly disables the auto-decompress
-path and you'll read a compressed body as if it were plain text.
+- **Lazy on the Factory.** `f.HTTPClient() (*http.Client, error)`
+  behind `sync.OnceValues` (byob-factory-di.1, byob-config.3).
+- **Explicit transport timeouts.** Set `DialContext`,
+  `TLSHandshakeTimeout`, `ResponseHeaderTimeout`,
+  `ExpectContinueTimeout` and `IdleConnTimeout`; `DefaultTransport`
+  lacks `ResponseHeaderTimeout`. They catch network hangs `ctx`
+  can't. Leave client-wide `Timeout` at 0 so streaming downloads
+  and uploads aren't killed mid-transfer; bound total time with
+  per-request `ctx`.
+- **Never set `Accept-Encoding` yourself.** The transport adds
+  `gzip` and decompresses for you; setting the header disables
+  auto-decompression and you read compressed bytes as text.
+- **Cap every untrusted body read**, or a multi-GB body OOMs the
+  client. Use `http.MaxBytesReader` or a `ReadAllLimit` helper (in a
+  small dependency-free package) that reads `max+1` bytes and
+  returns `ErrBodyTooLarge`, never the partial body. Never
+  `io.ReadAll(io.LimitReader(r, max))`: it truncates with a nil
+  error, so the body fails to parse far from the cause or gets
+  cached as a good entry. Pick the ceiling per call site.
 
-Response-body size limits: callers reading untrusted response bodies
-must cap the read. A malicious or buggy endpoint returning a multi-GB
-body can OOM the client otherwise. `http.MaxBytesReader(nil,
-resp.Body, maxBytes)` works and fails loudly with
-`*http.MaxBytesError`. Bare `io.ReadAll(io.LimitReader(r, max))`
-does **not**: `LimitReader` returns a clean EOF at exactly `max`
-bytes, so an oversized body comes back truncated with a nil error,
-indistinguishable from a complete one. It then fails to parse with an
-opaque error far from the cause, or is written to a response cache as
-a good entry and served as a fresh hit until the TTL runs out. Put
-one `ReadAllLimit` helper in a small dependency-free package that
-reads `max+1` bytes and returns `ErrBodyTooLarge` on overflow, never
-the partial body, and use it at every read site. Pick a ceiling per
-call site — no single default fits both "paginated list of items"
-and "fetch artifact binary".
-
-Tradeoffs: a private transport means the client isn't equivalent to
-`http.DefaultClient` — users who grab the client for ad-hoc scripts
-get different timeout behavior than stdlib. That's the point, but
-worth a docstring.
+Tradeoffs: the client behaves differently from `http.DefaultClient`
+for anyone who grabs it for ad-hoc use. Say so in its docstring.
 
 ## Design
 
@@ -104,8 +88,4 @@ func ReadAllLimit(r io.Reader, limit int64) ([]byte, error) {
     return body, nil
 }
 ```
-
-Client-wide `Timeout` stays at 0 deliberately: operations with
-streaming bodies (downloads, large uploads) would otherwise be
-killed mid-transfer. Use `ctx` per-request to bound total time.
 

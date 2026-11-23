@@ -13,36 +13,21 @@ labels:
 ## Description
 
 Problem: `fmt.Sprintf("SELECT * FROM items WHERE name = '%s'", name)`
-with a `name` coming from anywhere user-controlled is the canonical
-SQL-injection vector. It stays a problem even in small CLIs: "name"
-may start as safely-typed config but later get populated from a flag
-value or a parsed file. The only robust fix is making the wrong shape
-syntactically impossible to write.
+is SQL injection whenever `name` is user-controlled, and a value that
+starts as safe config may later come from a flag or a parsed file.
 
-Idea: `database/sql`'s placeholder API is the required form.
-`?` for sqlite and mysql drivers, `$1`/`$2` for postgres. The driver
-substitutes the values at protocol level — they never pass through a
-SQL parser as text. That makes injection impossible by construction.
+Idea: every value goes through `database/sql` placeholders (`?` for
+sqlite and mysql, `$1` for postgres). The driver sends values at
+protocol level, never as SQL text.
 
-The supporting decision byob-storage.1 ("per-backend Store
-implementations; no query builder, no ORM") ties in here: because
-queries are hand-written SQL, the discipline is visible in every
-query method. A code review rule becomes "any `fmt.Sprintf` near a
-SQL string is a bug." Structural linters (`go vet -vettool`,
-`semgrep`) can enforce this pattern if the team wants machine
-backing.
+- **Any `fmt.Sprintf` near a SQL string is a bug.** Queries are
+  hand-written (byob-storage.1), so review sees it; a linter
+  (`semgrep`) can enforce it.
+- **Identifiers can't be placeholders.** When a table or column name
+  must be dynamic, check it against an allowlist (a fixed set, or
+  `^[a-zA-Z_][a-zA-Z0-9_]*$`) and reject anything else.
 
-Identifiers (table names, column names) are the one case placeholders
-don't cover — drivers won't parameterize them. When they must be
-dynamic, validate against an allowlist: either a fixed slice of
-known-good identifiers or a strict regex (`^[a-zA-Z_][a-zA-Z0-9_]*$`).
-Reject anything else.
-
-Tradeoffs: none on the value side. The identifier-allowlist rule is
-the only friction, and it applies to a small fraction of queries.
-
-When not to use: never relax. The template's storage stance
-(byob-storage) assumes placeholder-only queries throughout.
+Tradeoffs: only the identifier allowlist, and few queries need it.
 
 ## Design
 

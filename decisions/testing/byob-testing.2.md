@@ -11,41 +11,26 @@ labels:
 
 ## Description
 
-Problem: `==` and `reflect.DeepEqual` are fine for primitives and small
-structs, but fall over the moment a test wants to ignore a field, treat
-nil and empty slices as equal, normalize a timestamp, or produce a
-useful failure message. Hand-rolling field-by-field asserts grows
-unmaintainable; rolling your own diff producer is its own project.
+Problem: `==` and `reflect.DeepEqual` can't ignore a field, equate nil
+and empty slices, or normalize a timestamp, and they print no diff on
+failure. Field-by-field asserts don't scale.
 
-Idea: depend on `github.com/google/go-cmp/cmp` for non-trivial
-comparisons. `cmp.Diff(want, got, opts...)` returns a directional
-`-want +got` string when values differ — empty when they're equal —
-and the test owns the failure-message wrapper. `cmpopts` (`EquateEmpty`,
-`IgnoreFields`, `IgnoreUnexported`, `SortSlices`, `EquateApproxTime`)
-covers the common need-to-relax-comparison cases without manual
-normalization. `cmp.Comparer` and `cmp.Transformer` hook in custom
-equality without polluting production types with `Equal` methods.
+Idea: use `github.com/google/go-cmp/cmp` for non-trivial comparisons.
 
-Why not testify (`assert.Equal`, `require.Equal`): testify bundles value
-comparison with failure-message generation, locking the assertion shape
-to its API. cmp returns a diff string and lets the test author build
-the message — composes cleanly with table-driven subtests, error
-wrapping, and the `got, want` message ordering the Code Review Comments
-wiki names.
+- **`cmp.Diff(want, got, opts...)`** returns a `-want +got` diff,
+  empty when equal; the test writes its own failure message.
+- **Relax with options, not normalization.** `cmpopts` covers the
+  common cases; `cmp.Comparer` and `cmp.Transformer` add custom
+  equality without `Equal` methods on production types.
+- **Not testify.** `assert.Equal` couples comparison with message
+  generation. cmp's diff string composes with table-driven subtests,
+  error wrapping and `got, want` message order.
 
-Why not `reflect.DeepEqual`: equal-or-not boolean with no diff. Test
-output reads "wanted X, got Y" with a giant struct on each side; the
-diff between them is left to the reader.
+Tradeoffs: a third-party dependency. cmp panics on unexported fields:
+pass `cmpopts.IgnoreUnexported` or keep fixtures to exported shapes.
 
-Tradeoffs: third-party dependency, modest API surface to learn. cmp
-panics on unexported fields by default — call sites either pass
-`cmpopts.IgnoreUnexported` or design fixtures around exported shapes.
-Worth the dep; gh CLI, Kubernetes, and most modern Go test codebases
-ship it.
-
-When not to use: trivial cases — comparing two ints or two strings.
-`if got != "expected" { t.Errorf("Foo() = %q, want %q", got, want) }`
-stays clearer than wrapping in cmp.
+When not to use: comparing two ints or strings, where
+`if got != want` is clearer.
 
 ## Design
 

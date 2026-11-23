@@ -11,42 +11,18 @@ labels:
 
 ## Description
 
-Problem: a constructor like `func newFlag() *FlagError` looks reasonable
-— caller gets the typed value, can read fields directly, no `errors.As`
-round-trip needed. The trap is that callers who assign the result to
-`var err error` get a non-nil interface wrapping a typed-nil pointer
-when the constructor returns `nil`. The classic Go gotcha:
+Problem: a function returning `*FlagError` that returns `nil` gives
+a caller holding `var err error` a non-nil interface wrapping a
+typed-nil pointer, so `err != nil` is always true and the crash
+comes far from the check.
 
-```go
-func newFlag(condition bool) *FlagError {
-    if !condition {
-        return nil  // typed nil pointer
-    }
-    return &FlagError{...}
-}
+Idea: functions that can fail return `error`, never a concrete error
+type, including those whose only failure is one sentinel. Concrete
+types (`FlagError`, `ExitCodeError`, byob-errors.1) are still right
+for the value; callers needing their fields use `errors.As`. The Go
+Code Review Comments and Google Go Style both say so.
 
-var err error = newFlag(false)
-if err != nil { ... }  // ALWAYS true — interface holds (*FlagError)(nil)
-```
-
-Idea: functions that can fail return `error`, not the concrete type.
-Concrete error *types* are still correct and required — byob-errors.1
-explicitly defines `FlagError` and `ExitCodeError` (plus sentinels
-like `ErrSilent` and `ErrCancel`), and the top-level runner uses
-`errors.As` to unwrap them. The rule applies to
-the *signature*: return the interface, instantiate the concrete type
-only for the value being constructed.
-
-Tradeoffs: callers who need type-specific fields call
-`errors.As(err, new(*FlagError))`. That's a one-line round-trip — it's
-the mechanism `errors.As` exists for, and the runner in byob-errors.1
-already uses it. The Code Review Comments wiki ("avoid in-band error
-values") and the Google Go Style decisions ("export error types, return
-error") both name this.
-
-When not to use: never. The typed-nil-in-interface trap has zero upside
-and the failure mode is a runtime nil-pointer dereference hours after
-the apparent error check.
+Tradeoffs: callers wanting fields pay a one-line `errors.As`.
 
 ## Design
 
@@ -76,8 +52,4 @@ if err := validate(opts.Flags); err != nil {
     return err
 }
 ```
-
-Same rule applies to any function whose only failure mode is one
-sentinel: it returns `error` (say, `ErrSilent`), never a concrete
-pointer type.
 

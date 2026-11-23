@@ -3,9 +3,8 @@ key: context-first-param
 ---
 
 `ctx context.Context` is always the first parameter of any function
-that takes one, conventionally named `ctx`, never stored as a struct
-field. Storing ctx on a struct ties every method's cancellation
-lifetime to whoever populated the field, defeats
-`errgroup.WithContext`'s derived-ctx pattern, and tempts closures to
-capture a stale ctx. The byob-lifecycle.1 decision threads ctx
-through every runFunc — this is the underlying rule.
+that takes one, named `ctx`, never stored as a struct field. A stored
+ctx ties every method's cancellation to whoever set the field,
+defeats `errgroup.WithContext`'s derived ctx, and invites closures to
+capture a stale one. This is the rule under byob-lifecycle.1's ctx
+in every runFunc.

@@ -19,78 +19,51 @@ revisions:
 
 ## Description
 
-Problem: package-level globals (config, DB handle, HTTP client) make
-commands hard to test, hide the dependency surface, and force lifecycle
-decisions at init time. At the other extreme, eagerly constructing every
-dependency in `main()` means `mytool --version` and `mytool --help` pay
-the cost of opening a database they never touch.
+Problem: package-level globals (config, DB handle, HTTP client)
+make commands hard to test, hide the dependency surface and force
+lifecycle decisions at init. Eagerly building everything in `main()`
+makes `--help` and `--version` open a database they never touch.
 
-Idea: define a `Factory` struct that holds every cross-cutting
-dependency. Cheap dependencies (IOStreams, prompter) are eager fields.
-Expensive dependencies (config, store, HTTP client) are
-`func() (T, error)` closures — lazily invoked only by commands that
-actually need them. The factory is constructed once in `main()` and
-threaded into every command constructor; no command ever touches a
-global.
+Idea: one `Factory` struct, built once in `main()` and passed to
+every command constructor. No command touches a global.
 
-This gives you three wins in one shape:
-1. **Testability** — swap factory fields for fakes in tests, no globals
-   to reassign.
-2. **Explicit dependency surface** — `grep NewCmdXxx` shows every
-   command's signature and what it touches via `f`.
-3. **Cold-start latency** — `mytool --help` never opens the store
-   because nothing calls `f.Store(ctx)` on the help path.
+- **Cheap dependencies are eager fields** (IOStreams, prompter).
+  **Expensive ones are lazy closures** (config, store, HTTP client),
+  invoked only by commands that need them. Tests swap fields for
+  fakes, `NewCmdXxx` signatures show what each command uses, and
+  `--help` stays instant.
+- **A closure that can block takes the caller's ctx.** Anything that
+  waits on a lock, network or migration (byob-storage.4) is
+  `func(context.Context) (T, error)` from the start; a
+  `func() (T, error)` closure forces the open onto
+  `context.Background()`, so Ctrl-C can't interrupt it. Downstream, a
+  locked-database retry ignored Ctrl-C for its full budget, and
+  threading a context in later touched 29 files. Closures that read
+  memory or a small local file like `Config` keep `func() (T,
+  error)`. The first call's ctx opens the dependency and later calls
+  reuse the result, which is fine with one root context per process
+  (byob-lifecycle.2). The closure takes ctx as an argument and never
+  stores it (see the context-first memory).
+- **Post-parse values are getters.** Values known only after root
+  parses persistent flags (`-v`, a unit or output-mode override)
+  are `func() T` fields, or a `*slog.LevelVar` for log level, wired
+  in the root's `PersistentPreRunE` before any subcommand's Options
+  snapshot them.
+- **The logger is eager but mutable.** It must exist before any lazy
+  closure runs so factory errors have somewhere to go; its level
+  stays adjustable via the shared `LevelVar`.
+- **Pin laziness with a tripwire test.** One `PersistentPreRunE` that
+  resolves config "to be safe" silently reopens the database on
+  `--help`. Root tests build a Factory whose every lazy field calls
+  `t.Error`, run `--help` and `--version`, and assert exit 0. Add
+  each new field to the tripwire factory.
 
-Tradeoffs: callers must remember `f.Store(ctx)` (invoke) rather than
-`f.Store` (field access). One line of boilerplate per command
-constructor. Worth it after the second command.
+Tradeoffs: callers must invoke `f.Store(ctx)`, not read `f.Store`,
+and each constructor carries a line of boilerplate. Worth it after
+the second command.
 
-When not to use: a single-command tool with one dependency. At that
-scale the factory is ceremony; a plain struct literal in `main()` is
-fine.
-
-How it ages (field report from an 18-command CLI): the shape holds
-at 17 factory fields — lazy closures kept `--help`/`--version`
-instant throughout, and no command ever grew a global. Two
-refinements emerge at that scale:
-
-- **Post-parse mutation.** Some cross-cutting values are only known
-  after the root command parses persistent flags (`-v` verbosity, a
-  unit-system or output-mode override). Model these as `func() T`
-  getter fields — or a `*slog.LevelVar` handle for log level — that
-  the root's `PersistentPreRunE` wires *before* any subcommand's
-  Options snapshot them. Commands still read through the factory;
-  nothing re-parses flags.
-- **The eager logger exception.** The logger is the one dependency
-  that's justified eager-but-mutable: it must exist before any lazy
-  closure runs (so factory errors have somewhere to go), while its
-  *level* stays adjustable afterward via the shared `LevelVar`.
-
-**A closure that can block takes the caller's context.** A closure
-with no ctx parameter has to open the database on
-`context.Background()`, so anything the open waits on can't be
-cancelled: a write lock held by another process, a migration, a busy
-retry (byob-storage.4). In the field, a downstream CLI's `Open`
-retried a locked database for its full budget while Ctrl-C did
-nothing, and threading a context into that `Open` touched 29
-files. Its Factory closures still took no ctx and read one stored
-on the Factory, which is the shape this rule replaces. Give every
-closure that can wait a `func(context.Context) (T, error)`
-signature from the start: on a lock, a network or a migration.
-Closures that only read memory, or a small local file like `Config`,
-can keep `func() (T, error)`. The first call's context opens the
-dependency and later calls reuse the result, which is fine because one
-process serves one invocation and so has one root context
-(byob-lifecycle.2). This is still not a context stored in a struct
-(see the context-first memory): the closure receives ctx as an
-argument and never keeps it.
-
-Laziness erodes quietly: one `PersistentPreRunE` that resolves the
-config "to be safe" and `--help` opens the database again, with no
-test going red. Pin it with a tripwire. The root command's tests
-build a Factory in which every lazy field calls `t.Error` when
-invoked, then run `--help` and `--version` and assert exit 0. Add
-the field to the tripwire factory when you add it to the Factory.
+When not to use: a single-command tool with one dependency; a struct
+literal in `main()` is enough.
 
 ## Design
 
@@ -154,19 +127,13 @@ func TestHelpTouchesNoLazyDependencies(t *testing.T) {
 }
 ```
 
-Implement each lazy closure with `sync.OnceValue` / `sync.OnceValues`
-(Go 1.21+), not a hand-rolled `sync.Once` plus captured variables.
-`OnceValues` fits the `func() (T, error)` closures, such as `Config`.
-Its error is sticky: a failed open is not retried on the next call.
-That is almost always right for a factory; a dependency that must
-retry needs its own cache (see byob-storage.1). A ctx-taking closure
-can't use `sync.OnceValues`, which takes a `func() (T, error)`. Use a
-small `onceCtx` helper instead: a mutex plus the cached result. It
-builds with the ctx of the call it is given and keeps only the result,
-never the ctx. It also never caches a ctx error: if the open failed
-because that call was cancelled, the next call tries again. Without
-that rule, a Ctrl-C during the first open would be memoized as
-`context.Canceled` for the life of the process.
+Implement `func() (T, error)` closures with `sync.OnceValues`, not a
+hand-rolled `sync.Once`. Its error is sticky, which is almost always
+right for a factory; a dependency that must retry needs its own cache
+(byob-storage.1). Ctx-taking closures can't use `OnceValues`, so use
+a small `onceCtx`: a mutex plus the cached result, never the ctx. It
+must not cache a ctx error, or a Ctrl-C during the first open is
+memoized as `context.Canceled` for the life of the process.
 
 ```go
 // onceCtx memoizes f's first successful result, or its first

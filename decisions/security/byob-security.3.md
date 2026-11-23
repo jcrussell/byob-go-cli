@@ -16,43 +16,29 @@ revisions:
 
 ## Description
 
-Extends the Release epic (byob-release): the goreleaser workflow that
-already produces archives, checksums, and optional package channels is
-the natural home for attestation artifacts as well.
+Problem: a user who downloads a release binary can't tell what went
+into it or whether your release pipeline built it.
 
-Problem: a user who downloads a release binary has no way to verify
-what's inside it or whether it was actually built by your release
-pipeline. "Supply-chain attestation" asks two questions the release
-artifact should be able to answer: (1) what dependencies went in, and
-(2) was this binary produced by the claimed build.
+Idea: emit attestations from the goreleaser release (byob-release).
 
-Idea: goreleaser has first-class support for both. Add a `sboms:`
-block that invokes `syft` to emit a CycloneDX SBOM per artifact, and
-a `signs:` block that invokes `cosign` in keyless mode — GitHub's
-OIDC token authenticates to Sigstore, so there are no long-lived
-keys to manage. Both SBOM and signature upload as release assets
-alongside the binary and checksum files. cosign's new bundle format
-emits a single JSON per artifact embedding the signature,
-certificate, and Rekor transparency log entry, so there is one
-`.cosign.bundle` file per artifact rather than separate `.sig` and
-`.pem` files. Since cosign v3 (sigstore/cosign-installer v4 installs
-v3.1.4 by default) that format is the default for `sign-blob`, which
-then writes only the `--bundle` path: the old
-`--output-signature`/`--output-certificate` flags are deprecated and
-no longer produce `.sig`/`.pem` files.
+- **SBOM**: a `sboms:` block runs `syft` to emit a CycloneDX SBOM
+  per archive.
+- **Signature**: a `signs:` block runs `cosign` keyless. GitHub's
+  OIDC token authenticates to Sigstore, so there are no long-lived
+  keys; the release workflow needs `id-token: write`.
+- **Sign with `--bundle=${signature}`.** Since cosign v3
+  (sigstore/cosign-installer v4 installs v3.1.4 by default),
+  `sign-blob` writes only the bundle: one `.cosign.bundle` per
+  artifact holding the signature, certificate and Rekor entry. The
+  deprecated `--output-signature`/`--output-certificate` no longer
+  produce `.sig`/`.pem` files.
+- **Consumers verify with `cosign verify-blob --bundle`**, pinning
+  the certificate identity to the workflow that built the binary.
 
-Consumers verify with `cosign verify-blob --certificate-identity
-<workflow-url> --certificate-oidc-issuer https://token.actions.githubusercontent.com
-...`. The workflow URL is a stable string tied to the exact workflow
-file that built the binary.
+Tradeoffs: ~30 seconds per release. Users who don't verify pay
+nothing.
 
-Tradeoffs: adds ~30 seconds to a release. Requires the release
-workflow to have `id-token: write` permission for OIDC. Zero runtime
-cost for users who don't verify — but the option is there for those
-who do (distro packagers, security-conscious fleets).
-
-When not to use: projects that never cut releases. Template targets
-do cut releases (that's what byob-release is about), so this applies.
+When not to use: projects that never cut releases.
 
 ## Design
 

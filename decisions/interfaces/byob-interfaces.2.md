@@ -15,62 +15,40 @@ revisions:
 
 ## Description
 
-Problem: returning an interface type from a constructor hides the concrete
-type's useful methods from callers. Taking a concrete type as a parameter
-ties your function to one implementation and blocks test doubles.
+Problem: returning an interface from a constructor hides the
+concrete type's useful methods. Taking a concrete parameter ties a
+function to one implementation and blocks test doubles.
 
-Idea: reverse those defaults. Function parameters should accept the
-narrowest interface that describes what they actually use (`io.Reader`,
-`fs.FS`, a locally-defined `Lister`). Constructors and factories should
-return concrete types (`*Factory`, `*sqlite.Store`, `*http.Client`).
-Callers that only want the interface view can assign the return value to
-an interface variable themselves.
+Idea: parameters accept the narrowest interface they use
+(`io.Reader`, `fs.FS`, a local `Lister`); constructors return
+concrete types (`*Factory`, `*sqlite.Store`). Callers wanting the
+narrow view assign to an interface variable. With byob-interfaces.1:
+the consumer declares the interface, the producer hands over a
+concrete value that satisfies it.
 
-Complements the "define interfaces in the consumer package" bead: together,
-they say "the consumer declares a narrow interface, and the producer gives
-it a concrete value that happens to satisfy that interface."
+- **Exception:** return an interface when the concrete type is a true
+  implementation detail (`crc32.NewIEEE()` returns `hash.Hash32`).
+- **Unexport audits need a sharper test than a reference count.**
+  Downstream, 28 of 104 symbols an analysis scored as unused outside
+  their package were wrong.
+  - A `package foo_test` file is an external user. The compiler
+    catches this one.
+  - A type in an exported signature is API even if no other package
+    names it. Unexporting it still compiles, but callers can't
+    declare a variable of it. Catch it with revive's
+    `unexported-return` (not in byob-release.7's floor) or a
+    `go/types` pass over exported signatures.
+  - Sentinel errors stay exported: `errors.Is` is the only way to
+    consume one.
+  - `deadcode` marks every exported method of a type ever converted
+    to an interface as reachable. Sweep methods separately by
+    counting `.Name` selector uses in production and test files.
+  - A symbol with no callers at all gets deleted, not unexported,
+    which would only trade revive's `exported` for `unused`.
 
-Exception: return an interface when the concrete type is a true
-implementation detail that should not leak (e.g., `crc32.NewIEEE()` returns
-`hash.Hash32` because the underlying type has no useful public surface).
-
-Tradeoffs: returning concrete types means callers can depend on every
-exported method of that type — which is the goal for structs you own, and
-the downside for types you'd rather keep flexible. When that downside
-matters, return an interface on purpose; don't do it by reflex.
-
-Shrinking an exported surface later (an unexport audit) needs a
-sharper test for "used outside the package" than a reference count.
-In the field, 28 of 104 candidates that an analysis scored as having
-no external use were wrong. The reasons that generalize:
-
-- **A `_test` package is an external user.** Files in
-  `package foo_test` are another package; an analysis that merges
-  them into `foo` scores their symbols as internal-only. The
-  compiler catches this one.
-- **A type in an exported signature is API**, whether or not
-  another package names it. Unexport a function's result type and
-  everything still compiles and passes, but callers can no longer
-  declare a variable of it. The compiler doesn't report it, and
-  byob-release.7's lint floor doesn't enable revive's
-  `unexported-return`, which does; a `go/types` pass over exported
-  signatures catches it too.
-- **A sentinel error is part of every signature that can return
-  it.** `errors.Is` is the only way to consume one, so it stays
-  exported.
-- **`deadcode` can misreport methods as reachable.** Its RTA
-  analysis marks *every* exported method of any type converted to an
-  interface as reachable ("potentially callable via reflection"), so
-  an exported method with zero references reads as used once its
-  type is ever stored in an `any`. Sweep methods separately by
-  counting `.Name` selector uses, in production and test files.
-
-A symbol with no callers at all shouldn't be unexported. That only
-trades revive's `exported` finding for `unused`. Delete it.
-
-When not to use: rare; this is the default posture. Deviate only when a
-concrete return type would encourage coupling to internals the caller
-should not care about.
+Tradeoffs: callers can depend on every exported method of a concrete
+return. Return an interface on purpose when that matters, not by
+reflex.
 
 ## Design
 

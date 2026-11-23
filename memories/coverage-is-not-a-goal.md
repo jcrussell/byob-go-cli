@@ -2,12 +2,10 @@
 key: coverage-is-not-a-goal
 ---
 
-When handed "raise coverage to N%", reframe it before writing
-anything: "which user-visible behaviors are currently unprotected by
-tests?" Then test those behaviors. Never write a test whose sole
-purpose is to move the percentage — no call-and-ignore-the-return, no
-flag-parsing tables that assert nothing about behavior. Every test in
-a plan should be nameable by the behavior it protects ("export emits
-finite values for at least one row"), not the lines it covers.
-Coverage is a lagging indicator of the real goal; treat a low number
-as a prompt to find unprotected behavior, not as the deliverable.
+When handed "raise coverage to N%", reframe it first: which
+user-visible behaviors have no test? Test those. Never write a test
+only to move the percentage (call-and-ignore-the-return, flag-parsing
+tables that assert no behavior). Name every planned test by the
+behavior it protects ("export emits finite values for at least one
+row"), not the lines it covers. Coverage lags the real goal; a low
+number is a prompt to find unprotected behavior, not the deliverable.

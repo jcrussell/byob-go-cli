@@ -12,43 +12,28 @@ labels:
 
 ## Description
 
-Problem: byob-iostreams.3 allocated `ErrOut` to human chatter (progress,
-prompts, warnings). A slog handler wired to the same stream can
-interleave structured log records into "Loading items…" chatter —
-now `2>tool.log` captures garbage and a scripter piping stderr to
-`jq` sees prose mixed with JSON.
+Problem: `ErrOut` carries human chatter (byob-iostreams.3). A slog
+handler on the same stream interleaves log records with "Loading
+items…", so `2>tool.log` captures a mix of prose and records.
 
-Idea: the default log level is `Warn` (byob-logging.3), so in the common
-case logs emit nothing and chatter owns ErrOut by itself. When the
-user passes `-v`/`-vv`/`--log-level`, they've explicitly opted into a
-mixed stream — they know what they asked for. For scripted capture
-of structured output, `--log-format=json` swaps `TextHandler` to
-`JSONHandler`. For full separation, `--log-file=<path>` writes logs
-to a file, leaving ErrOut to chatter alone.
+Idea: if the user hasn't asked for logs, print none.
 
-Rule of thumb: if the user hasn't asked for logs, don't print any.
-Chatter (byob-iostreams.3) is still the primary human channel. Logs are
-machine-parseable opt-in.
+- **Default level `Warn`** (byob-logging.3): logs are normally silent
+  and chatter owns ErrOut. `-v`/`-vv`/`--log-level` opt into a mixed
+  stream.
+- **`--log-format=json`** swaps to `JSONHandler` for scripted
+  capture; **`--log-file=<path>`** sends logs to a file, leaving
+  ErrOut to chatter.
+- **No `--quiet`.** `2>/dev/null`, `--log-file=/dev/null` and the
+  quiet default already cover it. A project that wants one adds a
+  persistent `-q` that sets `IO.ErrOut` to `io.Discard` in
+  `PersistentPreRunE`.
+- **The `--log-file` handle lives for the process**, since every
+  `slog` call needs it. If the tool grows a daemon mode, close it in
+  the root's shutdown hook, not with a `defer` beside the open.
 
-No `--quiet`/`-q` flag. The template deliberately omits one because
-the byob-iostreams.3 / byob-logging.4 combination already gives users three
-orthogonal knobs: `2>/dev/null` silences ErrOut entirely,
-`--log-file=/dev/null` discards logs while keeping chatter, and the
-default (no flags) is already quiet for logs. Adding `--quiet` would
-overlap confusingly with these. Projects that really want one can
-add a persistent `-q` that redirects `IO.ErrOut` to `io.Discard`
-in `PersistentPreRunE` — that's the one-line answer.
-
-Tradeoffs: "quiet by default" means new developers don't see logs
-until they know about `-v`. That's fine — the chatter channel still
-gives them what they need, and `-v` is the standard debugging
-reflex for Unix tools.
-
-The `--log-file` file handle deliberately lives for the process
-lifetime; every `slog` call would need a reference otherwise. A
-short-lived CLI exits and the OS reclaims it. If a tool later grows a
-long-running / daemon mode, wire the close into the root command's
-shutdown hook rather than deferring it next to the open.
+Tradeoffs: new developers see no logs until they learn `-v`, which
+is the standard Unix reflex anyway.
 
 ## Design
 

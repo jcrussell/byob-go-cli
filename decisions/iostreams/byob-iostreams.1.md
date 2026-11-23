@@ -11,24 +11,17 @@ labels:
 
 ## Description
 
-Problem: `fmt.Println`, `os.Stdout.Write`, and friends scattered across a
-codebase are impossible to capture in tests and impossible to redirect
-consistently (e.g., to suppress output in a JSON mode).
+Problem: `fmt.Println` and `os.Stdout.Write` scattered through a
+codebase can't be captured in tests or redirected consistently.
 
-Idea: define a small `IOStreams` struct with `In io.Reader`, `Out io.Writer`,
-`ErrOut io.Writer`, plus TTY flags for all three streams. Every command
-writes through its `*IOStreams`. The only place in the codebase that
-touches `os.Stdin` / `os.Stdout` / `os.Stderr` is `iostreams.System()`,
-called once in `main()`.
+Idea: a small `IOStreams` struct with `In`, `Out`, `ErrOut` and a TTY
+flag for each. Every command writes through its `*IOStreams`; only
+`iostreams.System()`, called once in `main()`, touches `os.Std*`.
+Stdin's flag matters too: the Prompter (byob-prompter) checks
+`IsStdinTTY()` to decide whether to prompt at all.
 
-All three streams carry their own TTY flag. Stdin's flag isn't just
-symmetry: the Prompter (byob-prompter) consults `IsStdinTTY()` to decide
-whether to prompt at all, so this decision has to expose it alongside
-the output-stream flags.
-
-Tradeoffs: you pay a tiny indirection. You also gain the ability to swap
-buffers in tests, suppress chatter in JSON mode, and ask `IsStdoutTTY()`
-without sprinkling `isatty` checks across the codebase.
+Tradeoffs: a tiny indirection, in exchange for swappable test
+buffers and `IsStdoutTTY()` instead of scattered `isatty` checks.
 
 ## Design
 

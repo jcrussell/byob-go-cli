@@ -17,26 +17,34 @@ revisions:
 
 ## Description
 
-Problem: HTTP mocking libraries (`gock`, `httpmock`) monkey-patch
-the default transport or install package-level interceptors. That
-fights byob-testing.1 (inject test doubles through the Factory, never
-monkey-patch globals) and hides real behavior — connection reuse,
-header handling, content-length mismatches — behind a mock layer
-that doesn't match production.
+Problem: `gock` and `httpmock` patch the default transport or
+install package-level interceptors. That breaks byob-testing.1 (no
+monkey-patched globals) and hides connection reuse, header handling
+and content-length mismatches behind a layer production never runs.
 
-Idea: tests construct a real server with `httptest.NewServer`,
-point the client at its `.URL`, and write a `http.Handler` that
-returns the canned responses. The Factory's HTTPClient closure is
-overridden with one whose base URL is the test server. This mirrors
-byob-storage.6 (real sqlite backend in tests) — same discipline, same
-payoff: the test exercises the production code path.
+Idea:
 
-Tradeoffs: slightly more code per test than `gock`'s
-`Mock().Get().Reply()`. In exchange, tests catch real issues
-(response-body-not-closed, incorrect Content-Type parsing, retry
-behavior under server 503) that a mock library abstracts away. Real
-network loopback on localhost is fast enough that parallel tests
-don't care.
+- **Test against a real server.** Start `httptest.NewServer` with a
+  handler returning canned responses, and override the Factory's
+  HTTPClient closure to point at its `.URL`. Same discipline as
+  byob-storage.6.
+- **Simulate flaky networks in the handler.** For retry tests,
+  answer 503 with `Retry-After` first and 200 second, counting
+  requests with an atomic.
+- **Script each way the real upstream misbehaves as a handler**:
+  ignored offsets that repeat page one, rows capped below the page
+  size, bodies cut mid-response, stalls. Downstream, one CLI fixed
+  pagination about a dozen times in five months against live
+  servers. Keep them as few-line handlers in a shared helper and
+  assert what the client does: refuse a repeated page while the
+  server says more rows remain (byob-http-client.7), split an
+  oversized request, time out and retry.
+- **Never compare client output to a recorded live response.** That
+  pins one day's data, not a mechanism (byob-testing.8).
+
+Tradeoffs: a bit more code per test than `gock`'s
+`Mock().Get().Reply()`, in exchange for catching unclosed bodies,
+Content-Type parsing and retry bugs a mock hides.
 
 ## Design
 
@@ -56,26 +64,6 @@ func TestListItems(t *testing.T) {
     // ... assertions
 }
 ```
-
-For flaky-network simulations (retry tests), respond 503 with a
-`Retry-After` on the first attempt and 200 on the second, counting
-requests with an atomic.
-
-**Script the ways the real upstream misbehaves, one handler for
-each.** The happy-path handler is the least useful test, because
-public APIs fail in specific ways. In the field, a downstream CLI
-fetched from two public geodata APIs and fixed pagination about a
-dozen times in five months. It had to handle a server that ignored the
-offset and returned page one again, a server that capped rows below
-the page size, a response cut off mid-body, and an endpoint that
-stalled. Each one was found against the live server, and one fix
-brought back the truncation an earlier fix had closed. Each behaviour
-should be a few-line handler in a shared test helper, and the test
-asserts what the client *does*: it refuses to store a repeated page
-while the server says more rows remain (byob-http-client.7), splits
-the request on an oversized response, or times out and retries. Don't
-record a live response and compare the client's output to it byte for
-byte. That pins one day's data, not a mechanism (byob-testing.8).
 
 ```go
 // Misbehaviours a real upstream showed, as reusable handlers.

@@ -10,5 +10,6 @@ labels:
 
 ## Description
 
-Structured, contextual, leveled logging threaded through every command without ceremony.
+Structured, contextual, leveled logging threaded through every
+command without ceremony.
 

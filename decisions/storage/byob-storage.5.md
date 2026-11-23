@@ -11,31 +11,24 @@ labels:
 
 ## Description
 
-Problem: a blanket "set timestamps in Go" rule gains testability but
-loses correctness — client clock skew scrambles audit-log ordering,
-NTP adjustments make timestamps non-monotonic, and multi-instance
-CLIs produce out-of-order `created_at` values. A blanket "set
-timestamps in DDL" rule loses testability — you can't control
-`created_at` in a test to verify retention or TTL logic.
+Problem: setting every timestamp in Go exposes audit ordering to
+client clock skew and NTP jumps; setting every timestamp in DDL
+makes retention and TTL logic untestable.
 
 Idea: split by column role.
 
-- **Audit timestamps** (`created_at`, `updated_at`) — server-side.
-  `DEFAULT CURRENT_TIMESTAMP` on sqlite, `DEFAULT now()` on postgres.
-  Consistent within a transaction, immune to client clock skew, zero
-  chance of forgetting to set the field on a new insert path. You
-  almost never need to mock creation time.
+- **Audit timestamps** (`created_at`, `updated_at`) are DDL
+  defaults: `DEFAULT CURRENT_TIMESTAMP` on sqlite, `DEFAULT now()` on
+  postgres. No insert path can forget them.
 - **Business-logic timestamps** (`expires_at`, `scheduled_for`,
-  `deadline`, etc.) — Go side, with an injected `Clock` interface.
-  These fields represent *decisions* rather than *events*, and tests
-  almost always need to control them.
+  `deadline`) are set in Go through an injected `Clock`, because
+  tests need to control them.
 
-Tradeoffs: two rules instead of one; requires thinking about which
-bucket a new column falls into. The heuristic: "did something
-happen?" → DDL default. "Was this scheduled to happen?" → Go with
-injected clock. If the column answers "when did we write this row?",
-that's DDL. If it answers "when should some future action fire?",
-that's Go.
+The test: "when did we write this row?" is DDL; "when should a
+future action fire?" is Go.
+
+Tradeoffs: two rules instead of one, so each new column needs a
+moment's thought about its bucket.
 
 ## Design
 

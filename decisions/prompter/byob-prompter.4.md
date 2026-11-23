@@ -12,26 +12,17 @@ labels:
 
 ## Description
 
-Problem: testing code that prompts the user typically involves
-fragile input-simulation (writing to a pipe, racing a goroutine) or
-a mocking library that hides the call sequence.
+Problem: testing code that prompts usually means fragile input
+simulation (writing to a pipe, racing a goroutine) or a mocking
+library that hides the call sequence.
 
-Idea: a `Stub` type that holds per-method FIFOs. Each call pops the
-next value. Over-consumption panics (loud failure beats silent
-incorrect answer). Ordering matches the call order in the test — if
-the test expects "Confirm, then Input, then Select", the stub's
-slices are sized accordingly.
+Idea: a `Stub` holding one FIFO per method. Each call pops the next
+value; over-consumption panics. It replaces `f.Prompter` directly
+(byob-testing.1).
 
-Aligns with byob-testing.1 (test doubles through the Factory, no
-monkey-patching) — the stub replaces `f.Prompter` directly; no
-library-level patching is needed.
-
-Tradeoffs: when a command changes the order of its prompts, the
-test slice doesn't auto-resize — you update the slice, which is
-exactly the right level of refactor pain. For commands that branch
-the prompt order based on prior answers, the stub's per-method
-FIFOs are not order-preserving across methods; write a record-calls
-helper if that matters.
+Tradeoffs: reordering a command's prompts means editing the test's
+slices. Per-method FIFOs don't preserve order across methods, so for
+prompts that branch on earlier answers, write a record-calls helper.
 
 ## Design
 

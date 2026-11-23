@@ -16,37 +16,29 @@ revisions:
 ## Description
 
 Problem: a user path like `../../etc/passwd` or a symlink like
-`safe.txt -> /etc/passwd` lets a caller read or write outside the
-directory the tool expected to operate in. `filepath.Clean` alone is
-not sufficient — it collapses `../` segments but says nothing about
-symlinks, and an uncleaned absolute path (`/etc/passwd`) bypasses it
-entirely.
+`safe.txt -> /etc/passwd` reads or writes outside the directory the
+tool meant to use. `filepath.Clean` collapses `../` but ignores
+symlinks, and an absolute path bypasses it entirely.
 
-Idea: two steps, in this order, at every entry point where a path
-crosses the trust boundary (flag value, config value, CLI arg):
+Idea: at every entry point where a path crosses the trust boundary
+(flag value, config value, CLI arg), in this order:
 
-1. **Resolve.** `path, err := filepath.EvalSymlinks(filepath.Join(base, input))`
-   — follows symlinks and normalizes.
-2. **Containment-check.** `rel, err := filepath.Rel(base, path);
-   if err != nil || strings.HasPrefix(rel, "..") { reject }`. A
-   relative path that starts with `..` after `Rel` means the target
-   escaped `base`.
+1. **Resolve.** `filepath.EvalSymlinks(filepath.Join(base, input))`
+   follows symlinks and normalizes.
+2. **Containment-check.** If `filepath.Rel(base, path)` errors or
+   starts with `..`, the target escaped `base`: reject.
 
-Wrap both in a helper (`safejoin.Resolve(base, input)`) and use it
-exclusively. Reject with a `FlagErrorf` (byob-errors.1) so the top-level
-runner maps to exit 2.
+Wrap both in one helper (`safejoin.Resolve(base, input)`), use only
+it, and reject with `FlagErrorf` (byob-errors.1) for exit 2. For a
+pure-filesystem sandbox, Go 1.24's `os.Root` is stricter and cleaner.
 
-Tradeoffs: `EvalSymlinks` requires the target to exist at resolve
-time. For "create this file inside base" flows, resolve the *parent
-directory* instead and re-check containment. Go 1.24 also adds
-`os.Root` which is stricter (and cleaner) for a pure-filesystem
-sandbox — use that where applicable.
+Tradeoffs: `EvalSymlinks` needs the target to exist. To create a file
+inside base, resolve the parent directory and re-check containment.
 
 When not to use: paths the user never controls (constants, embedded
-assets). The seam is untrusted input, not paths in general. Nor for
-an output directory the user may place anywhere: containment would
-refuse legitimate targets, so use byob-runtime-directories.6's
-ownership check instead.
+assets), and an output directory the user may place anywhere, where
+containment refuses legitimate targets: use
+byob-runtime-directories.6's ownership check.
 
 ## Design
 

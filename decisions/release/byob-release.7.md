@@ -15,106 +15,56 @@ revisions:
 
 ## Description
 
-Problem: byob-release.3 names `golangci-lint run` as the body of `make lint`,
-but golangci-lint v2 ships with most useful linters disabled by default.
-Without a pinned `.golangci.yml`, the rules byob's idioms quietly assume
-(consistent initialism casing, exported-doc shape, errcheck on every
-return) aren't enforced — agents drift, fresh code accumulates lint
-debt, and the memory layer that names these rules is paper protection.
+Problem: golangci-lint v2 disables most useful linters by default,
+so without a pinned `.golangci.yml` the rules byob's idioms assume
+(initialism casing, doc-comment shape, errcheck) go unenforced.
 
-Idea: ship a recommended `.golangci.yml` that enables the linters byob
-relies on, with a small allowlist of overrides for cases the template's
-idioms generate (e.g. `noctx` off in `_test.go` because test helpers
-legitimately use background context).
+Idea: ship a recommended `.golangci.yml` with a small allowlist of
+overrides (`noctx` off in `_test.go`, where helpers legitimately use
+a background context).
 
-Enable, at minimum:
-- `errcheck` — every returned error is handled or annotated.
-- `staticcheck` — SA bug-checks plus the ST naming rules, especially
-  ST1003 (initialism casing).
-- `revive` with `exported`, `var-naming`, `receiver-naming`,
-  `unused-receiver` — `exported` backs the doc-comment rule below.
-  None of these rules checks for a `Get` prefix on accessors (revive's
-  `get-return` checks something else), so the `no-get-prefix` memory
-  stays a memory: review enforces it, not the linter.
-- `gocritic` — opinionated correctness/style.
-- `govet` with `nilness` and `shadow` — backstop for the typed-nil
-  return-signature decision (byob-errors.5).
-- `ineffassign`, `unused` — dead-code hygiene.
+- **Enable at minimum:** `errcheck`; `staticcheck`, including the ST
+  naming rules; `revive` with `exported`, `var-naming`,
+  `receiver-naming`, `unused-receiver`; `gocritic`; `govet` with
+  `nilness` and `shadow` (backing byob-errors.5); `ineffassign`,
+  `unused`; and the `goimports` formatter for stdlib / third-party /
+  project import groups. No linter checks a `Get` prefix, so
+  `no-get-prefix` stays a memory enforced by review.
+- **Initialism casing (ST1003, revive `var-naming`).** `appID`,
+  `serveHTTP`, `URLParser`, matching the stdlib. Violations usually
+  come from JS/Java-shaped code. Add project initialisms to
+  staticcheck's `initialisms` list rather than disabling the check.
+- **Receiver names (revive `receiver-naming`).** One per type, never
+  `this`/`self`. Length is by review (`maxLength` is off): a 1–2
+  letter abbreviation (`func (s *Store)`).
+- **Doc comments (ST1020–ST1022, revive `exported`)** start with the
+  identifier's name and are full sentences, since godoc and hovers
+  show them alone. `// Package store ...` is review-only: ST1000 is
+  off and `exported` skips package comments.
+- **Error strings (ST1005)** start lowercase with no trailing
+  punctuation, because they get wrapped into longer sentences. No
+  embedded newlines or tabs either (review only); multi-line
+  remediation belongs in a hint (byob-errors.2).
+- **Exclude vendored non-Go trees.** npm packages can ship stray
+  `.go` files. On Go 1.25+, `ignore ./node_modules` in `go.mod`
+  fixes every `./...` tool at once; on older Go, list `node_modules`
+  under `exclusions.paths` for both `linters` and `formatters`.
+- **Exempt SA5011 in `_test.go`, by text only.** golangci-lint
+  doesn't reliably model `t.Fatal` as noreturn: consecutive full
+  runs in one field report each flagged a different 2–3 of ~120 nil
+  guards, where staticcheck alone flagged none. Exclude only `text:
+  "SA5011"` for `staticcheck` on `_test\.go$`. The catch: it also
+  hides a real nil dereference after `t.Errorf`, so guard nils with
+  `t.Fatal`. On each linter bump, retry without the exclusion over
+  at least three consecutive full runs.
+- **One version pin, read everywhere.** `.golangci-version` feeds
+  CI's lint action and `make lint`, which warns when the installed
+  binary differs. Two hard-coded versions drift.
 
-Plus `goimports` (formatter) for import group order matching byob's
-stdlib / third-party / project convention.
-
-What the lint floor enforces, and why, for rules that have no memory
-of their own because the linter states them on every violation:
-
-- **Initialism casing (ST1003, also revive `var-naming`).** `appID`
-  not `appId`, `serveHTTP` not `serveHttp`, `URLParser` not
-  `UrlParser`, matching the stdlib (`http.ServeHTTP`, `url.URL`). The
-  message says *what*; the *why* is that Go readers are trained on
-  the all-or-nothing form, and the usual source of violations is code
-  shaped after JS/Java/C# corpora where `userId` reads as natural. Add
-  project initialisms to staticcheck's `initialisms` list rather than
-  disabling the check.
-- **Receiver names (revive `receiver-naming`).** One consistent
-  receiver name per type, never `this`/`self`. The rule's
-  `maxLength` option is off by default, so length is a review
-  convention: a 1–2 letter abbreviation of the type (`func (s
-  *Store)`). A type's methods then scan like math and the binding
-  never needs re-parsing.
-- **Doc-comment shape (ST1020–ST1022, revive `exported`).** A doc
-  comment on an exported declaration starts with the identifier's
-  name and is a full sentence: `// Store persists items to a backing
-  SQLite file.`, not `// This struct holds the store.` Package
-  comments read `// Package store ...`, but only by review: ST1000
-  is off and revive `exported` skips package comments. godoc and IDE
-  hovers show the comment on its own, so one that doesn't name its
-  subject loses its anchor.
-- **Error strings (ST1005).** Lint enforces a lowercase first
-  letter and no trailing punctuation or newline. No embedded
-  newlines or tabs either, but only review catches those. Errors
-  get wrapped into longer sentences
-  (`loading config: reading foo.toml: no such file or directory`),
-  and a capital or a period in the middle reads as a break.
-  Multi-line remediation belongs in a hint (byob-errors.2), not in
-  the error value.
-
-Three hygiene points every target runs into:
-
-- **Exclude vendored non-Go trees.** A frontend toolchain's npm
-  dependency can ship a stray `.go` file under `node_modules`, and
-  `go test ./...`, `go vet` and the linter all trip over code you
-  neither own nor build. On Go 1.25+, put `ignore ./node_modules` in
-  `go.mod`: every `./...` pattern skips it, so one line fixes `go
-  list`, `go test`, `go vet` and golangci-lint at once. On older Go,
-  fall back to listing `node_modules` under `exclusions.paths` for
-  **both** `linters` and `formatters`.
-- **Exempt SA5011 in `_test.go`, scoped by text.** staticcheck
-  run on its own models `t.Fatal` as noreturn, so `if x == nil {
-  t.Fatal(...) }` then `x.Field` is clean. Under golangci-lint that
-  model is not applied reliably. In a field report, consecutive full
-  runs each flagged a different 2–3 of ~120 such guards, while a
-  staticcheck-only run flagged none. A gate that fails at random is
-  worse than a known gap. Exclude only `text: "SA5011"` for
-  `staticcheck` on `_test\.go$`, never all of staticcheck. The catch
-  is that this also hides a real nil dereference after `t.Errorf`.
-  Guard nils with `t.Fatal`, not `t.Errorf`. When you bump
-  `.golangci-version`, try removing the exclusion again, and judge
-  it on at least three consecutive full runs, not one.
-- **One version pin, read everywhere.** Put the golangci-lint version
-  in a `.golangci-version` file (`v2.11.4`). CI reads it into the
-  lint action's `version:` input, and `make lint` compares it with
-  the installed binary and warns on drift. Two hard-coded versions
-  (workflow and Makefile) drift apart, and a newer local linter
-  reports findings CI never sees, or the reverse.
-
-Tradeoffs: more friction on legacy code being ported into a byob-shaped
-layout. byob targets greenfield Go CLI tools, so the cost is small at
-template-instantiation time and only grows if you defer adoption. The
-config is opt-in (the file ships in the template; targets edit it).
-
-When not to use: never. If you remove the lint floor you also remove
-the `golangci-lint` invocation from `make lint`; otherwise the makefile
-target lies about what it's checking.
+Tradeoffs: friction when porting legacy code, small at
+template-instantiation time. Removing the floor means removing
+`golangci-lint` from `make lint` too, or the target lies about what
+it checks.
 
 ## Design
 

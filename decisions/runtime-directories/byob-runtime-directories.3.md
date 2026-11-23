@@ -12,41 +12,29 @@ labels:
 
 ## Description
 
-Problem: two failure modes bite concurrent CLI invocations:
+Problem: concurrent invocations hit two failures. **Torn writes**: a
+crash mid-`os.WriteFile` leaves a truncated file another invocation
+reads. **Lost updates**: two read-modify-write cycles on one file
+each write over the other, both via atomic renames.
 
-1. **Torn writes.** `os.WriteFile(path, data, perm)` can crash
-   mid-write and leave a truncated file. A reader in another
-   invocation sees half a JSON document.
-2. **Lost updates.** Two processes doing read-modify-write on the
-   same state file can each read the old version, each write their
-   update, and silently clobber each other — both "atomic renames,"
-   one lost edit.
+Idea:
 
-Idea: two disciplines, applied where each matters.
-
-- **Atomic write (all state files):** create a temp file in the
+- **Atomic write for every state file.** Create the temp file in the
   **same directory** as the target (a cross-filesystem rename fails
-  with `EXDEV`, and `$TMPDIR` is often another filesystem), write the
-  full payload, `f.Sync()`, then `os.Rename(tmp, final)`. Also
-  `fsync` the parent directory after rename for durability on kernel
-  crash. Wrap it in one helper, `atomicfile.Write`, in a leaf package
-  (byob-layout.1) so every call site gets it right and domain code
-  can reach it.
-- **File lock (read-modify-write):** advisory lock via `flock(2)`
-  (use `golang.org/x/sys/unix.Flock` on POSIX;
-  `syscall.LockFileEx` on Windows) held for the duration of the
-  read-compute-write cycle. Lock file is a sibling of the state file
-  (`state.json.lock`). Alternative: a CAS-via-version field in the
-  state itself (retry on conflict) — useful when you can't take a
-  lock (e.g. state on a network filesystem).
+  with `EXDEV`, and `$TMPDIR` is often another filesystem), write it
+  all, `f.Sync()`, `os.Rename(tmp, final)`, then `fsync` the parent
+  directory. Wrap it in one `atomicfile.Write` helper in a leaf
+  package (byob-layout.1) so domain code can reach it.
+- **Lock for read-modify-write.** Hold an advisory lock
+  (`unix.Flock` on POSIX, `LockFileEx` on Windows) on a sibling
+  `state.json.lock` for the whole read-compute-write cycle. Where you
+  can't lock (a network filesystem), use a version field in the
+  state and retry on conflict.
 
-Tradeoffs: flock is advisory — well-behaved processes respect it;
-rogue ones ignore it. That's fine for a single CLI talking to its
-own state. For true multi-writer scenarios, sqlite (byob-storage) gives
-you real transactions. For *read-modify-write* state, JSON + flock
-is the "small, structured state" answer and sqlite the "more than
-~1KB of structured state" answer; append-only event history is a
-different workload with its own recipe (byob-storage.8).
+Tradeoffs: flock is advisory; that's enough for one CLI and its own
+state. For more than ~1KB of read-modify-write state or real
+multi-writer use, use sqlite (byob-storage). Append-only event
+history has its own recipe (byob-storage.8).
 
 ## Design
 

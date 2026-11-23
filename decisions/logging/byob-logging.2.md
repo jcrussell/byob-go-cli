@@ -12,27 +12,21 @@ labels:
 
 ## Description
 
-Problem: two extremes both hurt. Threading `*slog.Logger` as a
-parameter through every helper pollutes every signature. Using
-`slog.Default()` everywhere makes per-command attributes (command
-name, run ID, host) impossible without stepping on other callers'
-defaults.
+Problem: threading `*slog.Logger` through every helper pollutes
+signatures; `slog.Default()` everywhere makes per-command attributes
+(command, run ID, host) impossible without stepping on other callers.
 
-Idea: the Factory holds the root logger as an eager field
-(`f.Logger *slog.Logger`) — the logger itself is cheap to construct
-(one slog handler over `IO.ErrOut`) so it doesn't need the
-`func() (T, error)` lazy-closure shape that byob-factory-di.1 reserves for
-expensive deps. The root command's
-`PersistentPreRunE` (byob-command-shape.5) attaches per-run attributes with
-`logger.With(...)` and stuffs the result into `cmd.Context()` — the
-same context already threaded through every runFunc (byob-lifecycle.1).
-Command code reaches for the logger via `slog.InfoContext(ctx, ...)`
-or a tiny `logs.From(ctx)` helper.
+Idea: the Factory holds the root logger as an eager field,
+`f.Logger *slog.Logger`; it's one cheap handler over `IO.ErrOut`, so
+it skips byob-factory-di.1's lazy-closure shape. The root's
+`PersistentPreRunE` (byob-command-shape.5) adds per-run attributes
+with `logger.With(...)` and stores the result in `cmd.Context()`,
+already threaded through every runFunc (byob-lifecycle.1). Commands
+log via `slog.InfoContext(ctx, ...)` or a small `logs.From(ctx)`.
 
-Tradeoffs: `slog.FromContext` is not stdlib — you write a 5-line
-context-key helper. Not every log call site has a ctx, so a default
-logger still exists as a fallback. The win: commands never pass a
-logger parameter, and per-command attributes attach in one place.
+Tradeoffs: there's no stdlib `slog.FromContext`, so write a 5-line
+context-key helper, and keep a default logger for call sites with no
+ctx.
 
 ## Design
 

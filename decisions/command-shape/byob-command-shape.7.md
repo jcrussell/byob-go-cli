@@ -11,29 +11,20 @@ labels:
 
 ## Description
 
-Problem: flags whose value needs custom parsing — enums
-(`--format=json|yaml|text`), comma-separated lists, URLs, key=value
-pairs — are often captured as `string` and parsed inside runFunc.
-That means parse errors are reported after cobra has already accepted
-the flag, every command that needs the same shape repeats the parse
-logic, and `--help` output shows `string` instead of a meaningful
-type name.
+Problem: flags that need custom parsing (enums, comma-separated
+lists, URLs, key=value pairs) captured as `string` and parsed in
+runFunc report errors late, repeat the parse in every command, and
+show `string` in `--help`.
 
-Idea: implement `pflag.Value` (cobra) or `flag.Value` (stdlib) on a
-custom type. The interface is tiny: `String() string`, `Set(string)
-error`, and for pflag `Type() string`. Register the flag with
-`cmd.Flags().Var(&v, "name", "usage")`. You get parse-time
-validation, a custom type name in `--help`, and a reusable type
-across every command that needs the same shape. Unit tests can
-exercise `Set()` directly without spinning up the command.
+Idea: implement `pflag.Value` (or stdlib `flag.Value`) on a custom
+type and register it with `cmd.Flags().Var`. Errors surface at parse
+time, `--help` shows the type name, every command reuses the type,
+and tests call `Set()` directly.
 
-Tradeoffs: a handful of extra lines per custom type. Pays back
-immediately on the second command that uses the same shape — and on
-the first unit test.
+Tradeoffs: a few extra lines per type.
 
-When not to use: single-command, single-use parsing so simple it's
-not worth a type (a one-off `--count` that's just an int). Use
-`IntVar` and move on.
+When not to use: a plain one-off value like an int `--count`; use
+`IntVar`.
 
 ## Design
 

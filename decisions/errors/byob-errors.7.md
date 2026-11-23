@@ -11,69 +11,44 @@ labels:
 
 ## Description
 
-Problem: a fallback looks like resilience. If the clever path
-fails, use the plain one. If an entry doesn't resolve, skip it. If
-the query errors, return empty. Each of these changes "it broke"
-into "it produced something", and that something is published. In
-the field, two downstream CLIs paid for this repeatedly:
+Problem: a fallback (use the plain path, skip the unresolved entry,
+return empty on error) turns "it broke" into "it produced
+something", and that something gets published. Downstream, a
+"too much area lost, use the unsubtracted boundary" guard hid every
+regression in the step it protected for a week; as a hard error it
+exposed a wrong threshold the same day.
 
-- A geometry step that subtracts water from a boundary had a
-  guard: if more than half the area disappeared, it printed a
-  warning and used the unsubtracted boundary instead. For the
-  week it took to write the stitching, that guard hid every
-  regression in the step it was there to protect: the warning
-  scrolled past and the output looked plausible. Once it became a
-  hard error with a hint, the next city that tripped it showed
-  the threshold itself was wrong, which was fixed the same day.
-- A server's data builder swallowed a transient `SQLITE_BUSY` and
-  returned an empty grid. The response cache memoized it, so the
-  map stayed blank until the server restarted, and nothing was
-  logged.
-- An exporter silently dropped view declarations that referenced
-  keys nothing declared, or shipped them with no effect, so a typo
-  in a config file meant a chart quietly disappeared. Over several
-  fixes, each case was changed to "refused, not dropped".
-
-Idea: a degraded result is either an error or a degradation the
-user is told about. It is never a quiet replacement.
+Idea: a degraded result is an error or a degradation the user is
+told about, never a quiet replacement.
 
 - **Default to refusing.** When an input can't be honoured (an
   unresolved reference, a declaration with no effect, an
   over-threshold result), return an error naming the input and the
-  rule. Attach a hint for the likely fix (byob-errors.2). If you
-  want to keep processing the other items, collect it as a failure
-  (byob-errors.6). Don't skip it.
-- **A fallback that stays must be visible where the result is.**
-  Some fallbacks are genuinely right, such as a missing optional
-  enrichment. If the degraded part ends up in the output, a warning
-  on stderr is not enough, because nobody reads stderr after the
-  run. Record the
-  degradation on the result itself (a field in `--json`, a caveat
-  on the page, a status in verify's report), so whoever consumes the
-  output sees it. A failure that feeds only a status line and
-  nothing saved or published may just warn (byob-errors.6).
+  rule, with a hint for the likely fix (byob-errors.2). To keep
+  processing other items, collect it as a failure (byob-errors.6);
+  don't skip it.
+- **A fallback that stays must be visible where the result is.** If
+  the degraded part reaches the output, record it on the result (a
+  `--json` field, a caveat on the page, a status in verify's
+  report); nobody reads stderr after the run. A failure feeding only
+  a status line, with nothing saved or published, may just warn
+  (byob-errors.6).
 - **Return (T, error), never a zero T for "it failed".** A builder
-  that returns only `map[string]any` has nowhere to put a failure,
-  so it returns empty. Which errors count as "absent" is
-  byob-errors.6's narrow rule; every other error propagates.
-- **Caches never store a failure.** A memoizing layer caches only
-  successful results. On an error it evicts the entry and returns
-  the error, so the next request retries. This applies to any
-  memoization: `sync.OnceValues` keeps its error forever, which is
-  wrong for a long-lived server's response cache. A Factory
-  dependency may keep a real failure for the one invocation, but
-  never a cancellation (byob-factory-di.1's `onceCtx`).
-- **Test the refusal.** For every guard, a test feeds the input that
-  trips it and asserts the error (byob-testing.7). Test that the
-  fallback no longer exists, not that it works.
+  returning only a map has nowhere to put a failure. Only
+  byob-errors.6's narrow "absent" errors are empty; every other
+  error propagates.
+- **Caches never store a failure.** On error, evict and return it so
+  the next request retries. `sync.OnceValues` keeps its error
+  forever, which is wrong for a long-lived server's cache. A Factory
+  dependency may keep a real failure for one invocation, never a
+  cancellation (byob-factory-di.1's `onceCtx`).
+- **Test the refusal.** Each guard gets a test that trips it and
+  asserts the error (byob-testing.7), proving the fallback is gone.
 
-Tradeoffs: more runs fail outright, and early on that feels like
-fragility. "This city won't build until the water data is fixed" is
-the honest state. It is cheaper than tracking down a regression that
-every run's output had politely hidden. Where an upstream source
-really is messy, give users an explicit escape (`--allow-partial`, a
-per-item exclusion in config) that records the exception, instead of a
-default that hides the problem.
+Tradeoffs: more runs fail outright, which feels fragile early on but
+is the honest state. For truly messy upstreams, give an explicit
+escape (`--allow-partial`, a per-item exclusion in config) that
+records the exception.
 
 ## Design
 

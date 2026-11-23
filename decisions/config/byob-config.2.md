@@ -15,50 +15,34 @@ revisions:
 
 ## Description
 
-Problem: `mytool config get foo` returns `bar` — from where? The env?
-The file? The default? Without provenance, users can't debug config
-issues.
+Problem: `mytool config get foo` returns `bar`, but from the env,
+the file or the default? Without provenance users can't debug
+config.
 
-Idea: resolve values through a documented layer order:
-(1) environment variable override (`MYTOOL_FOO`)
-(2) project/host config file
-(3) built-in default
+Idea: resolve through a documented order, env (`MYTOOL_FOO`) >
+project/host file > built-in default, and keep each value's source
+(`env:MYTOOL_FOO`, `file:/path.toml`, `default`). `config get
+--show-source` prints it.
 
-Each resolved value carries its source ("env:MYTOOL_FOO",
-"file:/path.toml", "default"). A `--show-source` flag on `config get`
-prints the source.
+- **Resolve first, then validate once.** Merge includes, file, env
+  and defaults into one struct with per-field provenance, then run
+  the single `Validate()`, naming the source in errors:
+  `hex_edge_m: must be > 0 (from env:MYTOOL_HEX_EDGE_M)`. A layer
+  that validates itself, or an override applied afterwards, skips
+  the guards, so an env value lets `inf` and `NaN` through
+  (byob-input-validation.6). Downstream, include merging broke this
+  way about a dozen times in four months because the layering never
+  lived in one place.
+- **Unset is not zero in any layer.** Use pointer or optional fields
+  everywhere, so an explicit `0` in an include wins and an absent key
+  doesn't (byob-input-validation.2). Fixing one field with a
+  presence bit just waits for the next one.
+- **Includes merge per field**, not by replacing sections.
+  Provenance then names the file that set each field, which also
+  owns identity fields like `config_id` (byob-config.4).
 
-**Resolve first, then validate once.** Layering and validation are
-two passes, in that order. Merge includes, file, env and defaults
-into one struct, keeping per-field provenance. Then run the single
-`Validate()` over the result, which names the source in its
-errors: `hex_edge_m: must be > 0 (from env:MYTOOL_HEX_EDGE_M)`. If
-a layer validates itself, or an override is applied after
-validation, that layer never faces the guards: an env override
-that skips `Validate()` lets `inf` and `NaN` through
-(byob-input-validation.6). In the field, a downstream CLI's include
-merging broke the same way about a dozen times in four months, each
-fix patching one layer, because the layering never lived in one
-place.
-
-Two rules keep the merge honest:
-
-- **Unset is not zero in any layer.** Every layer's struct uses
-  pointer or optional fields, so an explicit `0` in an include wins
-  over the parent and an absent key doesn't
-  (byob-input-validation.2). The field case: a per-entity
-  `growth_rate = 0` was read as "unset", and the default rate
-  applied in its place. That CLI added a presence bit for that one
-  field. Making the rule hold for every field is what stops the next
-  case.
-- **An include merges per field.** Merge fields one at a time
-  instead of replacing whole sections. Provenance points at the
-  file that set each field, which is also the file that owns an
-  identity field such as a city's `config_id` (byob-config.4).
-
-Tradeoffs: slightly more machinery than a flat struct. Alternative:
-track only values, lose debuggability. Rule: if you support config
-files AND env overrides AND defaults, you owe users provenance.
+Tradeoffs: more machinery than a flat struct. Any CLI with config
+files, env overrides and defaults owes users provenance.
 
 ## Design
 

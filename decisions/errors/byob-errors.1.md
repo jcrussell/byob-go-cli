@@ -19,93 +19,60 @@ revisions:
 
 ## Description
 
-Problem: commands that call `os.Exit` are untestable and skip deferred
-cleanup. Commands that always return `exit 1` give scripts no signal about
-what went wrong.
+Problem: commands that call `os.Exit` are untestable and skip
+deferred cleanup. Commands that always exit 1 tell scripts nothing
+about what went wrong.
 
-Idea: commands return errors. Define a small vocabulary of error types or
-sentinels — `FlagError` (bad flags), `ErrSilent` (already printed,
-suppress), `ErrCancel` (user declined a prompt), `ErrNoResults`
-(empty, not failure; exit 3). A top-level runner
-`cmdutil.Run(ctx, root, args) int` unwraps these and returns distinct
-exit codes. Commands stay oblivious to exit codes.
+Idea: commands return errors; a top-level runner
+`cmdutil.Run(ctx, root, args) int` maps them to exit codes, and
+commands never see a code.
 
-For runtime validation of flag *values* — e.g., `--port` must be 1-65535,
-`--format` must be one of `json|yaml|table` — pair `*FlagError` with a
-`cmdutil.FlagErrorf(format, args...)` helper that wraps `fmt.Errorf` in
-the type. The runner already maps `*FlagError` to exit code 2; without
-the wrapper, a plain `fmt.Errorf` is indistinguishable from a runtime
-error and lands as exit code 1. (For flag *relationships* — mutually
-exclusive, required-together, one-of-N-required — use cobra's declarative
-helpers instead, but note they bypass `SetFlagErrorFunc` and need
-message classification in the runner to reach exit code 2.
-See `byob-command-shape.6`.)
+- **A small vocabulary:** `FlagError` (bad flags, exit 2),
+  `ErrSilent` (already printed), `ErrCancel` (declined prompt),
+  `ErrNoResults` (empty, not failure; exit 3).
+- **`cmdutil.FlagErrorf` for bad flag values** (`--port` out of
+  range, unknown `--format`). A plain `fmt.Errorf` lands as exit 1.
+  Flag relationships use cobra's declarative helpers, which bypass
+  `SetFlagErrorFunc` and need classifying in the runner to reach
+  exit 2 (byob-command-shape.6).
+- **`ExitCodeError{Code}`** once the CLI shells out or has
+  multi-way outcomes: it carries a child's exit code verbatim, or a
+  domain outcome's documented one. The runner checks it with
+  `errors.As` after the sentinels and prints nothing.
+- **Cancellation never shares exit 2 with usage errors.** Pick one
+  policy, write it down where the runner maps codes, and pin it with
+  tests:
+  - **Policy A: cancellation is 130** (128+SIGINT). For `ErrCancel`,
+    and for *any* error, `ExitCodeError` and "not clean" outcomes
+    included, while the **root** ctx from `signal.NotifyContext`
+    (byob-lifecycle.2) is cancelled. Test the root ctx, not
+    `errors.Is(err, context.Canceled)`: a child context's timeout or
+    cancel is an ordinary failure and exits 1.
+  - **Policy B: declining is success, interrupting is failure.**
+    `ErrCancel` exits 0; a Ctrl-C falls through to the generic arm,
+    prints, and exits 1.
+  - **Hybrid: declining is success, interrupting is 130.** A command
+    whose only prompt is "apply these changes?" prints "No changes
+    made." to ErrOut and returns nil, so it needs no `ErrCancel`; a
+    Ctrl-C cancels the root ctx and exits 130 as in Policy A.
+- **Don't let a cancel arm hide real failures.** A per-item loop
+  returns `errors.Join(failures..., ctx.Err())`, which
+  `errors.Is(err, context.Canceled)` matches. When interrupted,
+  print the error unless it is only context errors (`onlyCancel`),
+  and never add a quiet `context.Canceled → 1` arm.
+- **A raw-mode prompt reads Ctrl-C as a keystroke**, so the root ctx
+  never cancels (huh returns `ErrUserAborted`). Map it to
+  `&ExitCodeError{Code: 130}`, never `ErrCancel`; only an explicit
+  "no" declines.
+- **An interrupted run never exits 0**, so `mytool export && deploy`
+  can't ship a half-written site. Conversely, a command that returned
+  nil exits 0 however late the signal came: check `err != nil`
+  before the root ctx. byob-lifecycle.1 makes a cancelled run's error
+  trustworthy.
 
-One more member earns its place as soon as the CLI shells out or
-models multi-way outcomes: `ExitCodeError{Code int}` carries a
-*specific* exit code up to the runner — a subcommand that wraps a
-child process (`mytool hook run`) propagates the child's code
-verbatim, and a domain outcome with its own documented exit code maps
-to it. The runner checks it with `errors.As` after the sentinels and
-returns the code while printing nothing — the child (or the outcome's
-own reporting) already told the user what happened.
-
-Cancellation needs its own policy, and it must never share exit 2
-with usage errors: a script that retries on 2 ("fix the flags") or
-treats 2 as "the user typed it wrong" gets the wrong answer. There are
-three defensible policies; pick one, write it down where the runner
-maps codes, and pin it with tests.
-
-- **Policy A — cancellation is 130.** Exit 130 (128+SIGINT, the shell
-  convention) when the user declines a confirmation prompt
-  (`ErrCancel`), and when the command returns *any* error while the
-  **root** ctx (the one `signal.NotifyContext` made, see
-  byob-lifecycle.2) is cancelled — an `ExitCodeError` or a domain
-  "not clean" outcome included, since those are what an interrupted
-  check produces. Test the root ctx, not `errors.Is(err,
-  context.Canceled)`: a command's own child context timing out or
-  being cancelled is an ordinary failure and exits 1. Callers see one
-  code for "a person stopped this". When interrupted, still print the
-  error unless it is *only* context errors (`onlyCancel` below): a
-  per-item loop returns `errors.Join(failures..., ctx.Err())`, and an
-  `errors.Is(err, context.Canceled)` guard matches the ctx member and
-  hides the real failures.
-- **Policy B — declining is success, interrupting is failure.** A
-  declined prompt is a deliberate choice, so `ErrCancel` exits 0. A
-  Ctrl-C is not: the error falls through to the generic arm, is
-  printed, and exits 1. Don't add a quiet `context.Canceled → 1` arm
-  that prints a fixed "interrupted" line: a per-item loop interrupted
-  after real failures returns `errors.Join(failures..., ctx.Err())`,
-  and an arm matching on `errors.Is` swallows those failures.
-  Beware prompts: a raw-mode prompt reads Ctrl-C as a keystroke, not
-  a SIGINT, so the root ctx never cancels (huh returns
-  `ErrUserAborted` on Ctrl-C). Map that to an interrupt
-  (`&ExitCodeError{Code: 130}`), not `ErrCancel`, or a Ctrl-C at a
-  prompt exits 0. Only an explicit "no" declines.
-- **Hybrid — declining is success, interrupting is 130.** Policy B's
-  decline and Policy A's interrupt. A command whose only prompt is
-  "apply these changes?" can treat "no" as a finished run: it prints
-  "No changes made." to ErrOut and returns nil, so it needs no
-  `ErrCancel` at all. A Ctrl-C, at the prompt or mid-run, cancels
-  the root ctx and exits 130 exactly as in Policy A. Scripts get
-  0 for "nothing went wrong and nothing changed", 130 for "a person
-  stopped this", and neither shares a code with usage errors. The
-  raw-mode caveat from Policy B applies: a Ctrl-C a prompt reads as
-  a keystroke must become an interrupt, not a "no".
-
-Under any of them, an interrupted run must not exit 0: `mytool
-export && deploy` must not ship a half-written site. And the reverse:
-a command that *returned nil* exits 0 however late the signal came —
-don't print "cancelled" over output that was fully written. Check
-`err != nil` before consulting the root ctx. The mechanisms that make
-a cancelled run's error trustworthy (check `ctx.Err()` before saving,
-cleanup under `context.WithoutCancel`) live in byob-lifecycle.1.
-
-Tradeoffs: one more tiny package (`cmdutil/errors.go`). You stop writing
-`os.Exit(1)` anywhere except in `main()`, which is correct anyway.
-`FlagErrorf` is a thin wrapper whose whole value is the *type* it
-returns; if you're not on cobra and don't have a type-aware top-level
-runner, skip the helper and use plain `fmt.Errorf`.
+Tradeoffs: one more tiny package (`cmdutil/errors.go`), and
+`os.Exit` appears only in `main()`. `FlagErrorf`'s whole value is
+its type; without a type-aware runner, use plain `fmt.Errorf`.
 
 ## Design
 

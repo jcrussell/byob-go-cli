@@ -16,57 +16,40 @@ revisions:
 
 ## Description
 
-Problem: every write method in a Store implementation repeats
-`BeginTx` / `defer Rollback` / `Commit`. The naive helper has subtle
-bugs — swallowing commit-error races, leaving a transaction open on
-panic, allowing silent nested "transactions" that aren't savepoints
-and silently lose atomicity.
+Problem: every write method repeats `BeginTx` / `defer Rollback` /
+`Commit`, and the naive helper swallows commit errors, leaks a
+transaction on panic, and allows nested "transactions" that silently
+lose atomicity.
 
-Idea: a small `withTx(ctx, db, fn)` helper per backend with pinned
-semantics, not left to each method's discretion:
+Idea: one `withTx(ctx, db, fn)` helper per backend with fixed
+semantics:
 
-- **Named return on `err`** so the deferred rollback can see the final
-  outcome and decide whether to roll back.
-- **Rollback only if needed.** If `fn` or `Commit` returned an error,
-  rollback. If commit succeeded, the deferred rollback is skipped.
-  `sql.ErrTxDone` is treated as benign (tx already finalized).
-- **Panic safety.** `recover()` inside the deferred block rolls back
-  and re-panics, so a panic in business logic doesn't leak an open
-  transaction onto the connection.
-- **No nesting.** Composing writes across methods is done by passing
-  `*sql.Tx` down as a function argument, not by calling `withTx`
-  recursively. Calling `withTx` from inside another `withTx` grabs a
-  separate connection from the pool and silently loses atomicity; the
-  convention is "don't."
+- **Named return on `err`**, so the deferred block sees the final
+  outcome.
+- **Roll back only on error** from `fn` or `Commit`; treat
+  `sql.ErrTxDone` as benign.
+- **Panic safety.** The deferred `recover()` rolls back and
+  re-panics.
+- **No nesting.** Compose writes by passing `*sql.Tx` down. A nested
+  `withTx` takes a second pooled connection and loses atomicity.
+- **One busy policy, in the helper.** On sqlite, CLI processes
+  contend for one write lock and `busy_timeout` covers short waits
+  only. Retry the `BEGIN IMMEDIATE` with backoff up to a budget
+  (byob-http-client.3's cancellable sleep), never the body, which
+  may have side effects. Living in `withTx`, it covers every write.
+  Downstream, a CLI that retried only its commit paths threw away
+  computes that ran beside a long ingest. When the budget runs out,
+  hint that another process holds the database (byob-errors.2), not
+  a bare `SQLITE_BUSY`.
+- **Open is a write too.** Stamping a schema generation, switching to
+  WAL and migrating take the lock. A second process opening a file
+  still being created waits under the same policy and must not call
+  the file incompatible. The wait takes the caller's context
+  (byob-lifecycle.1).
 
-- **One busy policy, in the helper.** On sqlite, two CLI processes
-  (a long ingest and a compute, or a gc sweep) contend for the one
-  write lock. `busy_timeout` covers short waits only. Retry the
-  `BEGIN IMMEDIATE`, where the lock is taken, with backoff up to a
-  budget (byob-http-client.3's shape, a cancellable sleep), and run
-  the body once the lock is held. Never retry the body: it may have
-  side effects outside the tx. Because the retry lives in `withTx`,
-  every write gets it. In the field, a downstream CLI retried only
-  its two commit paths. Every other write (creating a run, saving
-  its rows, an upsert) gave up after the five-second timeout, so a
-  compute running beside a long ingest threw away its work. When
-  the budget runs out, return an error with a hint saying another
-  process holds the database (byob-errors.2), not a bare
-  `SQLITE_BUSY`.
-- **Open is a write too.** Stamping a schema generation, switching
-  to WAL and migrating all take the lock. If one process is still
-  creating the file when another opens it, the second must wait
-  under the same policy and must not decide the file is
-  incompatible. The same CLI's second opener told users their
-  half-created database had a schema generation that "predates" the
-  binary's, and sent them to re-ingest. The wait takes
-  the caller's context (byob-lifecycle.1), so Ctrl-C ends it.
-
-Tradeoffs: ~25 lines of helper per backend, duplicated across sqlite
-and postgres. Acceptable since each backend already owns its own
-`*sql.DB` opening story. Callers compose transactions by threading
-`*sql.Tx` explicitly; a little more verbose than "just call withTx
-again" but keeps the commit boundary visible in the caller.
+Tradeoffs: ~25 lines duplicated per backend, and callers thread
+`*sql.Tx` explicitly, which is more verbose but keeps the commit
+boundary visible.
 
 ## Design
 

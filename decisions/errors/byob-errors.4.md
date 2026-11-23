@@ -20,55 +20,38 @@ revisions:
 
 ## Description
 
-Problem: the single most common cobra papercut. You return a runtime error
-from `RunE` — "connection refused", "file not found", "quota exceeded" —
-and cobra prints the entire usage blob (description, flags, subcommands)
-followed by the error message. Users hate this: the signal is drowned in
-boilerplate, and the usage blob is pointless because the problem isn't
-that they misinvoked the command.
+Problem: cobra's default answer to a runtime error from `RunE`
+("connection refused") is the full usage blob followed by the
+message, drowning the signal in boilerplate for a command that was
+invoked correctly.
 
-Idea: set `SilenceUsage = true` and `SilenceErrors = true` on the root
-command. Both settings cascade to every child via inheritance.
-`SilenceUsage` stops the usage dump on every cobra-emitted error;
-`SilenceErrors` stops cobra from printing the error string at all — which
-you then do yourself in the top-level runner, so you control the
-formatting (color, hints, exit code mapping).
+Idea: set `SilenceUsage = true` and `SilenceErrors = true` on the
+root; both cascade to every child. The top-level runner prints
+errors itself, so it owns formatting, hints and exit codes.
 
-The catch: `SilenceUsage = true` cascades to flag-parsing errors too —
-"unknown flag", "missing argument", and the unknown-command path no
-longer print usage. The runner's "error: ..." line is the only signal
-the user sees. Pair this with a `cobra.SetFlagErrorFunc` that wraps
-pflag errors as `*FlagError` (so the runner maps them to exit 2) and a
-string-prefix check for "unknown command" in the runner (cobra has no
-typed sentinel for that path). The exit code carries the "you invoked
-me wrong" semantics; the message carries the diagnostic.
+- **Map silenced usage errors to exit 2.** Silencing also drops
+  usage on "unknown flag" and unknown commands, so the runner's
+  line is the only signal. Wrap pflag errors as `*FlagError` with
+  `SetFlagErrorFunc`, and classify cobra's untyped messages by
+  prefix ("unknown command ", "accepts ", "requires at least ",
+  "invalid argument ", "required flag(s) ") plus the
+  "flags in the group [" substring.
+- **Close the typo paths that exit 0.** `mytool help biuld` prints
+  root help, and `mytool cache pruen` under a parent with no `RunE`
+  does too, since cobra returns `flag.ErrHelp` for a non-runnable
+  command before checking args. Wrap the help command to refuse
+  unknown topics, give every parent `Args: cobra.NoArgs` plus a
+  `RunE` that shows help, and pin both with exit-code tests
+  (byob-command-shape.6). The root alone is safe without either:
+  cobra's legacy check rejects `mytool biuld` with "Did you mean",
+  and `Args` on the root without a `RunE` loses that.
+- **For usage on flag errors only, invert it (gh-cli):** drop
+  `SilenceUsage` from the root and set `cmd.SilenceUsage = true` as
+  the first line of every `RunE`, at one line of boilerplate per
+  command.
 
-Silencing also hides two typo paths that never reach the runner as
-errors at all: `mytool help biuld` prints the root help and exits 0,
-and a typo under a parent command with no `RunE` (`mytool cache
-pruen`) does the same, because cobra returns `flag.ErrHelp` for a
-non-runnable command before it checks args. Wrap the help command to
-refuse unknown topics, and give every parent `Args: cobra.NoArgs` plus
-a `RunE` that shows help; pin both with exit-code tests. The root
-alone is safe without either: cobra's legacy arg check already
-rejects `mytool biuld`, with "Did you mean" suggestions. Setting
-`Args` on the root without a `RunE` loses that. byob-command-shape.6
-has the sketch.
-
-If you'd rather have usage on flag errors and silence only on RunE
-errors, do the gh-cli inversion: drop `SilenceUsage` from root, and set
-`cmd.SilenceUsage = true` as the first line of every `RunE`. Cobra
-emits flag errors before `RunE`, so usage still prints there. The
-trade-off is a per-command line of boilerplate the runner-on-root
-approach avoids.
-
-Tradeoffs: `SilenceErrors = true` means you're responsible for printing
-errors yourself. That's what your top-level runner already does anyway if
-you're following the semantic-error-types + ErrHint patterns — those
-patterns assume you own the output.
-
-When not to use: never. If you're following the rest of this library, the
-combination is strictly better than cobra's defaults.
+Tradeoffs: you print every error yourself, which the runner
+(byob-errors.1) already does.
 
 ## Design
 
@@ -100,8 +83,9 @@ func NewCmdRoot(f *Factory) *cobra.Command {
 }
 
 // pkg/cmdutil/usage.go, next to the runner: wrap cobra's untyped
-// usage messages as FlagError before mapping. Cobra has no public sentinels for these paths; the
-// prefixes are cobra v1.10's args.go, command.go and flag_groups.go.
+// usage messages as FlagError before mapping. Cobra has no public
+// sentinels for these paths; the prefixes are cobra v1.10's args.go,
+// command.go and flag_groups.go.
 // The flag-group helpers are matched by substring (byob-command-shape.6).
 var usagePrefixes = []string{
     "unknown command ",

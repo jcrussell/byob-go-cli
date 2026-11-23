@@ -2,10 +2,9 @@
 key: test-tempdir
 ---
 
-Use `t.TempDir()` for any test that touches the filesystem: it
-creates a per-test isolated directory and auto-cleans after the test
-ends. Write fixtures inline with `os.WriteFile` rather than
-maintaining a committed `testdata/` tree — tests stay hermetic,
-parallel-safe, and the fixture and assertion read on the same screen.
-Reserve `testdata/` for truly static inputs (sample binary files,
-captured upstream pages), never expected outputs.
+Use `t.TempDir()` for any test that touches the filesystem: an
+isolated per-test directory, cleaned up automatically. Write fixtures
+inline with `os.WriteFile` rather than a committed `testdata/` tree,
+so tests stay hermetic and parallel-safe and the fixture sits beside
+its assertion. Reserve `testdata/` for truly static inputs (sample
+binaries, captured upstream pages), never expected outputs.

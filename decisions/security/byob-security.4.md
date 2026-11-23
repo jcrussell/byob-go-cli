@@ -11,35 +11,27 @@ labels:
 
 ## Description
 
-Problem: `mytool --token=abc123` leaks in three ways at once. The
-full command line lands in shell history (`~/.bash_history`,
-`~/.zsh_history`), it's visible to anyone who runs `ps` or reads
-`/proc/<pid>/cmdline`, and it shows up in CI job logs verbatim.
-Tokens in committed config files (`.env`, `config.yaml`) leak a fourth
-way: git history.
+Problem: `mytool --token=abc123` leaks the secret into shell
+history, `ps` and `/proc/<pid>/cmdline`, and CI logs. A token in a
+committed config file (`.env`, `config.yaml`) leaks into git
+history.
 
-Idea: the CLI refuses to read secrets from flag values. Secrets come
-from exactly two places:
+Idea: never accept a secret as a flag value. Secrets come from:
 
-1. **OS keyring** via `zalando/go-keyring` — macOS Keychain, Windows
-   Credential Manager, Linux libsecret. Written by `<tool> auth
-   login`; read on demand.
-2. **Environment variable** with a documented name
-   (e.g. `MYTOOL_TOKEN`). Accepted so CI and server deployments can
-   provide credentials without a keyring.
+- **The OS keyring** via `zalando/go-keyring` (macOS Keychain,
+  Windows Credential Manager, Linux libsecret), written by `<tool>
+  auth login`.
+- **A documented environment variable** (`MYTOOL_TOKEN`), for CI
+  and servers without a keyring.
+- **`--token-file=<path>`**: a path, not content. The CLI reads the
+  file itself so the secret never passes through the shell.
 
-File-based secrets are accepted only via `--token-file=<path>`
-(path, not content) — the CLI reads the file itself so the secret
-doesn't round-trip through the shell. Config files store references
-(`token_keyring_key: mytool-token`), never values.
+Config files store references (`token_keyring_key: mytool-token`),
+never values. With no token, fail fast with an `ErrHint`
+(byob-errors.2) pointing at `<tool> auth login`; never fall back to
+reading the token from a TTY prompt.
 
-If neither source yields a token, fail fast with an `ErrHint`
-(byob-errors.2) pointing at `<tool> auth login`. Never fall back to a
-prompt that reads the token over a TTY — prompts can't guarantee the
-keystrokes aren't logged.
-
-Tradeoffs: one more abstraction (~200 lines via zalando/go-keyring).
-Eliminates an entire class of leaks.
+Tradeoffs: one more abstraction, ~200 lines with go-keyring.
 
 ## Design
 

@@ -11,31 +11,22 @@ labels:
 
 ## Description
 
-Problem: cross-cutting setup — logging configuration, authentication
-handshake, config load, telemetry init — needs to happen before *every*
-subcommand's business logic. Copy-pasting that setup into each `RunE`
-or into every `NewCmdXxx` is duplicative and drifts.
+Problem: cross-cutting setup (config load, logging, auth,
+telemetry) copied into every `RunE` or `NewCmdXxx` duplicates and
+drifts.
 
-Idea: put setup in `PersistentPreRunE` on the root command. Cobra's
-execution order is
-`OnInitialize → root.PersistentPreRunE → cmd.PreRunE → cmd.RunE → cmd.PostRunE → root.PersistentPostRunE`,
-so anything on the root's `PersistentPreRunE` runs once per invocation,
-before any subcommand's logic, with the parsed flags already bound. Use
-it as application-wide middleware: load config, wire auth, bind stuff
-onto the Factory, set up graceful-shutdown context handlers.
+Idea: put it in the root's `PersistentPreRunE`. Cobra runs it once
+per invocation, after `OnInitialize` and before the subcommand's
+`PreRunE` and `RunE`, with flags already parsed. Skip it for help,
+version and completion (check `cmd.Name()` or an annotation) so
+`mytool --help` doesn't call your auth server.
 
-Skip for help / version / completion subcommands by checking
-`cmd.Name()` or a command annotation — you don't want `mytool --help`
-to call your auth server.
+Tradeoffs: it runs for every subcommand, including ones that don't
+need it, so keep it fast or gate it. Per-subcommand `PreRunE`
+brings the duplication back.
 
-Tradeoffs: the root's `PersistentPreRunE` runs for *every* subcommand,
-including ones that might not need its setup. Keep it fast, or gate it
-behind a check. Alternative: per-subcommand `PreRunE`, but then you're
-back to duplication.
-
-When not to use: tiny single-command tools where setup is obvious and
-lives in `main()`. The pattern pays off at 3+ subcommands that all need
-the same preamble.
+When not to use: a single-command tool whose setup lives in
+`main()`.
 
 ## Design
 

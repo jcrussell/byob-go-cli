@@ -12,56 +12,40 @@ labels:
 
 ## Description
 
-Problem: a CLI whose long-running mode owns shared state (a work
-loop, a sync, a migration) must ensure only one orchestrator runs
-per repo/state-dir at a time. `flock` (byob-runtime-directories.3)
-excludes correctly but is invisible: nothing on disk tells an
-operator *who* holds the lock, sibling commands can't report "a run
-is already active as PID N", and a lock held by a hung process looks
-identical to no lock at all.
+Problem: a long-running mode that owns shared state (a work loop, a
+sync, a migration) must run once per state directory. `flock`
+(byob-runtime-directories.3) excludes correctly but is invisible: no
+one can tell who holds it, sibling commands can't say "already
+running as PID N", and a hung holder looks like no lock.
 
 Idea: a PID lockfile where `flock` does the excluding and the PID is
-only for visibility. `Acquire` opens the pidfile with
-`O_CREATE|O_RDWR` (never `O_TRUNC` — that would wipe the holder's
-PID) and takes `flock(LOCK_EX|LOCK_NB)` on it. `EWOULDBLOCK` is the
-contention signal: read the recorded PID and return a sentinel
-`ErrHeld` whose message includes it. On success, truncate the file
-and write the current PID. Stale takeover falls out of the kernel: a
-crashed holder's flock is released with its file descriptors, so the
-leftover file still names a dead PID but is unlocked, and the next
-`Acquire` simply locks it and overwrites the PID. No liveness probe
-decides who wins, so two racers can't both take over. A separate
-read-only `ActivePID(path)` helper lets status/gc commands report or
-avoid the active run without taking the lock; it reports liveness by
-trying a non-blocking shared lock rather than probing the PID.
+only for visibility.
 
-Don't build exclusion out of the pidfile alone (`os.Link` to create,
-`kill(pid, 0)` to detect staleness, `os.Remove` to take over). Two
-racers can both read the same dead PID; A removes and relinks, then
-B removes A's live file and links its own, and both believe they
-hold the lock. Closing that gap needs a second lock anyway.
+- **Acquire**: open with `O_CREATE|O_RDWR` (never `O_TRUNC`, which
+  wipes the holder's PID) and take `flock(LOCK_EX|LOCK_NB)`. On
+  `EWOULDBLOCK`, read the PID and return `ErrHeld` naming it. On
+  success, truncate and write your PID.
+- **Stale takeover comes from the kernel.** A crashed holder's flock
+  dies with its descriptors, so the next `Acquire` locks the leftover
+  file and overwrites the PID. No liveness probe decides who wins.
+- **`ActivePID(path)`** lets status and gc commands report the run
+  without taking the lock, testing liveness with a non-blocking
+  shared lock, not a PID probe.
+- **Release truncates, never deletes.** Unlinking a flocked file lets
+  a waiter lock the old inode while a newcomer locks a new one at the
+  same path: two holders. `Release` truncates, unlocks, closes, and
+  is idempotent.
+- **Don't build exclusion from the pidfile alone** (`os.Link`,
+  `kill(pid, 0)`, `os.Remove`). Two racers read the same dead PID, and
+  B removes A's live file: both hold the lock.
 
-Tradeoffs:
-
-- **vs. bare flock:** same exclusion and the same crash-safety; the
-  cost is a write after locking and a reader that must tolerate an
-  empty file (a holder between lock and write reads as "starting",
-  not "free"). The payoff is `cat pid.lock` and "already running as
-  PID N" UX.
-- **Release truncates, it doesn't delete.** Unlinking a flocked file
-  lets a waiter lock the old inode while a newcomer creates and locks
-  a new one at the same path — two holders again. The empty file
-  stays; `Release` truncates it, unlocks, and closes, and is
-  idempotent.
-- **Not portable as written.** `flock` is Unix-only; Windows needs
-  `LockFileEx` behind a build tag, as in byob-runtime-directories.3.
-  If you also probe the PID with `p.Signal(syscall.Signal(0))`, that
-  is Unix-only too: on Windows `Signal` rejects everything but
-  `os.Kill`, so every PID reads as dead. Keep any such probe in a
-  `_unix.go` file with a Windows counterpart (`OpenProcess` plus
-  `GetExitCodeProcess`).
-- Single-host only, like flock. State on a network filesystem needs
-  a different scheme entirely.
+Tradeoffs: over bare flock, a write after locking and a reader that
+treats an empty file as "starting", not "free". `flock` is Unix-only;
+Windows needs `LockFileEx` behind a build tag. A
+`p.Signal(syscall.Signal(0))` probe is Unix-only too (on Windows
+every PID reads as dead), so keep it in a `_unix.go` file with an
+`OpenProcess` + `GetExitCodeProcess` counterpart. Single-host only;
+a network filesystem needs another scheme.
 
 ## Design
 

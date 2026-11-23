@@ -11,34 +11,24 @@ labels:
 
 ## Description
 
-Problem: a cobra command that parses flags, opens resources, and
-executes business logic in one `RunE` function is untestable and
-unreadable. Even once you split it, testing the *parsing* without
-executing the business logic still wants a seam — otherwise every
-flag-parsing test sets up (or mocks) every dependency and asserts on
-side effects, which is integration-test territory.
+Problem: a `RunE` that parses flags, opens resources and does the
+work can't be tested in parts. Testing flag parsing then means
+setting up every dependency and asserting on side effects.
 
 Idea: split every subcommand into three pieces.
-(1) `Options` struct — holds dependencies (pulled from Factory) and
-parsed flag values.
-(2) `NewCmdXxx(f *Factory, runF func(*Options) error) *cobra.Command`
-— binds flags, constructs Options, wires `RunE`. The `runF` parameter
-is a test-injection hook: inside `RunE`,
-`if runF != nil { return runF(opts) }` takes the test path. Production
-code passes `nil`; tests pass a closure that captures the parsed
-Options.
-(3) A package-private `xxxRun(opts *Options) error` — pure business
-logic.
 
-Each layer is independently testable. Flag-parsing tests call the
-constructor with a `runF` that captures Options and returns nil — no
-real work executes. Business-logic tests call `xxxRun` with a
-handcrafted Options.
+- **`Options` struct**: dependencies pulled from the Factory, plus
+  parsed flag values.
+- **`NewCmdXxx(f *Factory, runF func(*Options) error)`**: binds
+  flags, builds Options, wires `RunE`. Inside `RunE`,
+  `if runF != nil { return runF(opts) }`. Production passes `nil`;
+  flag-parsing tests pass a closure that captures the parsed Options
+  and runs no real work.
+- **Package-private `xxxRun(opts *Options) error`**: the business
+  logic, tested with a handcrafted Options.
 
-Tradeoffs: three functions per command instead of one, plus an extra
-parameter on every constructor. You give up the ability to export the
-runFunc directly. Small file tax that pays back immediately when you
-write the first test.
+Tradeoffs: three functions and an extra constructor parameter per
+command, and the run function can't be exported directly.
 
 ## Design
 

@@ -12,69 +12,44 @@ labels:
 
 ## Description
 
-Problem: a CLI that exports a site ships two programs, and every rule
-that both of them need gets written twice. In the field, two
-downstream CLIs paid for this in opposite directions:
+Problem: a CLI that exports a site ships two programs, and every
+rule both need gets written twice. The copies drift: downstream, a
+headline figure picked its items by a different rule from the
+exporter's, and sliders accepted values the config validator refused.
 
-- One wrote its forecast defaults, rounding and cost-tier bounds again
-  in the dashboard's JS. The copies drifted. A headline figure picked
-  which roads to price by a different rule from the one the exporter
-  used, so for some cities the headline ignored the page's own
-  controls. Two pages formatted dollars two ways. Sliders accepted
-  values the config validator refused. Its fix was a campaign to make
-  every page read defaults from Go instead of repeating them, and it
-  touched the dashboard JS more than any other file in the tree.
-- The other went the other way. Go precomputed each drill-down step of
-  a chart into a committed JSON file, and JS was tested against it.
-  Then the owner decided the client owns that folding. The
-  precomputation, its schema, its fixtures and its cross-check tests
-  were deleted, after more than a week of work on them. Nobody had
-  decided the boundary before both sides were built.
+Idea: before the first page ships, decide which side owns each kind
+of rule, and give every rule one implementation.
 
-Idea: decide, before the first page ships, which side owns each kind
-of rule, and give every rule exactly one implementation.
-
-- **Go owns the facts and the business rules.** Anything a reader
-  could quote: totals, forecasts, classification, defaults, bounds,
-  rounding of published figures, which items a figure covers. Go
-  computes them at export, or, when the page needs them live
-  (a slider re-running a simulation), the page calls the *same Go*
-  compiled to WASM. JS never re-derives a default or re-implements a
-  formula.
-- **JS owns presentation.** Layout, which nodes a chart draws at this
-  width, folding for display, hover and focus. Go does not precompute
+- **Go owns facts and business rules**: anything a reader could
+  quote (totals, forecasts, classification, defaults, bounds,
+  rounding of published figures, which items a figure covers). Go
+  computes them at export or, when the page needs them live, the page
+  calls the *same Go* compiled to WASM. JS never re-derives a default
+  or re-implements a formula.
+- **JS owns presentation**: layout, which nodes a chart draws at this
+  width, folding for display, hover and focus. Go doesn't precompute
   presentation, and no Go function replays the client's shaping to
-  check it; that is a second implementation with the same drift.
+  check it; that's a second implementation.
 - **Write the boundary down** in the agent guide or the export's
-  package doc, as a rule per kind ("figures: Go; layout: JS"), before
-  either side grows. Revisit it on purpose, not by accretion.
-- **Ship what JS needs, not what it could recompute.** If a page needs
-  the default budget, the bounds of a slider or the formatted label of
-  a tier, the export emits it. The page config is data from Go
-  (byob-embedded-site.2), not constants typed into a template.
-- **A figure in prose comes from the same data as the chart.** A
-  caveat, caption or summary sentence that quotes a number is a
-  template that Go fills from the facts at export. Never type the
-  figure into the page or the config. In the field, a site served a
-  gap explanation whose config text said "$250,000". The page printed
-  the computed gap on both sides of that sentence, so the typed figure
-  was a second spelling of the gap, and nothing held it to the data.
-  A test plants facts, exports, and asserts the sentence states the
-  chart's own datum, formatted by the same function.
-- **Shared client helpers live once.** Formatting, fetching, the error
-  banner and WASM boot sit in one module that every page imports, not
-  a copy per page.
+  package doc, one rule per kind ("figures: Go; layout: JS"), before
+  either side grows. Change it on purpose, not by accretion.
+- **Ship what JS needs, not what it could recompute.** Defaults,
+  slider bounds and formatted tier labels come from the export; page
+  config is data from Go (byob-embedded-site.2), not constants in a
+  template.
+- **A figure in prose comes from the chart's data.** A caption or
+  caveat that quotes a number is a template Go fills at export, never
+  a figure typed into the page or config. A test plants facts,
+  exports, and asserts the sentence states the chart's datum through
+  the same formatter.
+- **Shared client helpers live once**: formatting, fetching, the
+  error banner and WASM boot sit in one module every page imports.
 
-Tradeoffs: shipping every figure from Go makes the exported data
-larger, and live interaction needs a WASM build in the release
-(byob-release.8 covers the pure-Go build that makes that cheap). WASM
-adds a load step and a binary a few MB in size. Presentation done in
-JS means its correctness is tested in JS (byob-embedded-site.3), not
-by Go tests.
+Tradeoffs: larger exported data, and live interaction needs a WASM
+build in the release (byob-release.8), which adds a load step and a
+few MB. JS presentation is tested in JS (byob-embedded-site.3).
 
-When not to use: a site that is only static text rendered by
-`html/template`, with no client code. There is nothing on the JS side
-to own anything.
+When not to use: a static `html/template` site with no client code.
 
 ## Design
 

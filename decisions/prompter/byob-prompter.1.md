@@ -14,36 +14,20 @@ labels:
 ## Description
 
 Problem: a wide prompter interface (`AskOne`, `AskMany`, 20 options
-per call) couples every command to a specific library's question
-shape. When the library changes — or the implementation swaps for
-tests — the blast radius is large.
+per call) couples every command to one library's question shape, so
+swapping the library or the test double touches everything.
 
-Idea: five methods is the minimum that covers a real CLI. Each
-takes `context.Context` as its first argument so prompts inherit
-the caller's deadline and cancellation — a command with a deadline
-should be able to abandon a hung prompt instead of waiting on
-stdin forever:
+Idea: five methods (Confirm, Input, Password, Select, MultiSelect;
+see Design), each taking `context.Context` first so a command with a
+deadline can abandon a hung prompt. The interface lives in
+`pkg/cmd/prompt/` or nearer the consumer (byob-interfaces.1); live
+and stub impls satisfy it structurally, and no library type leaks to
+callers.
 
-```go
-type Prompter interface {
-    Confirm(ctx context.Context, msg string, def bool) (bool, error)
-    Input(ctx context.Context, msg, def string) (string, error)
-    Password(ctx context.Context, msg string) (string, error)
-    Select(ctx context.Context, msg string, options []string) (int, error)
-    MultiSelect(ctx context.Context, msg string, options []string) ([]int, error)
-}
-```
-
-Per byob-interfaces.1, the interface lives in `pkg/cmd/prompt/` (or closer
-to the consumer) and concrete impls (live, stub) satisfy it
-structurally. No library type leaks into the consumer.
-
-Tradeoffs: five methods won't cover every fancy UX (autocomplete
-pickers, path completers, multi-line editors). When you need one,
-add a dedicated method — don't stretch `Input` to do it. The ctx
-parameter is uniform across all methods even though most callers
-will pass the command's root ctx untouched — the consistency
-matters more than per-method ergonomics.
+Tradeoffs: five methods don't cover fancy UX (autocomplete pickers,
+path completers, multi-line editors); add a dedicated method rather
+than stretching `Input`. Every method takes ctx even though most
+callers pass the root ctx untouched, for uniformity.
 
 ## Design
 

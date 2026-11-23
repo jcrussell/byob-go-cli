@@ -11,37 +11,28 @@ labels:
 
 ## Description
 
-Problem: treating `--help` as "the flag list" wastes it. Cobra's
-`Short`, `Long`, and `Example` fields feed both terminal help output
-*and* the generated reference docs (byob-output.3) — investing in them
-once produces docs that reach users through every channel (TTY help,
-man pages, Markdown site, shell completions' description text). The
-alternative, writing flag lists in the README and leaving `--help`
-minimal, gives users worse docs through every channel.
+Problem: treating `--help` as the flag list wastes it. Cobra's
+`Short`, `Long` and `Example` fields feed terminal help, the
+generated reference (byob-output.3), man pages and completion
+descriptions, so effort there reaches every channel.
 
-Idea: per-command discipline on three cobra fields.
+Idea: per-command discipline on three fields.
 
-- **`Short`** — one line, under ~60 chars, imperative voice ("list
-  widgets", not "lists widgets" or "widget lister"). This is what
-  `mytool --help` shows next to each subcommand name.
-- **`Long`** — multi-paragraph prose explaining what the command
-  does, when to use it vs. alternatives, and any non-obvious
-  behavior. This is the one place to explain "why" — users reading
-  `mytool foo --help` already know the command exists; they want the
-  conceptual frame.
-- **`Example`** — runnable command strings separated by blank lines,
-  each preceded by a one-line comment describing the intent. Cobra
-  indents and renders them in an "Examples:" block in `--help` and
-  carries them verbatim into the generated reference.
+- **`Short`**: one line, under ~60 chars, imperative ("list
+  widgets", not "lists widgets"). Shown beside the subcommand name.
+- **`Long`**: prose on what the command does, when to use it over
+  alternatives, and non-obvious behavior. This is the place for
+  "why".
+- **`Example`**: runnable commands separated by blank lines, each
+  preceded by a one-line intent comment. Cobra carries them verbatim
+  into the reference.
 
-`ErrHint` messages (byob-errors.2) point at narrative troubleshooting
-docs (byob-user-docs.5) for non-obvious failure modes — the union of
-`--help` and the troubleshooting page covers every user-facing
-documentation need.
+`ErrHint` messages (byob-errors.2) point at the troubleshooting page
+(byob-user-docs.5) for non-obvious failures; `--help` plus that page
+covers every user-facing need.
 
-Tradeoffs: writing good Long descriptions takes real effort. It pays
-back because it's the one piece of documentation that definitely
-reaches the user — they ran `--help`, they're looking at it now.
+Tradeoffs: good Long text takes real effort, but it's the one doc
+certain to reach the user.
 
 ## Design
 

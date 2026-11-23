@@ -11,49 +11,32 @@ labels:
 
 ## Description
 
-Problem: a `.golangci.yml` added after the codebase has grown surfaces
-hundreds of pre-existing findings on the first run. The realistic
-responses are all bad: silence the rule globally (the lint floor
-degrades), `//nolint` past every finding (the noise hides real bugs),
-or schedule a multi-day cleanup PR (it never lands). The lint config
-from byob-release.7 only does its job if it lands when the codebase is
-small enough that the first run produces zero findings.
+Problem: a `.golangci.yml` added to a grown codebase surfaces
+hundreds of findings, and every response is bad: silence the rule,
+`//nolint` past everything, or schedule a cleanup PR that never
+lands.
 
-Idea: in any new project, `.golangci.yml` (byob-release.7) and the
-`make lint` target (byob-release.3) land in the first commit alongside
-the cobra scaffold. In a brown-field adoption, they land in the first
-commit after `bd import` of the byob beads — before the first task bead
-is implemented. CI runs `make lint` alongside `make test` on every
-push, and the build breaks on findings the same way it breaks on test
-failures.
+Idea: the lint config (byob-release.7) and `make lint`
+(byob-release.3) land in the first commit with the cobra scaffold,
+or, in a brown-field adoption, in the first commit after importing
+the byob beads and before any task bead. CI runs `make lint`
+beside `make test` and breaks on findings.
 
-The cadence after that:
+- **Run `make lint` before every commit** with `make test`
+  (byob-testing.4). In one shell line, use `set -o pipefail`: `make
+  lint | tail -1 && git commit` commits on findings.
+- **New findings are build breakage.** Fix the code or the config;
+  never `//nolint` without a comment naming why it's right for that
+  line.
+- **A new or tightened linter lands in its own commit** with its
+  findings fixed in the same commit.
 
-- Run `make lint` before every commit, alongside `make test` — the
-  same pre-commit gate byob-testing.4 step 5 names, with both checks
-  enforced. If the gate and the commit share one shell line, run it
-  under `set -o pipefail`; `make lint | tail -1 && git commit`
-  commits on findings.
-- Treat new findings as build breakage. Either fix the code or fix
-  the lint config — never `//nolint` past one without a comment naming
-  the specific reason it's the right call for that line.
-- When adding a new linter or tightening an existing rule, do it in
-  its own commit and fix the resulting findings in the same commit.
-  Linter changes that defer cleanup re-create the original problem at
-  a smaller scale.
+Tradeoffs: the first `make lint` during scaffolding may need fixes
+before the initial commit. The cost grows with deferral.
 
-Tradeoffs: upfront friction during scaffolding — the first `make lint`
-after wiring it up may surface findings the agent has to fix before the
-initial commit lands. That's the design: the cost is small when the
-codebase is empty and grows linearly with deferral. Late adoption is
-exactly what the decision exists to prevent.
-
-When not to use: if you've decided lint isn't worth the cost for this
-project, remove the `golangci-lint` invocation from `make lint`
-(byob-release.3) rather than letting the target lie about what it's
-checking. The shape this decision exists to prevent is the half-measure
-where the lint config exists but its findings are routinely ignored —
-an opt-out is honest, a lying target is not.
+When not to use: if lint isn't worth it for this project, remove
+`golangci-lint` from `make lint` rather than keep a target whose
+findings are ignored.
 
 ## Design
 

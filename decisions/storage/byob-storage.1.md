@@ -20,67 +20,47 @@ revisions:
 
 ## Description
 
-Problem: a CLI that wants both sqlite (zero-setup default) and
-postgres/cockroachdb (shared-backend deployments) has to decide where
-dialect differences live. ORMs hide SQL and break when you need a
-precise query. Query builders drag in a DSL to re-learn. Shared SQL
-with placeholder rebinding drifts silently as dialect-specific syntax
-(upsert, JSON operators, RETURNING) creeps in and only one side gets
-updated.
+Problem: a CLI that supports sqlite (zero-setup default) and
+postgres/cockroachdb (shared deployments) must decide where dialect
+differences live. ORMs hide SQL, query builders add a DSL, and
+shared SQL with placeholder rebinding drifts as dialect-specific
+syntax (upsert, JSON operators, RETURNING) lands on one side only.
 
-Idea: one consumer-scoped `Store` interface per feature (see
-byob-interfaces.1), with per-backend implementations under
-`internal/storage/sqlite/` and `internal/storage/postgres/`. Each
-backend owns its driver import, its DSN pragmas and pool sizing, its
-SQL text, its placeholder style, its upsert syntax. The `Store`
-interface is the only shared surface. Factory picks the backend at
-startup (see the `{Driver, DSN}` config decision).
+Idea: one consumer-scoped `Store` interface per feature
+(byob-interfaces.1), implemented per backend under
+`internal/storage/sqlite/` and `internal/storage/postgres/`.
 
-Multi-tenant variant: if the CLI is multi-tenant (one binary serving
-multiple users/projects/cities), consider a two-tier `RootStore` +
-`RootStore.ForEntity(id) Store` pattern so the tenant ID doesn't
-thread through every method — byob-storage.7 is the full write-up.
-Skip it if you're single-tenant; most CLIs are.
-
-When to graduate: if the schema crosses ~10 tables, the same method
-diverges across backends twice, or a second contributor starts editing
-SQL — that's the signal to reach for sqlc (sqlc.dev) for codegen across
-per-dialect .sql files. Until then, hand-written is smaller, more
-readable, and has no generated files in git.
-
-One sqlite trap belongs in `Open`: the pure-Go driver splits the DSN
-at the *first* `?`, so `path + "?_pragma=..."` goes wrong when the
-user's path already contains a `?` (`--db './run?1.db'`). The driver
-opens the wrong file (`./run`, the path cut at the `?`), and the
-rest of the path glues onto the first pragma's key, so that pragma
-(WAL, below) is lost while the others still apply. Nothing errors;
-the user's data lands in a file they never named. Reject such a
-path in `Open` with a clear message. Building the
-query with `url.Values` doesn't help on its own, because the `?` in
-the path is still the first one; if such paths genuinely must work,
-use a `file:` URI with the path percent-escaped and test it.
-
-Two rules every `Store` method keeps:
-
-- **Empty is not an error.** A multi-row query returns `(empty, nil)`
-  when there is no data and reserves a non-nil error for a real
-  failure. Don't fold `sql.ErrNoRows` and a dropped connection into
-  the same branch. This matters most behind a process-lifetime memo
-  cache that evicts only when the build function errors. A build
-  closure that turns a transient failure into an empty payload has
-  the failure cached as a success until restart.
-- **Enums that cross SQL or JSON are typed strings.** Use `type Kind
-  string` with prefixed consts (`KindFile`, like `http.MethodGet`),
-  not `iota` ints. They round-trip `database/sql` and
-  `encoding/json` with no Scanner/Valuer/MarshalJSON code, stored
-  rows stay readable, and an unset field is `""` rather than silently
-  the first variant. Validate the value at the boundary
+- **Each backend owns its dialect.** Driver import, DSN pragmas,
+  pool sizing, SQL text, placeholder style, upsert syntax. The
+  `Store` interface is the only shared surface; the factory picks
+  the backend at startup (byob-storage.2).
+- **Multi-tenant CLIs** may use `RootStore.ForEntity(id) Store` so
+  the tenant ID doesn't thread through every method
+  (byob-storage.7). Most CLIs are single-tenant; skip it.
+- **Graduate to sqlc** when the schema passes ~10 tables, the same
+  method diverges across backends twice, or a second contributor
+  edits SQL. Until then hand-written SQL is smaller and has no
+  generated files.
+- **Reject `?` in a sqlite path in `Open`.** The pure-Go driver
+  splits the DSN at the first `?`, so `path + "?_pragma=..."` with
+  `--db './run?1.db'` opens `./run` and loses the first pragma
+  (WAL), without error. `url.Values` doesn't help; if such paths
+  must work, use a percent-escaped `file:` URI and test it.
+- **Empty is not an error.** A multi-row query returns `(empty,
+  nil)` for no data and a non-nil error only for real failures.
+  Never fold `sql.ErrNoRows` and a dropped connection into one
+  branch: behind a memo cache that evicts only on error, a transient
+  failure turned into an empty payload stays cached until restart.
+- **Enums that cross SQL or JSON are typed strings.** `type Kind
+  string` with prefixed consts (`KindFile`), not `iota` ints. They
+  round-trip `database/sql` and `encoding/json` with no
+  Scanner/Valuer code, rows stay readable, and an unset field is
+  `""`, not the first variant. Validate at the boundary
   (`validate-at-boundaries` memory).
 
-Tradeoffs: two implementations of every write method means ~2x
-write-path code. The shared suite (byob-storage.6) is mandatory to
-catch drift. The
-payoff: no DSL, no codegen step, every query visible at its call site.
+Tradeoffs: every write method exists twice, roughly doubling
+write-path code; the shared suite (byob-storage.6) is mandatory to
+catch drift.
 
 ## Design
 

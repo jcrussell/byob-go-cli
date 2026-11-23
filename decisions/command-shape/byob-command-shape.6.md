@@ -16,82 +16,55 @@ revisions:
 
 ## Description
 
-Problem: validating flag combinations (mutual exclusion,
-required-together, at-least-one-required) inside runFunc means
-validation runs *after* side effects like opening files or logging in
-have already happened, error messages are hand-written and
-inconsistent across commands, and shell completion has no idea which
-flags conflict — so tab-complete happily offers combinations that
-will fail validation.
+Problem: flag-combination checks in runFunc run after side effects
+like opening files or logging in, word their errors differently in
+every command, and leave completion offering combinations that will
+fail.
 
-Idea: use cobra's declarative flag-group helpers. They run in cobra's
-validation phase before RunE, emit consistent error messages, and
-integrate with shell completion so conflicting flags are hidden from
-tab-complete:
+Idea: declare flag relationships, and make every usage error exit 2.
 
-- `cmd.MarkFlagsMutuallyExclusive("json", "yaml", "template")` — at
-  most one.
-- `cmd.MarkFlagsRequiredTogether("key", "secret")` — all or none.
-- `cmd.MarkFlagsOneRequired("file", "stdin", "url")` — at least one.
+- **Use cobra's flag-group helpers.** `MarkFlagsMutuallyExclusive`
+  (at most one), `MarkFlagsRequiredTogether` (all or none),
+  `MarkFlagsOneRequired` (at least one). They validate before
+  `RunE`, word errors consistently, and hide conflicting flags from
+  completion.
+- **Value checks stay in runFunc** (`--port` must be 1-65535),
+  wrapped with `cmdutil.FlagErrorf` so the runner exits 2, not 1.
+- **Classify helper errors by message.** The group helpers and
+  `MarkFlagRequired` bypass `SetFlagErrorFunc` and return plain
+  errors, so byob-errors.1's runner exits 1 for them. Until cobra
+  types them, keep every message check in one `classifyUsageError`
+  next to the runner: `strings.Contains(msg, "flags in the group
+  [")` covers all three group helpers, a `"required flag(s) "`
+  prefix covers `MarkFlagRequired`, and cobra's untyped `"unknown
+  command "` (byob-errors.4) belongs there too. A cobra upgrade that
+  rewords them then breaks one function.
+- **No typo exits 0.** Two cobra paths turn a typo into a clean
+  success that no flag-error hook sees:
+  - `mytool help biuld` prints the root help and exits 0. Call
+    `root.InitDefaultHelpCmd()`, find the help command, and replace
+    its `Run` with a `RunE` that returns `FlagErrorf("unknown help
+    topic %q", ...)` when `Find` fails or leaves arguments over
+    (`help export biuld`), and otherwise calls the original `Run`,
+    so help text and completion stay cobra's.
+  - `mytool cache pruen`, under a parent with subcommands but no
+    `RunE`, prints the group's help and exits 0: cobra returns
+    `flag.ErrHelp` for a non-runnable command before it validates
+    args. The same happens at a root with `Args` but no `RunE`; a
+    root with neither keeps cobra's legacy check, which does catch
+    `mytool biuld`. Give every parent `Args: cobra.NoArgs` and a
+    `RunE` that returns `c.Help()`. `NoArgs` returns `unknown
+    command`, which `classifyUsageError` maps to 2. It drops cobra's
+    "Did you mean" suggestion, which the legacy check keeps, but only
+    at the root.
+- **Pin it.** Run the root through the real runner and assert exit
+  2, an empty stdout and the typo on stderr for `help biuld`, `help
+  <cmd> biuld`, `biuld` and `<group> biuld`. Dropping the help
+  wrapper must turn the test red.
 
-For *value* validation (e.g., `--port` must be 1-65535), there's no
-declarative helper — a runFunc check is appropriate. Wrap the error
-with `cmdutil.FlagErrorf` so the top-level runner maps it to exit
-code 2 (usage error) instead of 1 (generic error).
-
-Exit-code caveat (learned in the field): the flag-group helpers
-**bypass `SetFlagErrorFunc`**. Their violations surface from
-`Execute()` as plain `*errors.errorString` values — not pflag parse
-errors — so the byob-errors.1 runner maps them to exit code 1
-(generic failure) instead of 2 (usage error), silently breaking the
-documented exit codes for exactly the errors that are most obviously
-usage errors. Until cobra types them, classify by message in the
-top-level runner. Field-verified simplification: a single
-`strings.Contains(msg, "flags in the group [")` covers every
-group-helper wording — mutually-exclusive, required-together, and
-one-required — replacing two separate prefix checks.
-`MarkFlagRequired` violations bypass the hook the same way — add a
-`"required flag(s) "` prefix check if you use it. Cobra's untyped
-`"unknown command "` error (byob-errors.4) belongs in this same
-helper. Keep every message check in one `classifyUsageError`
-function next to the runner so a cobra upgrade that changes the
-wording breaks one function, not scattered checks.
-
-Typos that exit 0: two more cobra paths turn an obvious usage error
-into a clean success, and no flag-error hook sees either.
-
-- **`mytool help biuld`** prints the root help and exits 0. Cobra's
-  help command reports an unknown topic only when `Find` fails, and
-  even then prints the notice to `OutOrStderr()` with a nil error.
-  Wrap the help
-  command: call `root.InitDefaultHelpCmd()`, find it, and replace its
-  `Run` with a `RunE` that returns `FlagErrorf("unknown help topic
-  %q", ...)` when `Find` fails *or* leaves arguments over (`help
-  export biuld`), and otherwise calls the original `Run`, so the help
-  text and completion stay cobra's.
-- **`mytool cache pruen`** (a typo under a parent command that has
-  subcommands but no `RunE`) prints the group's help and exits 0:
-  cobra returns `flag.ErrHelp` for a non-runnable command *before* it
-  validates args. The same happens at the root if you set `Args` on
-  it without making it runnable; a root with neither relies on
-  cobra's legacy arg check, which does catch `mytool biuld`. Make
-  every parent explicit: `Args: cobra.NoArgs` plus `RunE: func(c
-  *cobra.Command, _ []string) error { return c.Help() }`. `NoArgs`
-  returns `unknown command "x" for "mytool cache"`, which the
-  `classifyUsageError` prefix check already maps to exit 2. (It drops
-  cobra's "Did you mean" suggestion; the legacy check keeps it, but
-  only at the root.)
-
-Pin both with tests that run the root through the real runner and
-assert exit 2, an empty stdout, and the typo on stderr, for `help
-biuld`, `help <cmd> biuld`, `biuld`, and `<group> biuld`. Prove the
-test can fail: drop the help wrapper and it should go red with "got
-exit code 0, want 2".
-
-Tradeoffs: the helpers cover the three most common
-flag-relationship shapes. Rarer ones ("A and B require C, but not D")
-still need runFunc validation — and that's fine; don't contort a
-simple check into a helper combination.
+Tradeoffs: rarer relationships ("A and B require C, but not D")
+still need runFunc checks; don't contort them into helper
+combinations.
 
 ## Design
 

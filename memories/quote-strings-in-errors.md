@@ -2,9 +2,8 @@
 key: quote-strings-in-errors
 ---
 
-Format user-supplied strings in errors and log messages with `%q` not
-`%s`: `fmt.Errorf("unknown subcommand %q", name)`. `%q` wraps the
-value in Go-syntax quotes and escapes non-printables — empty strings
-render as `""` instead of vanishing into mid-sentence whitespace,
-trailing newlines surface as `\n`, and a quoted `"--help"` doesn't
-get visually merged with surrounding text.
+Format user-supplied strings in errors and logs with `%q`, not `%s`:
+`fmt.Errorf("unknown subcommand %q", name)`. `%q` quotes and escapes,
+so an empty string shows as `""` instead of vanishing, a trailing
+newline shows as `\n`, and `"--help"` doesn't merge into the
+surrounding text.

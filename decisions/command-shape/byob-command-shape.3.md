@@ -11,18 +11,15 @@ labels:
 
 ## Description
 
-Problem: `mytool --help` that dumps 30 commands in alphabetical order is a
-readability failure. Users have to know which command they want before the
-help is useful.
+Problem: `mytool --help` listing 30 commands alphabetically is
+useless until you already know which command you want.
 
-Idea: define a small set of `cobra.Group` entries on the root command (core,
-query, admin, setup, info). Each feature sets `cmd.GroupID`. Help groups
-related commands visually. The root command does nothing but import feature
-packages and wire their constructors into groups.
+Idea: define a few `cobra.Group`s on the root (core, query, admin,
+setup, info) and set `cmd.GroupID` on each feature. The root only
+imports feature packages and wires their constructors into groups.
 
-Tradeoffs: adding a new group is a root-command edit; resist the urge to
-invent a group per command. Three to six groups is the sweet spot. Avoid
-nesting groups arbitrarily deep.
+Tradeoffs: a new group is a root-command edit. Keep three to six
+groups; don't invent one per command or nest them deeply.
 
 ## Design
 

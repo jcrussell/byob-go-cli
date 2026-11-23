@@ -12,57 +12,44 @@ labels:
 
 ## Description
 
-Problem: the moment a config file or flag can supply an endpoint URL
-(`api_url = "..."` in a project-scoped config that byob-config.1
-happily loads from any directory), a hostile or shared config can
-steer the CLI's HTTP client at targets the *user* can reach but the
-config author shouldn't: `localhost` admin ports, cloud metadata at
-`169.254.169.254`, RFC 1918 services behind the user's firewall. A
-CLI run inside CI with cloud credentials makes this a real
-credential-theft vector, not a theoretical one.
+Problem: once a config file or flag can set an endpoint URL (and
+byob-config.1 loads project configs from any directory), a hostile
+or shared config can aim the CLI's client at whatever the user can
+reach: `localhost` admin ports, cloud metadata at
+`169.254.169.254`, RFC 1918 services behind the firewall. In CI
+with cloud credentials, that's credential theft.
 
-Idea: validate every operator-controlled URL at the boundary —
-after config load, before the client touches it
-(byob-input-validation.5's boundary discipline applied to URLs) —
-and again on every redirect hop:
+Idea: validate every operator-controlled URL after config load,
+before the client touches it (byob-input-validation.5), and again
+on every redirect hop.
 
-- **Scheme allowlist**: `http`/`https` only.
-- **Address check**: if the host is an IP literal, check it
-  directly; otherwise resolve it and check **every** returned
-  address. Reject loopback, link-local (unicast and multicast —
-  link-local covers the metadata endpoint), private (RFC 1918),
-  unspecified (`0.0.0.0`), and multicast. `net/netip` has a
-  predicate for each of those categories — but the predicates don't
-  exhaust special-purpose address space; add explicit checks for
-  CGNAT (`100.64.0.0/10`) and benchmarking (`198.18.0.0/15`) ranges
-  if your threat model includes them.
-- **Redirect layer**: the initial-URL check alone is defeated by a
-  302 — a hostile or MITM'd upstream redirects the validated public
-  URL to `127.0.0.1` and the stdlib client follows it. Set
-  `client.CheckRedirect` to re-run the same validation on each
-  hop's `req.URL`. A custom `CheckRedirect` **replaces** the stdlib
-  default, so re-add the 10-hop cap yourself.
-- **Escape hatch**: self-hosted deployments legitimately point at
-  private endpoints. Make the opt-out an explicit per-source config
-  field (`allow_private = true`), carried to the redirect layer as
-  a context key on the request — the stdlib propagates the request
-  context across redirect hops, so the opt-in follows the request
-  rather than becoming a process-wide off switch. Name the knob in
-  the rejection message so a legitimate user unblocks themselves in
-  one edit.
+- **Scheme**: `http` or `https` only.
+- **Address**: check an IP literal directly; otherwise resolve the
+  host and check **every** returned address. Reject loopback,
+  link-local unicast and multicast (which covers the metadata
+  endpoint), private, unspecified and multicast; `net/netip` has a
+  predicate for each. Those don't exhaust special-purpose space: add
+  CGNAT (`100.64.0.0/10`) and benchmarking (`198.18.0.0/15`) if
+  your threat model includes them.
+- **Redirects**: a 302 to `127.0.0.1` defeats the initial check.
+  Set `client.CheckRedirect` to re-run the validation on each hop's
+  `req.URL`. A custom hook replaces the stdlib default, so restore
+  the 10-hop cap.
+- **Escape hatch**: self-hosted deployments need private endpoints.
+  Make the opt-out a per-source config field (`allow_private =
+  true`), carried to the redirect hook as a request context key,
+  which survives redirect hops, so it never becomes a process-wide
+  switch. Name the knob in the rejection message.
+- **Scope**: operator-controlled URLs only. Hardcoded endpoints
+  skip the guard, but comment at the guard site that new
+  configurable sources must route through it.
 
-Scope the guard to operator-controlled URLs. Hardcoded endpoints
-don't need it, but leave a comment at the guard site saying new
-configurable sources must route through it — the policy is easy to
-silently lose when the next URL field lands.
-
-Tradeoffs: validation resolves DNS at check time, and the dial
-happens later — a DNS-rebinding attacker can pass the check and
-rebind before connect. Closing that window needs the check inside
-the dialer (`Transport.DialContext` wrapping the resolved address),
-which forces the policy onto every request including hardcoded
-endpoints; take that trade only if rebinding is in your threat
-model. ~60 lines total for the boundary + redirect version.
+Tradeoffs: the check resolves DNS before the dial, so a
+DNS-rebinding attacker can pass it and rebind before connect.
+Closing that needs the check inside `Transport.DialContext`, which
+applies the policy to every request, hardcoded endpoints included;
+take that only if rebinding is in your threat model. ~60 lines for
+the boundary and redirect version.
 
 ## Design
 

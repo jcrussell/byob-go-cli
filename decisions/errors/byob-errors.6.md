@@ -12,76 +12,56 @@ labels:
 
 ## Description
 
-Problem: commands that fan out over items (`mytool all ingest` over
-sources, a sync over projects, a check over files) are where exit
-codes go to die. In the field, a downstream CLI went through each
-failure in turn:
+Problem: commands that fan out over items (`mytool all ingest`, a
+sync over projects, a check over files) are where exit codes go to
+die: a dropped error exits 0 when every item failed, a lookup folds
+a locked DB into "nothing here", or a joined "all empty" sentinel
+swallows a real failure. Downstream, `ingest && compute && export`
+published an empty site this way.
 
-- An earlier fix stopped one item's failure from skipping the rest,
-  but it did so by dropping the error rather than deferring it. `mytool
-  all ingest` then exited 0 when every source failed for every item,
-  and `ingest && compute && export` published an empty site.
-- A per-item lookup folded *every* error (a locked DB, a dropped
-  table) into the "nothing here, skip it" branch. Real failures
-  produced nothing and exited 0.
-- The next fix nearly joined the "every item was empty" sentinel
-  with a real failure. The runner checks that sentinel with
-  `errors.Is` before its generic arm, and `errors.Is` on a joined
-  error matches *any* member, so "everything was empty" (a quiet
-  exit 3) would have swallowed a real failure.
-- A cosmetic follow-up query that fed only an informational line
-  failed a whole run whose primary work had succeeded.
-
-Idea: each item has exactly three outcomes, and the aggregate is
-decided from them in one place.
+Idea: each item has exactly three outcomes, aggregated in one place.
 
 - **ok**: the item produced something.
-- **empty**: the item legitimately had nothing. It returns the
-  no-results sentinel from byob-errors.1 (`ErrNoResults`, exit 3).
-  Classify narrowly: only the specific "absent" error
-  (`sql.ErrNoRows`, a 404, `fs.ErrNotExist`) becomes empty. Anything
-  else is a failure.
-- **failed**: anything else. Wrap it with the item's name and collect
-  it. Keep going, because the rest of the items still deserve to run.
+- **empty**: it legitimately had nothing and returns `ErrNoResults`
+  (byob-errors.1, exit 3). Only the specific "absent" error
+  (`sql.ErrNoRows`, a 404, `fs.ErrNotExist`) is empty.
+- **failed**: anything else. Wrap it with the item's name, collect
+  it, and keep going.
 
 After the loop:
 
-1. Any failures → `errors.Join(failures...)`. Exit 1.
-2. No failures, nothing ok, at least one empty →
-   `ErrNoResults` alone. Exit 3.
-3. Otherwise nil. A partial result (some ok, some empty) is success.
+1. Any failures → `errors.Join(failures...)`, exit 1.
+2. No failures, nothing ok, some empty → `ErrNoResults` alone,
+   exit 3.
+3. Otherwise nil; some ok and some empty is success.
 
 Rules that keep it honest:
 
-- **Never join the empty sentinel with real errors.** It goes in a
-  boolean, not in the error slice.
-- **Cancellation stops the loop, and is reported once.** Check the
-  parent `ctx.Err()` before each item; when set, append it and return
-  `errors.Join(failures...)`. An item cut off mid-run by that same
-  cancellation returns an error that already carries `ctx.Err()`.
-  Append it (named) as the cancellation and return; don't append
-  `ctx.Err()` again. Keeping the item's error, rather than dropping it,
-  keeps a nested `ForEach`'s own failures. An item's own timeout is
-  an ordinary failure. The exit policy is in byob-errors.1, and the save-side
-  rules are in byob-lifecycle.1.
-- **Warn and continue only for cosmetic failures.** A query that
-  feeds nothing but a status line may warn and carry on. Whatever a
-  prompt quotes, or whatever is saved, stays fatal.
-- **Apply the same rule at every level.** Per-source inside per-project
-  uses the same function, so "empty" means *every* item was empty all
-  the way up.
-- **The exit code is a fixed constant, never a count.** An exit status
-  is one byte, so 256 failures would exit 0.
-- **Don't print each failure as well as returning it.** The runner
-  prints what is returned, so a `Warnf` on top of it prints the error
-  twice.
+- **Never join the empty sentinel with real errors.** The runner's
+  `errors.Is` matches any joined member, so it goes in a boolean.
+- **Cancellation stops the loop and is reported once.** Check the
+  parent `ctx.Err()` before each item; when set, append it and
+  return the join. An item cut off by that cancellation already
+  carries `ctx.Err()`: append its named error as the cancellation
+  (keeping a nested `ForEach`'s failures) and don't append
+  `ctx.Err()` again. An item's own timeout is an ordinary failure.
+  Exit policy is byob-errors.1; save-side rules are
+  byob-lifecycle.1.
+- **Warn and continue only for cosmetic failures**, like a query
+  feeding only a status line. Anything a prompt quotes or anything
+  saved stays fatal.
+- **Apply the same rule at every level**, so "empty" means every
+  item was empty all the way up.
+- **The exit code is a fixed constant, never a count**: 256
+  failures would exit 0.
+- **Don't also print each failure.** The runner prints what is
+  returned; a `Warnf` on top prints it twice.
 
-Tradeoffs: a joined error prints as several lines. That's the point,
-but scripts that grep the first line see only one item. If the fan-out
-runs concurrently, `errgroup` (byob-lifecycle.3) returns only the
-*first* error and, with `WithContext`, cancels the siblings. For
-"run all, report all", collect into a per-index result slice and
-apply the same aggregation.
+Tradeoffs: a joined error prints several lines, and scripts grepping
+the first see one item. Concurrent fan-out with `errgroup`
+(byob-lifecycle.3) keeps only the first error and, with
+`WithContext`, cancels siblings; for "run all, report all", collect
+into a per-index slice and aggregate the same way.
 
 ## Design
 

@@ -11,31 +11,24 @@ labels:
 
 ## Description
 
-Problem: users want a quick "more output" knob (`-v`), a "full debug"
-knob (`-vv`), AND explicit control for scripts (`--log-level=info`).
-Picking just one frustrates the others. Env-var control
-(`MYTOOL_LOG=debug`) is expected by anyone who's used `gh` or
-`kubectl`.
+Problem: users want a quick `-v`, a full-debug `-vv`, explicit
+control for scripts, and the `MYTOOL_LOG=debug` env var `gh` and
+`kubectl` users expect.
 
-Idea: three persistent flags on root (byob-command-shape.5 pattern) with a
-documented precedence:
+Idea: persistent flags on root (byob-command-shape.5), with this
+precedence:
 
-1. `--log-level=warn|info|debug` — explicit, wins when set.
-2. `-v`/`-vv` — count flag: `-v` → Info, `-vv`+ → Debug. Loses to
-   `--log-level` when both are passed.
-3. `MYTOOL_LOG=<level>` env var — loses to both flags, beats the
-   default.
-4. Default — `Warn`. The binary is quiet unless asked otherwise.
+1. `--log-level=warn|info|debug` wins when set.
+2. `-v`/`-vv` count flag: `-v` is Info, `-vv` and up is Debug.
+3. `MYTOOL_LOG=<level>` loses to both flags, beats the default.
+4. Default `Warn`: quiet unless asked.
 
-The "flags beat env" direction is deliberately opposite to byob-config.2
-(which says env > file > default for *config*). Logging verbosity is
-per-invocation, not per-shell; a `-vv` on the command line should not
-be silenced by a stale `MYTOOL_LOG=warn` in the environment.
+Flags beat env here, the opposite of byob-config.2's env > file >
+default for config. Verbosity is per invocation, so a stale
+`MYTOOL_LOG=warn` must not silence a `-vv`.
 
-Tradeoffs: three knobs is one more than the lean option. Users who
-only want `-v`/`-vv` can ignore the other two. Scripting users want
-the explicit `--log-level` because `-vv` reads like a typo in a CI
-log.
+Tradeoffs: one knob more than the lean option. Scripts want
+`--log-level` because `-vv` reads like a typo in a CI log.
 
 ## Design
 

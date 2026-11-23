@@ -15,49 +15,32 @@ revisions:
 
 ## Description
 
-Problem: `-s -w` strips the binary's symbol table and DWARF debug
-info. It's the right default for a release binary (smaller download,
-slightly faster load) and the wrong default for a dev build — it
-breaks `delve`, `pprof`, and useful stack traces. Applying it
-uniformly trades debuggability for file size everywhere.
+Problem: `-s -w` strips the symbol table and DWARF info. That suits
+a release download and breaks `delve`, `pprof` and stack traces in
+a dev build.
 
-Idea: split the flag sets:
+Idea: split the flag sets, with `CGO_ENABLED=0` on both
+(byob-release.8).
 
 - **Dev builds** (`make build`, `make install`, `go run`):
-  `-trimpath` only. Path-free binaries, full symbols.
-- **Release builds** (`make release` via goreleaser):
-  `-trimpath -ldflags "-s -w"`. Stripped + path-free.
+  `-trimpath` only, full symbols.
+- **Release builds** (goreleaser): `-trimpath -ldflags "-s -w"`.
+- **`-trimpath` always.** It only removes local paths, with no
+  debugging cost.
+- **Byte-identical rebuilds need `Date` pinned to the commit
+  timestamp**, not the wall clock. With `-trimpath` and the same
+  pinned toolchain, that alone suffices for a pure-Go binary. Let
+  git format it, since GNU `date -d "@epoch"` doesn't exist on
+  macOS/BSD:
 
-`-trimpath` stays on both because it has no debugging downside — it
-just removes local filesystem paths from the binary, which is good
-hygiene regardless.
+  ```sh
+  iso=$(TZ=UTC0 git show -s --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD)
+  make build DATE="$iso"
+  ```
 
-Pair both with `CGO_ENABLED=0` (byob-release.8) for pure-Go, static
-binaries that cross-compile without a C toolchain.
-
-Reproducibility caveat: `-trimpath` + `-s -w` + `CGO_ENABLED=0` is
-**not** byte-reproducible by itself. The `Date` ldflag alone defeats
-it, and reproducible Go builds also need `SOURCE_DATE_EPOCH` handling
-and a pinned Go toolchain version. This decision doesn't aim for
-byte-reproducibility; it aims for small, path-free release binaries
-and fully debuggable dev binaries. Pursue full reproducibility only
-if downstream distributors require it.
-
-When you do need two builds to come out byte-identical (verifying a
-release artifact, packaging audits), the missing piece is pinning
-`Date` to the *commit* timestamp instead of the wall clock:
-
-```sh
-iso=$(TZ=UTC0 git show -s --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD)
-make build DATE="$iso"
-```
-
-(git formats the timestamp itself — the GNU-date `-d "@epoch"` form
-doesn't exist on macOS/BSD, so keep `date` out of the recipe.)
-
-With `-trimpath` already on and the same pinned toolchain, that one
-substitution is verified sufficient for byte-identical rebuilds of a
-pure-Go binary — no goreleaser reproducibility mode required.
+Tradeoffs: the default flags aren't byte-reproducible, since the
+wall-clock `Date` defeats it. Pin the date only when a distributor or
+audit needs identical rebuilds.
 
 ## Design
 

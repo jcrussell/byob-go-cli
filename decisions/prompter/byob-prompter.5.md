@@ -13,29 +13,20 @@ labels:
 ## Description
 
 Problem: destructive actions (delete, purge, overwrite) need
-confirmation when run interactively and must be bypassable in CI
-scripts. Tools that invent their own flag (`--force`, `--no-confirm`,
-`--non-interactive`) end up with three inconsistent flags across
-subcommands.
+confirmation interactively and a bypass in scripts. Tools that
+invent their own (`--force`, `--no-confirm`, `--non-interactive`)
+end up with inconsistent flags across subcommands.
 
-Idea: one flag, `--yes` (short `-y`), on any command that does a
-destructive action. When set, `Confirm()` returns true without
-prompting. Documented convention across the tool — every destroyer
-reads the same flag.
+Idea: every destructive command takes `--yes` / `-y`, which skips
+the confirmation prompt and with it the TTY check
+(byob-prompter.3). A non-interactive run without `--yes` gets
+`ErrNotTTY` and fails with a clear message. Make it a per-command
+flag with a mandated name, not a persistent root flag, so it can't
+silently confirm a destructive side effect in a subcommand the user
+didn't mean to approve.
 
-`--yes` is NOT a persistent root flag, because not every command is
-destructive. It's a per-command flag, but the flag name and
-semantics are template-mandated so users see a uniform surface.
-
-Tradeoffs: users who want a single "assume yes to everything" knob
-have to learn that it's per-command. That's correct — a persistent
-`--yes` would silently confirm destructive side-effects in
-subcommands the user didn't intend to flag.
-
-Relationship to `ErrNotTTY` (byob-prompter.3): `--yes` short-circuits the
-TTY check. A non-interactive run with `--yes` is the supported,
-correct flow. A non-interactive run without `--yes` returns
-`ErrNotTTY` and fails with a clear message.
+Tradeoffs: users wanting one "assume yes to everything" knob have
+to learn it's per-command.
 
 ## Design
 

@@ -13,53 +13,37 @@ labels:
 
 ## Description
 
-Problem: "retry 5xx" sounds like the whole policy but isn't. Real
-servers return 429 (rate-limit) with a `Retry-After` that a naive
-policy ignores, 408 (request-timeout) that deserves a retry, and
-modern load balancers disconnect mid-response with
-`io.ErrUnexpectedEOF` that a status-code-only check doesn't see.
-Retrying non-idempotent POSTs silently duplicates writes. And
-retrying *any* request with a body requires the body to be
-replayable — the stdlib consumes it on the first round-trip.
+Problem: "retry 5xx" misses 429 with `Retry-After`, 408, and load
+balancers that drop mid-response with `io.ErrUnexpectedEOF`.
+Retrying a POST duplicates writes, and retrying a request whose body
+the first round-trip consumed sends nothing.
 
-Idea: bounded exponential backoff with full jitter, capped at N
-attempts total (default 4 — one initial + 3 retries). Retry rules:
+Idea: bounded exponential backoff with full jitter, 4 attempts
+total by default (1 initial + 3 retries).
 
-- **By status code:** 408, 429, 500, 502, 503, 504. NOT 501/505
-  (never going to work), 425 (Too Early — semantics-specific; opt-in
-  if you really want it), or other 5xx by default. Honor
-  `Retry-After` on 429/503 — it overrides the backoff calc.
-- **By error:** `net.Error` with `Timeout()` true, `syscall.ECONNRESET`,
-  `syscall.ECONNREFUSED`, `syscall.EPIPE`, `io.ErrUnexpectedEOF`
-  (mid-response disconnect).
-- **By method:** GET / HEAD / PUT / DELETE / OPTIONS retry by default
-  (RFC 9110 idempotent set — DELETE is idempotent despite common
-  misconception). POST / PATCH retry **only** if the caller opts in
-  via a context key (`retry.Allow(ctx)`).
-- **By body:** only retry if `req.Body == nil` or `req.GetBody != nil`.
-  `http.NewRequestWithContext` sets `GetBody` automatically for
-  in-memory body types (`*bytes.Reader`, `*bytes.Buffer`,
-  `*strings.Reader`). For streaming bodies (file uploads), callers
-  who want retry must either buffer the body themselves or accept
-  that retry is disabled.
-- **Always** respect `ctx.Done()` between attempts, and drain+close
-  the previous response body before the next attempt. Each retry
-  runs against a fresh `r.Clone(ctx)` of the request so the outer
-  middleware's pointer to the original request keeps its original
-  body (the `RoundTripper` docs forbid mutating the caller's
-  request).
+- **Status:** retry 408, 429, 500, 502, 503, 504. Not 501, 505, 425
+  (opt-in) or other 5xx. `Retry-After` on 429/503 overrides the
+  backoff; parse both its seconds and HTTP-date forms.
+- **Errors:** retry `net.Error` with `Timeout()`, `ECONNRESET`,
+  `ECONNREFUSED`, `EPIPE`, `io.ErrUnexpectedEOF`.
+- **Method:** GET, HEAD, PUT, DELETE, OPTIONS retry by default (RFC
+  9110's idempotent set). POST and PATCH retry only when the caller
+  opts in with `retry.Allow(ctx)`, e.g. for idempotency-key
+  requests. Document that in the package godoc.
+- **Body:** retry only if `req.Body == nil` or `req.GetBody != nil`.
+  `http.NewRequestWithContext` sets `GetBody` for `*bytes.Reader`,
+  `*bytes.Buffer` and `*strings.Reader`; streaming bodies must be
+  buffered by the caller or go without retry. Say so in a comment
+  on the middleware, since the skip is silent.
+- **Between attempts:** respect `ctx.Done()`, drain and close the
+  previous body, and send a fresh `r.Clone(ctx)`; never mutate the
+  caller's request. On the final return the caller owns
+  `resp.Body`.
+- **Jitter from `math/rand/v2`**, which is auto-seeded; old
+  `math/rand` unseeded repeats the same sequence every run.
 
-On the terminal (no-retry) return, the caller owns `resp.Body`
-and is responsible for closing it — the same rule as for any
-`RoundTripper`.
-
-Tradeoffs: the status/error matrix is longer than "retry 5xx" but
-each entry has bitten a real CLI. POST opt-in is the main surprise —
-document it in the package godoc so callers know to add
-`retry.Allow(ctx)` before a safely-retriable POST (e.g. idempotency-
-key requests). Silently dropping retry when `GetBody` is absent is
-correct behavior; a comment on the retry middleware is the only
-way a caller learns this.
+Tradeoffs: the matrix is longer than "retry 5xx", and POST opt-in
+surprises callers who expect retries everywhere.
 
 ## Design
 
@@ -109,10 +93,7 @@ func (t *retryRT) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 ```
 
-`backoff(attempt, base)` returns `base * 2^attempt` with full
-jitter, using `math/rand/v2` (auto-seeded, 1.22+; don't fall back to
-`math/rand` — it needs explicit seeding and gives identical sequences
-across invocations otherwise):
+`backoff` returns full jitter over `base * 2^attempt`:
 
 ```go
 import "math/rand/v2"
@@ -122,7 +103,4 @@ func backoff(attempt int, base time.Duration) time.Duration {
     return rand.N(exp) // generic N[time.Duration] — type-preserving
 }
 ```
-
-`retryAfter(resp)` parses both the seconds-integer and HTTP-date
-forms of the header per RFC 7231.
 

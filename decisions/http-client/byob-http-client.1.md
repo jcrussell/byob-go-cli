@@ -11,52 +11,41 @@ labels:
 
 ## Description
 
-Problem: `hashicorp/go-retryablehttp`, `go-resty/resty`, and similar
-wrappers bundle retry, logging, auth, and ergonomics into one opaque
-surface. That's convenient until you need to customize one layer —
-then the wrapper's surface fights you. And byob-release.8's pure-Go,
-stdlib-first posture would rather not take a dep it can replace with
-60 lines.
+Problem: `hashicorp/go-retryablehttp`, `go-resty/resty` and similar
+wrappers bundle retry, logging, auth and ergonomics into one opaque
+surface that fights you when one layer needs customizing. It's also
+a dep byob-release.8's stdlib-first posture can replace with 60
+lines.
 
 Idea: compose `http.RoundTripper` middlewares over
-`http.DefaultTransport`. Each concern (user-agent, retry, logging)
-is a separate `RoundTripper` that wraps the next. Order matters:
-outer transports see the final outcome; inner transports see per-try
-state. Canonical order, outer → inner:
+`http.DefaultTransport`, one per concern, each wrapping the next.
+Outer → inner:
 
 ```
 UserAgent → Retry → Logging → http.DefaultTransport
 ```
 
-UserAgent outermost so the header is set once on the outgoing
-request and every retry attempt inherits it. Retry in the middle so
-each attempt is logged as a separate round-trip and the retry loop
-sees per-attempt status/error from the inner transport. Logging
-innermost (nearest the wire) so it records raw wire-level events
-before retry semantics interpret them.
+- **UserAgent outermost**, so every retry inherits the header.
+- **Retry in the middle**, so it sees per-attempt status and error
+  and each attempt is logged separately.
+- **Logging innermost**, so it records wire events before retry
+  interprets them.
+- **Auth, when added, goes between UserAgent and Retry** (401
+  triggers refresh-then-retry). A disk cache goes outermost so hits
+  skip the chain (byob-http-client.6).
+- **Every middleware clones the request before mutating** and
+  propagates `ctx.Err()` from the inner transport.
+- **Logging redacts secrets on request and response**:
+  `Authorization`, `Cookie`, `Proxy-Authorization`,
+  `Proxy-Authenticate`, `Set-Cookie`, via a `safeHeaders` helper (an
+  allowlist is safer still). Response-side is the easy miss: it
+  leaks `Set-Cookie` whenever a server mints a session. Body logging
+  is off by default; if opted in, redact `password`, `token`,
+  `api_key`.
 
-Auth is out of scope for this pass; when added, it slots between
-UserAgent and Retry (401 triggers a refresh-then-retry). A disk
-cache, when adopted, sits outermost of all — ahead of UserAgent —
-so cache hits skip the entire chain; see byob-http-client.6.
-
-Secrets: the Logging transport MUST redact `Authorization`,
-`Cookie`, `Proxy-Authorization`, `Proxy-Authenticate`, and
-`Set-Cookie` header values on **both** the request and the response
-before calling `slog`. A `safeHeaders(h)` helper that returns a
-shallow copy with these keys replaced by `"<redacted>"` is the
-minimum; a broader allowlist is safer still. Response-side is the
-easy miss — request-only redaction leaves `Set-Cookie` in the log
-whenever a server mints a new session. Logging request bodies is
-off by default; if opted in, wrap the body reader and redact known
-secret-bearing fields (`password`, `token`, `api_key`).
-
-Tradeoffs: you write the transports yourself. Each is ~30–50 lines.
-The rule: every middleware must clone the request before mutating
-and must propagate `ctx.Err()` from the inner transport. The
-redaction discipline is easy to forget on a new header — put the
-helper in the same file as the transport and add an allowlist
-test.
+Tradeoffs: you write each transport yourself, ~30–50 lines apiece.
+Redaction is easy to forget on a new header, so keep the helper
+beside the transport with an allowlist test.
 
 ## Design
 

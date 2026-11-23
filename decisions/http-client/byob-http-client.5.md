@@ -12,30 +12,22 @@ labels:
 
 ## Description
 
-Problem: servers use the User-Agent header to identify clients for
-rate-limit buckets, deprecation warnings, and log analysis. Default
-`Go-http-client/1.1` is useless for ops. Hand-setting it in every
-call site is repetitive and drifts.
+Problem: servers key rate limits, deprecation warnings and logs on
+User-Agent, and the default `Go-http-client/1.1` tells them nothing.
+Setting it per call site repeats and drifts.
 
-Idea: a single `userAgentRT` middleware (see byob-http-client.1) sets the
-header once on every outbound request. The UA string is computed at
-client-construction time from the `build` package vars populated by
-the `release` epic (byob-release.1):
+Idea: the `userAgentRT` middleware (byob-http-client.1) sets it on
+every request, computed once at client construction from
+`build.Info()` (byob-release.1), which already falls back to
+`debug.ReadBuildInfo()`. No other VCS lookup belongs here.
 
 ```
 <tool>/<version> (<goos>; <goarch>) [commit=<short>]
 ```
 
-The UA string is read via `build.Info()` (byob-release.1), which already
-handles the "no ldflags" fallback using `debug.ReadBuildInfo()`. No
-additional VCS lookup belongs here — the build package is the single
-source of truth.
-
-Tradeoffs: coupling the HTTP client to the build package is mild
-cross-cutting, but both live in the same binary and the UA is the
-natural place for the coupling to surface. Alternative: pass UA
-into the factory constructor — more flexible, but every caller
-duplicates the formatting.
+Tradeoffs: it couples the HTTP client to the build package. Passing
+the UA into the Factory constructor instead is more flexible, but
+every caller duplicates the formatting.
 
 ## Design
 

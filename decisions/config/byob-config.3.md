@@ -11,17 +11,16 @@ labels:
 
 ## Description
 
-Problem: if `main()` always reads, parses, and validates the config file,
-`mytool --version` and `mytool --help` pay a filesystem cost and can fail on
-a broken config file they don't even need.
+Problem: if `main()` always loads config, `mytool --version` and
+`--help` pay a filesystem cost and fail on a broken file they don't
+need.
 
-Idea: put config loading inside a lazy factory closure. Only commands that
-actually dereference `f.Config()` trigger the load. `sync.Once` guarantees
-one load per process.
+Idea: load config in a lazy Factory closure, once per process
+(`sync.Once`), triggered only by commands that call `f.Config()`.
 
-Tradeoffs: you must remember `f.Config()` (invoke) instead of a bare field.
-Alternative: eager load. Simpler to reason about, slower to start, and
-turns "broken config file" into "can't see --help".
+Tradeoffs: you call `f.Config()` instead of reading a field. Eager
+loading is simpler but turns "broken config file" into "can't see
+--help".
 
 ## Design
 

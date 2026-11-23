@@ -21,102 +21,50 @@ revisions:
 
 ## Description
 
-Problem: the binary needs to know its own version, commit, and build
-date at runtime. Options: ldflags-injected package vars,
-`debug.ReadBuildInfo()`, a hand-maintained `version.go` constant, a
-generated file. Each has gaps — constants go stale, generated files
-churn, BuildInfo is empty or partial under `go build` from a dirty
-tree or from an archive extraction.
+Problem: the binary needs its version, commit and build date at
+runtime. Hand-maintained constants go stale, generated files churn,
+and `debug.ReadBuildInfo()` alone is empty or partial for many
+builds.
 
-Idea: a small package `internal/<bin>cmd/build` exposes three
-package-scope vars with sentinel defaults (named constants so
-consumers test against one symbol, not a string literal):
+Idea: `internal/<bin>cmd/build` exposes `Version`, `Commit` and
+`Date` vars with named sentinel defaults (`VersionDev`, `CommitNone`,
+`DateUnknown`), so consumers test against one symbol.
 
-```go
-const (
-    VersionDev  = "dev"
-    CommitNone  = "none"
-    DateUnknown = "unknown"
-)
-var (
-    Version = VersionDev
-    Commit  = CommitNone
-    Date    = DateUnknown
-)
-```
+- **ldflags are primary for binaries you ship.** The Makefile and
+  `.goreleaser.yml` inject the same `-X` flags from one shared
+  `LDFLAGS` variable, so dev and release builds can't drift:
 
-Both the Makefile and `.goreleaser.yml` inject the same ldflags so
-every build path populates the same three vars:
+  ```
+  -ldflags "-X <pkg>/build.Version=$(VERSION)
+           -X <pkg>/build.Commit=$(COMMIT)
+           -X <pkg>/build.Date=$(DATE)"
+  ```
 
-```
--ldflags "-X <pkg>/build.Version=$(VERSION)
-         -X <pkg>/build.Commit=$(COMMIT)
-         -X <pkg>/build.Date=$(DATE)"
-```
-
-`debug.ReadBuildInfo()` is a **secondary** source inside the build
-package: an `Info()` accessor fills from it whatever the ldflags left
-at the sentinel (VCS revision, commit time), so a plain `go build` or
-`go install github.com/x/y@latest` still produces a usable `version`
-output.
-
-How the tool reaches users decides which source is primary. For a
-tool people get with `go install github.com/x/y/cmd/y@v1.2.3` or
-`go run …@v1.2.3`, nobody passes ldflags: the user's `go` builds the
-binary, and `debug.ReadBuildInfo()`'s `info.Main.Version` *is* the
-version source. The go command stamps the module version it fetched
-(`v1.2.3`); a build from a checkout reports `(devel)` or a
-pseudo-version. So fill `Version` from `Main.Version` whenever
-ldflags left the sentinel. Such builds also carry no `vcs.*`
-settings (a module zip has no `.git`), so the version string is the
-whole provenance. Everything here about ldflags, the Makefile and
-goreleaser matters only for binaries you build and ship; a tool
-distributed only through `go install` can drop the `-X` flags and
-keep the `ReadBuildInfo` path.
-
-The dirty marker is where this goes wrong, and the gap is exactly
-those plain `go build` / `go install` builds. A Makefile that sets
-`VERSION` from `git describe --dirty` already marks its own builds;
-a contributor's `go build` gets no ldflags, and a fallback that reads
-`vcs.revision` but ignores `vcs.modified` reports the last commit's
-hash for code that isn't that commit. Every `--version` line and
-every `generated_by` field in published output then lies, with a
-well-formed hash. Three rules:
-
+- **`ReadBuildInfo` fills whatever ldflags left at the sentinel.**
+  For `go install …@v1.2.3` or `go run …@v1.2.3`, nobody passes
+  ldflags, so `info.Main.Version` is the version (`(devel)` or a
+  pseudo-version from a checkout). Those builds carry no `vcs.*`
+  settings, so the version string is the whole provenance. A tool
+  distributed only through `go install` can drop the `-X` flags.
 - **`Modified` is its own field, never a suffix on `Commit`.** The
-  display shortens the hash to 12 characters, so `c += "-dirty"` on
-  a 40-char revision is cut off and a dirty build renders
-  byte-identically to a clean one. Render the marker after
-  shortening.
+  display shortens the hash to 12 characters, so `-dirty` appended
+  to a 40-char revision is cut off. Render it after shortening.
 - **Always read `vcs.modified`, even when ldflags supplied
-  everything.** It describes the tree the binary was built from, the
-  same tree the Makefile's `git rev-parse` read, so it applies to a
-  linker-supplied commit too. `git describe --dirty` also ignores
-  untracked files; `vcs.modified` does not.
-- **`VCSKnown` keeps `Modified == false` from meaning "clean".** A
-  build with `-buildvcs=false`, or outside a repository, records no
-  `vcs.*` settings at all while ldflags may still supply a commit.
-  Set `VCSKnown` when any `vcs.*` key is present, and render
-  `+unknown` on a commit when it's false: "nothing measured" is not
-  "clean".
+  everything.** It describes the same tree the Makefile read, and
+  unlike `git describe --dirty` it counts untracked files. A
+  contributor's plain `go build` otherwise reports a clean hash for
+  a dirty tree, in every `--version` line and `generated_by` field.
+- **`VCSKnown` keeps `Modified == false` from meaning clean.** With
+  `-buildvcs=false` or outside a repository no `vcs.*` key exists;
+  render `+unknown` on the commit then.
+- **Test with injected settings** through a split-out
+  `fromSettings`, since a test binary can't dirty its own tree. Pin
+  that dirty and clean builds render differently.
+- **`Info()` never mutates the package vars.** Compute into locals
+  inside `sync.OnceValue`, or parallel callers race.
 
-Test it with the settings injected (split a `fromSettings(info,
-[]debug.BuildSetting)` out of `Info`): a test binary can't dirty its
-own tree and rebuild itself. Pin that a dirty and a clean build
-render *differently*, not merely that the dirty one contains a
-marker.
-
-Thread-safety: `Info()` must not mutate the package vars from its
-read path. Two parallel test packages calling `build.Info()`
-concurrently would race. Compute the augmented values into locals
-and return them; wrap in `sync.OnceValue` (single-return — the
-closure never errors) so the `debug.ReadBuildInfo` scan runs at
-most once per process.
-
-Tradeoffs: ldflags strings are verbose and easy to typo — hence the
-shared Makefile variable both the local `build` target and the GHA
-release workflow reference. A single source of truth for the flag
-string prevents drift between dev and release builds.
+Tradeoffs: ldflags strings are verbose and easy to typo, which the
+single shared `LDFLAGS` variable contains.
 
 ## Design
 

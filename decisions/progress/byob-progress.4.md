@@ -12,24 +12,15 @@ labels:
 
 ## Description
 
-Problem: a spinner or bar written to stdout destroys pipeability.
-`mytool fetch | jq .` gets `\r`-animated ANSI codes in its input
-stream, and the `jq` parse fails — or worse, silently succeeds on
+Problem: a spinner on stdout breaks pipes. `mytool fetch | jq .`
+gets `\r`-animated ANSI in its input and fails, or silently parses
 garbage.
 
-Idea: progress writes **only** to `IO.ErrOut`. This reinforces
-byob-iostreams.3 (data to Out, chatter to ErrOut) and byob-output.1
-(TTY-adaptive output goes to the adaptive side). Data — the thing
-a user might pipe — stays on Out, uncluttered. Chatter + progress
-share ErrOut; the byob-logging.4 "quiet by default" posture keeps logs
-out of the way unless asked.
+Idea: progress writes only to `IO.ErrOut`, beside chatter
+(byob-iostreams.3). If removing a print would change what a pipe
+consumer sees, it belongs on Out; progress never qualifies.
 
-Rule of thumb: if removing a print would change what a pipe
-consumer sees, that print belongs to Out. Progress indicators never
-qualify — their entire job is ephemeral status.
-
-Tradeoffs: none worth noting. This is a corollary of byob-iostreams.3
-more than a new decision.
+Tradeoffs: none; this is a corollary of byob-iostreams.3.
 
 ## Design
 

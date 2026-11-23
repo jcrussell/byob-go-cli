@@ -15,31 +15,25 @@ revisions:
 
 ## Description
 
-Problem: users want tab-completion for your tool's subcommands, flags, and
-flag values. Hand-writing bash / zsh / fish / powershell completion scripts
-is tedious, error-prone, and drifts out of sync the moment you add a new
-command.
+Problem: hand-written bash, zsh, fish and powershell completion
+scripts are tedious and drift as commands are added.
 
-Idea: cobra builds a `completion <shell>` subcommand for you automatically
-(via `InitDefaultCompletionCmd`), which emits a shell-specific completion
-script to stdout on demand. Users source it — `eval "$(mytool completion
-bash)"` — and get tab-completion for every subcommand, every flag, and
-anything you've marked with `ValidArgs` or `ValidArgsFunction`. No
-hand-written script, no drift, and it stays correct forever as you add
-commands because the script is regenerated from your current command tree
-at invocation time.
+Idea: ship cobra's automatic `completion <shell>` subcommand. It
+generates the script from the current command tree, so it can't
+drift.
 
-Pair with `ValidArgs` (static list) or `ValidArgsFunction` (dynamic, can
-hit the network or read a file) to make tab-completion domain-aware:
-resource names, file paths filtered by extension, enum values.
+- **Make it domain-aware** with `ValidArgs` (static) or
+  `ValidArgsFunction` (dynamic: resource names, files filtered by
+  extension, enum values), and `RegisterFlagCompletionFunc` for flag
+  values.
+- **Wrap `RegisterFlagCompletionFunc` in a
+  `MustRegisterFlagCompletion` that panics.** Its error only means a
+  wiring bug (a typoed flag name, a double registration), so the
+  test suite catches it instead of completion silently vanishing.
 
-Tradeoffs: users have to wire the `eval` into their shell rc file once.
-Docs for that are standard — copy the snippet cobra's own help prints out.
-After that it's invisible.
+Tradeoffs: users wire the `eval` into their shell rc once.
 
-When not to use: a tool with two subcommands and four flags probably
-doesn't need tab completion. Everything above that threshold benefits
-enormously.
+When not to use: a tool with two subcommands and a few flags.
 
 ## Design
 
@@ -65,11 +59,7 @@ cmd.RegisterFlagCompletionFunc("format",
                cobra.ShellCompDirectiveNoFileComp
     })
 
-// RegisterFlagCompletionFunc returns an error only on wiring bugs
-// (typoed flag name, double registration) — a build-time concern.
-// Field-tested: wrap it in a Must helper that panics, so the test
-// suite catches the typo instead of completion silently vanishing
-// from users' shells.
+// Its error only means a wiring bug, so panic and let tests catch it.
 func MustRegisterFlagCompletion(cmd *cobra.Command, flag string, fn cobra.CompletionFunc) {
     if err := cmd.RegisterFlagCompletionFunc(flag, fn); err != nil {
         panic(fmt.Sprintf("register completion for --%s: %v", flag, err))

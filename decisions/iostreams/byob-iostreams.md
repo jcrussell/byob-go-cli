@@ -10,5 +10,6 @@ labels:
 
 ## Description
 
-Single abstraction for stdin/stdout/stderr with TTY detection and color support.
+Single abstraction for stdin, stdout and stderr with TTY detection
+and color support.
 

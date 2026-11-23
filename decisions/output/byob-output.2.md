@@ -16,28 +16,23 @@ revisions:
 
 ## Description
 
-Problem: scripters shouldn't have to parse your TTY output with regex. Every
-serious CLI needs a structured mode.
+Problem: scripters shouldn't have to regex your TTY output.
 
-Idea: commands that print "resources" accept three opt-in flags:
-`--json <fields>` (emit JSON array with the listed fields), `--jq <expr>`
-(run the JSON through a jq filter before printing), `--template <tmpl>` (run
-the JSON through Go text/template). Resource types implement an
-`ExportData(fields) map[string]any` method that produces a stable JSON shape
-independent of the TTY rendering.
+Idea: commands that print resources accept three opt-in flags:
+`--json <fields>` (a JSON array of the listed fields), `--jq <expr>`
+and `--template <tmpl>` (filter or format that JSON). Resource types
+implement `ExportData(fields) map[string]any`, a stable shape
+independent of TTY rendering.
 
-Compile `--jq` and `--template` while the flags are validated
-(`PreRunE`), not when the output is written. A syntax error is then
-a `FlagError` that exits 2 before any work runs (byob-errors.1),
-instead of a generic exit 1 after a long compute has finished and
-saved. The writer reuses the compiled query or template. For jq that
-means `gojq.Compile`, not just `gojq.Parse`: `Parse` accepts a call to
-an undefined function or variable, which then fails only at run time.
+Compile `--jq` and `--template` in `PreRunE`, not at write time, so
+a syntax error is a `FlagError` that exits 2 before any work
+(byob-errors.1). The writer reuses the compiled value. For jq use
+`gojq.Compile`: `gojq.Parse` alone accepts undefined functions and
+variables, which then fail at run time.
 
-Tradeoffs: the JSON shape is something consumers depend on; change it
-only in a breaking commit. Alternative: `--output=json` that emits a
-fixed shape — simpler but less flexible. `--json <fields>` makes the
-client pick what they want.
+Tradeoffs: consumers depend on the JSON shape; change it only in a
+breaking commit. `--output=json` with a fixed shape is simpler, but
+`--json <fields>` lets the client pick.
 
 ## Design
 

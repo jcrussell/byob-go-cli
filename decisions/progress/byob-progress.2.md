@@ -13,28 +13,23 @@ labels:
 
 ## Description
 
-Problem: a spinner on a non-TTY (CI logs, piped stderr) emits ANSI
-control characters and `\r` carriage returns that turn the log into
-garbage. Suppressing progress entirely off-TTY loses useful signal
-for long operations.
+Problem: a spinner off-TTY (CI logs, piped stderr) fills the log
+with ANSI codes and `\r`. Suppressing progress entirely loses signal
+on long operations.
 
-Idea: mirror byob-output.1 (TTY-adaptive table printer). The progress
-interface has two concrete impls behind it:
+Idea: two impls behind the interface, as with byob-output.1.
 
-- **TTY path:** animated spinner with `\r`-refresh, written to
-  `IO.ErrOut`. Colored if `IO.ColorScheme()` allows (byob-iostreams.2).
-- **Off-TTY path:** periodic plain-text lines to `IO.ErrOut`,
-  rate-limited to one line every ~2 seconds, no ANSI. Uses the same
-  chatter channel byob-iostreams.3 already allocated to ErrOut.
+- **TTY:** animated `\r`-refresh spinner on `IO.ErrOut`, colored if
+  `IO.ColorScheme()` allows (byob-iostreams.2).
+- **Off-TTY:** plain lines on `IO.ErrOut`, at most one every ~2
+  seconds, no ANSI.
+- **Off-TTY writes chatter, not slog records.** Logs are default-off
+  (byob-logging.4) and progress should show in CI at the default
+  level, so use `fmt.Fprintln(io.ErrOut, ...)` directly
+  (byob-iostreams.3).
 
-Critically, the off-TTY path writes **chatter**, not slog records.
-Writing structured logs from progress contradicts byob-logging.4 (logs
-default-off). Progress should show something in CI at default log
-level, so it uses `fmt.Fprintln(io.ErrOut, ...)` directly.
-
-Tradeoffs: the chatter-line path is one-way — no overwrite, each
-line adds to the log. That's fine in CI where logs scroll, and
-avoids the ANSI mess. TTY users still get the animated UX.
+Tradeoffs: off-TTY lines only append, never overwrite, which is fine
+for scrolling CI logs.
 
 ## Design
 

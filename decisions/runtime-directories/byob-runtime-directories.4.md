@@ -11,34 +11,25 @@ labels:
 
 ## Description
 
-Problem: a tool at v2 reading a state file written by v3 (a user
-downgraded, or ran two versions on the same machine) can silently
-drop fields it doesn't understand. A tool at v2 reading a v1 file
-can fail to parse because a required field is missing. Both failure
-modes are silent by default; both corrupt the user's state.
+Problem: a tool reading a state file from a newer version (after a
+downgrade, or two versions on one machine) silently drops fields it
+doesn't know; reading an older one can fail on a missing field.
+Both corrupt the user's state.
 
-Idea: every persistent state file (JSON, TOML, whatever) carries a
-top-level `schema_version` integer field. Writers stamp the current
-version. Readers:
+Idea: every persistent JSON/TOML state file carries a top-level
+`schema_version` integer. Writers stamp the current version. Readers:
 
-- **`stored > current`**: refuse to parse. Print an error naming
-  the stored version, the current version, and suggest updating the
-  tool. Do NOT touch the file.
-- **`stored < current`**: upgrade-on-read. A per-version migration
-  function transforms the file from `v1 → v2 → v3 → current`.
-  Writer-side write-back happens on the next normal save; readers
-  don't need to mutate on disk.
+- **`stored > current`**: refuse. The error names both versions and
+  says to update the tool. Don't touch the file.
+- **`stored < current`**: upgrade on read through per-version
+  migrations (`v1 → v2 → v3`). Don't write back; the next normal save
+  does.
 - **`stored == current`**: parse normally.
 
-SQLite state (byob-storage) handles schema versioning via its own
-migrations; this decision is specifically for JSON/TOML files that
-sit outside a DB.
+SQLite state versions itself through its migrations (byob-storage).
 
-Tradeoffs: every schema change requires a migration function. That's
-the discipline that prevents silent data loss. For state that's
-purely a cache (regenerable), skip the versioning — just ignore
-unreadable files and regenerate. Versioning is for state you can't
-recompute.
+Tradeoffs: every schema change needs a migration. Skip versioning
+for pure cache: ignore an unreadable file and regenerate.
 
 ## Design
 

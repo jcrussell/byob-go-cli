@@ -23,109 +23,58 @@ revisions:
 
 ## Description
 
-Problem: external migration tools (goose, golang-migrate, atlas)
-solve real problems — advisory locks for concurrent runners,
-down-migrations, a full migration history — but the template targets
-small CLIs with stable schemas where those features are unused
-weight. A hand-rolled runner of about a hundred lines, with a
-per-file hash check, is auditable, ships zero deps, and integrates
-with `go test` trivially.
+Problem: goose, golang-migrate and atlas bring advisory locks,
+down-migrations and history that a small CLI with a stable schema
+never uses. A naive hand-rolled runner, though, gets ordering,
+atomicity and concurrency wrong.
 
-Idea: one `migrations/` directory per backend
-(`internal/storage/sqlite/migrations/*.sql`,
-`internal/storage/postgres/migrations/*.sql`). Embed with `go:embed`.
-Numeric prefix ordering (`001_init.sql`, `002_add_foo.sql`). A
-`schema_version` table tracks applied versions. **Run each
-migration's body and its version-insert in a single transaction** —
-this is the first thing a naive runner gets wrong. If the body applies
-but the `INSERT INTO schema_version` fails (ctx cancel, disk full,
-crash mid-write), the next boot re-runs the migration against a DB
-that already has the changes.
+Idea: a runner of about a hundred lines, one `migrations/*.sql`
+directory per backend, embedded with `go:embed`, numeric prefixes
+(`001_init.sql`), applied versions in a `schema_version` table.
 
-When to graduate: if the CLI runs multi-instance against shared
-postgres (Kubernetes init containers, multiple systemd units), switch
-to pressly/goose — its `pg_advisory_lock` prevents concurrent runners
-from both applying migration 001.
-
-When a migration may be edited in place: until a tag ships it. The
-release is the line. Every migration a tag has shipped is
-append-only, because installs of that tag have applied it, however
-few users it has. Every migration after the last tag is a draft.
-Edit it, squash the drafts into one, rename a column, with no new
-migration and no version bump for each change. Writing a migration
-per iteration is churn, and it ships a stack of steps that only ever
-ran on the author's machine.
-
-Drafts have one real cost. A runner that records `schema_version`
-never re-reads a file it has already applied, so your dev DB, built
-from yesterday's draft, silently diverges from today's file and
-fails later, on the first `INSERT` that names a new column. Don't
-avoid that by never editing; make it loud. The runner records each
-applied migration's sha256, and when an applied file's hash no
-longer matches, it refuses with a hint: "this database was built
-from an earlier draft of 003_add_tags.sql; delete it and run again".
-If the data is regenerable, a `--reset-db` flag can rebuild it
-instead. An install of a release never sees this refusal, because
-the freeze test below keeps released files unchanged.
-
-And never repeat a column across migrations, say in
-`001` for fresh installs *and* in an `ALTER TABLE` in `003` for old
-ones: `ADD COLUMN` is not idempotent, so one path or the other fails
-with "duplicate column". Each column lives in exactly one migration.
-Pin the upgrade path with a test that builds a DB at the previous
-version, inserts rows, migrates, and reads them back.
-
-**Freeze released migrations with a test.**
-`TestReleasedMigrations_Unchanged` hashes every migration file a tag
-has shipped and compares it against a committed table, so an edit to
-a released file fails the build while drafts stay free to change.
-The table is part of the release (byob-release.5): add a row when a
-tag first ships a migration, and never change one afterwards. A
-squash of *released* migrations is still possible, but only as a
-deliberate act. It updates the table, bumps a schema generation
-constant that `Open` checks and refuses older databases against,
-and lands in a `!` breaking commit. In the field, a downstream CLI
-edited its baseline migration in place about ten times in under two
-weeks in the run-up to a release, with no new migrations, then added
-the freeze test to mark where drafts end. It had no runtime hash
-check. That check is this decision's addition, for the dev DBs that
-drafts leave behind.
-
-The runner has three more traps, all handled in the sketch below:
-
-- **Sort by the parsed integer, not the file name.** A lexical sort
-  runs `10_add_bar.sql` before `2_add_foo.sql` and applies
-  dependency-ordered DDL backwards. Zero-padding hides the bug until
-  someone forgets to pad.
-- **Re-check the version inside an immediate transaction.** A
-  `MAX(version)` read outside the tx lets two processes opening the
-  same fresh DB both see version 0 and both apply `001`. When `001`
-  is all `IF NOT EXISTS`, the second apply's DDL silently succeeds
-  and only the `schema_version` primary key stops it, so a plain
-  concurrent first run fails one process with a constraint error.
-  (Without the key it records a duplicate row, and a later migration
-  that adds a unique index on `version` bricks the DB.) Probing
-  inside the tx fixes this only if the tx holds the write lock before
-  the probe. sqlite's default deferred `BEGIN` lets both processes
-  read; the loser's first write then fails with `SQLITE_BUSY`, which
-  `busy_timeout` can't retry once the tx has read. Open with
-  `_txlock=immediate` (a modernc DSN parameter; byob-storage.1's
-  `Open` sets it) so `BEGIN` takes the write lock: the loser waits,
-  then probes, sees the version and no-ops.
+- **One transaction per migration.** Body and version insert commit
+  together, or a failed insert (ctx cancel, disk full, crash) makes
+  the next boot re-run a migration that already applied.
+- **Sort by the parsed integer**, not the file name: a lexical sort
+  runs `10_x.sql` before `2_y.sql`. Zero-padding only hides it.
+- **Probe the version inside an immediate transaction.** A
+  `MAX(version)` read outside the tx lets two processes on a fresh DB
+  both apply `001`. sqlite's deferred `BEGIN` lets both read, then
+  the loser fails with `SQLITE_BUSY`, which `busy_timeout` can't
+  retry. Open with `_txlock=immediate` (byob-storage.1) so the loser
+  waits, probes, and no-ops.
 - **Reject two files that share a version prefix.** With the in-tx
-  skip, the second `003_*.sql` would never run and nothing would say
-  so; the schema silently diverges from the migration set.
+  skip, the second would silently never run.
+- **The release tag is the line.** Migrations a tag has shipped are
+  append-only. Migrations after the last tag are drafts: edit or
+  squash them in place, with no new migration per change.
+  Downstream, one CLI edited its baseline in place about ten times
+  in under two weeks before a release.
+- **Make stale dev DBs loud.** The runner records each migration's
+  sha256 and, when an applied file's hash changes, refuses with
+  "built from an earlier draft of 003_add_tags.sql; delete it and
+  run again". A `--reset-db` flag can rebuild regenerable data
+  instead. Rows from before the hash column have no hash; trust
+  them.
+- **Freeze released migrations with a test.**
+  `TestReleasedMigrations_Unchanged` checks every shipped file's hash
+  against a committed table. Add a row when a tag first ships a
+  migration (byob-release.5); never change one. Squashing released
+  migrations is deliberate: update the table, bump a schema
+  generation constant that `Open` refuses older DBs against, and
+  ship a `!` breaking commit.
+- **Each column lives in exactly one migration.** Repeating it in
+  `001` and an `ALTER TABLE` in `003` fails one path with "duplicate
+  column". Test the upgrade path: build a DB at the previous
+  version, insert rows, migrate, read them back.
 
-Tradeoffs: no down-migrations (intentional — they're usually
-write-offs in practice). No advisory locks: the in-tx probe under an
-immediate tx covers two processes opening one fresh sqlite DB, but
-not multi-instance runners against shared postgres (graduate to
-goose). The runtime hash check exists for drafts. Released files
-are covered by the freeze test at build time, before any database
-can see them. A row from before you adopted the hash column has no
-recorded hash; trust it.
-Scope: a developer's laptop DB, single-instance CLIs writing to a
-shared postgres, and CI pipelines.
+Tradeoffs: no down-migrations. No advisory locks, so it covers two
+processes on one sqlite file and single-instance CLIs on shared
+postgres, not multi-instance runners.
+
+When not to use: multi-instance runners against shared postgres
+(Kubernetes init containers, several units); use goose and its
+`pg_advisory_lock`.
 
 ## Design
 

@@ -11,35 +11,26 @@ labels:
 
 ## Description
 
-Problem: `uses: actions/checkout@v4` resolves to whatever commit the
-`v4` tag currently points at. A compromised action (it has happened:
-tj-actions/changed-files CVE-2025-30066) can exfiltrate secrets from
-every workflow pinned by tag until the tag is fixed — and a
-malicious tag-move is invisible in PR review. Meanwhile, most
-workflows run with `permissions: write-all` by default because
-nobody narrowed them.
+Problem: `uses: actions/checkout@v4` runs whatever commit the tag
+points at now, and a tag move is invisible in review. A compromised
+action (tj-actions/changed-files, CVE-2025-30066) exfiltrates
+secrets from every workflow that pins it by tag. Workflows also
+inherit the repo's default permissions, usually write-everything.
 
-Idea: two complementary constraints on every workflow file.
+Idea:
 
-1. **Pin by commit SHA, not tag.** `uses:
-   actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`
-   — the trailing comment preserves human readability; the SHA is
-   what GitHub actually resolves. Dependabot's `github-actions`
-   ecosystem (byob-security.1) knows how to bump SHAs when new versions
-   land.
-2. **Declare minimal `permissions:`.** The workflow-level default
-   should be `permissions: {}` or a narrow set (`contents: read`),
-   and jobs that need more (release publish, OIDC) opt in explicitly
-   at job scope. GitHub's workflow-default is "inherit from repo,"
-   which is usually write-everything.
+- **Pin by commit SHA** with the tag as a trailing comment: `uses:
+  actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #
+  v7.0.1`. Dependabot's `github-actions` ecosystem
+  (byob-security.1) bumps SHAs.
+- **Declare minimal `permissions:`**: `{}` or `contents: read` at
+  workflow scope. Jobs that need more (release publish, OIDC) opt
+  in at job scope.
+- **Use OIDC federation for cloud credentials** (AWS, GCP,
+  registries), not long-lived keys in GitHub secrets.
 
-For any cloud credentials CI needs (AWS, GCP, registries), use OIDC
-federation — the workflow assumes a role via its OIDC token, no
-long-lived keys stored in GitHub secrets.
-
-Tradeoffs: SHA pinning produces uglier diffs than tag pinning. That's
-what the trailing `# v7.0.1` comment is for — reviewers see the
-semver intent even though the resolver uses the SHA.
+Tradeoffs: SHA pins make uglier diffs; the trailing comment keeps
+the version readable in review.
 
 ## Design
 

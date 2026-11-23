@@ -16,65 +16,52 @@ revisions:
 
 ## Description
 
-Problem: CLIs that dump everything into `~/.mytool/` conflate
-user-editable config with regenerable cache, persistent state, and
-shipped data. Cleaning a user's cache then destroys their config.
-Following XDG on Linux but not macOS/Windows means platform users
-get inconsistent experiences.
+Problem: a CLI that dumps everything into `~/.mytool/` mixes
+user-editable config with regenerable cache and persistent state, so
+cleaning the cache destroys config. Following XDG on Linux only
+leaves macOS and Windows users inconsistent.
 
-Idea: three distinct directories, each resolved per-OS via the
-stdlib where possible and an in-repo helper for state (the stdlib
-has no `UserStateDir`):
+Idea: three directories, resolved per OS by the stdlib, plus an
+in-repo helper for state (the stdlib has no `UserStateDir`).
 
-- **config** — `os.UserConfigDir()` (covered by byob-config for the
-  walk-up discovery). User-editable, small, rarely changes.
-  Linux: `~/.config/mytool/`; macOS: `~/Library/Application Support/mytool/`;
-  Windows: `%AppData%\mytool\`.
-- **cache** — `os.UserCacheDir()` joined with tool name. Regenerable,
-  safe to `rm -rf`. Fetched data, compiled templates, thumbnail
-  blobs, anything the tool can recreate on demand. Windows:
-  `%LocalAppData%\mytool\`.
-- **state** — an in-repo `paths.stateDir()` helper joined with tool
-  name. Non-user-editable but persistent: last-used-repo, undo
-  history, auth state (when added later), run counters. Lost-state
-  is annoying but not destructive.
+- **config**: `os.UserConfigDir()` (byob-config covers discovery).
+  User-editable, small, rarely changes. Linux `~/.config/mytool/`,
+  macOS `~/Library/Application Support/mytool/`, Windows
+  `%AppData%\mytool\`.
+- **cache**: `os.UserCacheDir()` joined with the tool name.
+  Regenerable and safe to `rm -rf`: fetched data, compiled templates,
+  anything the tool can recreate. Windows `%LocalAppData%\mytool\`.
+- **state**: an in-repo `paths.stateDir()` joined with the tool
+  name. Persistent but not user-editable: last-used repo, undo
+  history, auth state, run counters. Losing it is annoying, not
+  destructive.
   - Unix: `$XDG_STATE_HOME` → `$HOME/.local/state`.
   - macOS: `$HOME/Library/Application Support/<tool>` (shared with
     config; distinguish by subfolder).
-  - Windows: `%LocalAppData%\<tool>` (same directory as cache;
-    distinguish by subfolder).
+  - Windows: `%LocalAppData%\<tool>` (shared with cache; distinguish
+    by subfolder).
 
-Application-shipped templates or plugins ("data") aren't a separate
-category here — when a tool needs them, pick cache or state per
-regenerability and nest under the chosen root.
+Shipped templates or plugins ("data") aren't a separate category:
+nest them under cache or state by regenerability.
 
-Each directory is `MkdirAll`'d on first use, not at startup — a
-plain `mytool --version` touches zero directories.
+`MkdirAll` each directory on first use, not at startup, so
+`mytool --version` touches nothing.
 
-The hand-rolled resolver must reject relative roots, because nothing
-else will. `os.UserConfigDir` and `os.UserCacheDir` already error on a
-relative `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME`, but a `stateDir()`
-that returns `os.Getenv("XDG_STATE_HOME")` verbatim lets
-`XDG_STATE_HOME=.local/state` flow through `filepath.Join` and
-`MkdirAll` relative to the cwd. In the field that meant a database
-path built from the state root: running the tool from two directories
-silently created and used two different databases. On Unix, follow
-the XDG basedir spec ("consider the path invalid and ignore it") and
-fall back to `$HOME/.local/state`. On Windows there is no
-spec-blessed fallback, and falling through to `os.UserCacheDir()`
-doesn't help: it returns `%LocalAppData%` verbatim and errors only
-when it's empty. So return an error for a relative `LocalAppData`.
-Test the Windows branch on a Windows runner, or inject both `goos`
-and the `isAbs` check: `filepath.IsAbs` follows the host OS, so on
-Linux `C:\Users\me\AppData\Local` looks relative and `goos` alone
-tests nothing real.
+**Reject relative roots in the hand-rolled resolver.** The stdlib
+already errors on a relative `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME`,
+but a verbatim `XDG_STATE_HOME=.local/state` resolves against the
+cwd. Downstream, running the tool from two directories silently used
+two databases. On Unix, ignore a relative value (as the XDG spec
+says) and fall back to `$HOME/.local/state`. On Windows, return an
+error for a relative `LocalAppData`: `os.UserCacheDir()` returns it
+verbatim, so there's nothing to fall back to. Test the Windows branch
+on a Windows runner, or inject both `goos` and `isAbs`:
+`filepath.IsAbs` follows the host, so on Linux
+`C:\Users\me\AppData\Local` looks relative.
 
-Tradeoffs: three path concepts instead of one. Worth it: a
-well-shaped tool can answer "where does X live?" from category
-alone, and users can `rm -rf $(mytool paths cache)` confident they
-haven't lost config. The stdlib lacks a `UserStateDir`, so the
-state resolver is 30 lines of `runtime.GOOS` branching — the one
-wart of this scheme.
+Tradeoffs: three path concepts instead of one, and a ~30-line
+`runtime.GOOS` state resolver. In return, users can
+`rm -rf $(mytool paths cache)` knowing config survives.
 
 ## Design
 

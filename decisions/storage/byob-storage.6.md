@@ -13,34 +13,24 @@ labels:
 
 ## Description
 
-Problem: `:memory:` sqlite is a delightful default for tests — fast,
-parallel-safe, no Docker. But it lies. It permits type coercions
-postgres rejects. Foreign-key enforcement is off unless a pragma is
-set. There's no `ENUM`, no array, no `jsonb`. String sort uses a
-different default collation. A green `:memory:` run only proves your
-sqlite code works; it says nothing about the postgres backend.
+Problem: `:memory:` sqlite is fast and needs no Docker, but it
+accepts coercions postgres rejects, leaves foreign keys off without a
+pragma, lacks `ENUM`/arrays/`jsonb`, and collates differently. A
+green run says nothing about the postgres backend.
 
-Idea: one shared `Store` test suite in an
-`internal/storage/storagetest/` package. Each backend's test file
-invokes the suite with a `newStore(t) storage.Store` factory. Sqlite
-runs always (no setup, no env, no Docker). Postgres runs if
-`TEST_POSTGRES_DSN` is set; otherwise the test skips. CI is
-responsible for setting `TEST_POSTGRES_DSN` on the postgres lane so
-the shared suite always runs against both backends in CI. Laptop
-devs get a fast sqlite loop by default.
+Idea: one shared `Store` suite in `internal/storage/storagetest/`,
+run by each backend's test file through a `newStore(t)` factory.
 
-Tradeoffs: the shared suite doesn't catch everything — ORDER BY
-stability, concurrent-write semantics, and transaction isolation level
-differences can still drift. But it catches the 90% case (upsert
-semantics, NULL handling, FK enforcement, basic type coercion). Unit
-tests that never touch SQL (business-logic tests against a fake
-`Store`) continue to live next to their consumers and don't need
-either backend.
+- **sqlite always runs**, in memory, with no setup.
+- **postgres runs when `TEST_POSTGRES_DSN` is set** and skips
+  otherwise. CI sets it on a dedicated job so divergence fails the
+  PR.
+- **Business-logic tests use a fake `Store`** (byob-testing.1) next
+  to their consumers and need neither backend.
 
-Open follow-up: `testcontainers-go` for automatic postgres provisioning
-in CI (so developers don't need to stand up their own DB). Tracked
-separately — will land as a future `testing`-labeled decision if
-adopted.
+Tradeoffs: the suite catches upsert semantics, NULL handling, FK
+enforcement and type coercion, but not ORDER BY stability,
+concurrent-write semantics or isolation-level differences.
 
 ## Design
 

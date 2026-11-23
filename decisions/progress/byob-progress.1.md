@@ -13,34 +13,28 @@ labels:
 
 ## Description
 
-Problem: every spinner/bar library (`charmbracelet/bubbles`,
-`schollz/progressbar`, `briandowns/spinner`) exposes a different
-shape. Baking one into command code couples every caller to that
-library and makes the test path awkward.
+Problem: every spinner and bar library has a different shape.
+Baking one into command code couples every caller to it and makes
+tests awkward.
 
-Idea: a narrow interface constructed per-operation via the Factory
-(byob-interfaces.1). Not a field — a factory method, because each progress
-instance is operation-scoped. The interface has four methods:
-`Start()`, `Update(msg string)`, `Stop()`, `Fail(err error)`.
-`Stop` and `Fail(err)` are mutually-exclusive terminal states —
-exactly one is called per operation, after any number of `Update`s.
-Calling either after the operation has already terminated is a no-op.
-Consumer code is library-agnostic; the interface lives in
-`pkg/cmd/progress/`.
+Idea: a narrow `Progress` interface in `pkg/cmd/progress/`, built
+per operation by a Factory method (byob-interfaces.1), not a field:
+`f.Progress(ctx context.Context, label string) progress.Progress`.
 
-Factory shape: `f.Progress(ctx context.Context, label string)
-progress.Progress`. The returned instance encapsulates the
-TTY-vs-logging decision (byob-progress.2) internally so callers don't
-branch on it. The `ctx` is captured at construction and watched
-inside the impl: if it cancels mid-operation the impl calls its
-own `Stop()` so the spinner doesn't keep rendering under a dead
-command. Happy-path `Stop`/`Fail` still belongs to the caller
-(usually `defer p.Stop()` right after `p.Start()`).
+- **Four methods:** `Start()`, `Update(msg string)`, `Stop()`,
+  `Fail(err error)`. `Stop` and `Fail` are mutually exclusive
+  terminal states, called exactly once after any number of
+  `Update`s; a second terminal call is a no-op.
+- **The impl hides the TTY decision** (byob-progress.2), so callers
+  never branch on it.
+- **The impl watches `ctx`** and calls its own `Stop()` on cancel,
+  so a spinner never renders under a dead command. The happy-path
+  terminal call is still the caller's, usually `defer p.Stop()`
+  right after `p.Start()`.
 
-Tradeoffs: four methods is deliberately thin. No nested sub-progress,
-no multi-line bars, no simultaneous concurrent progresses. Tools
-that need those add them as separate interfaces (`ProgressGroup`),
-not by stretching this one.
+Tradeoffs: deliberately thin: no nested, multi-line or concurrent
+progress. Tools that need those add a separate interface
+(`ProgressGroup`) rather than stretching this one.
 
 ## Design
 

@@ -16,54 +16,37 @@ revisions:
 
 ## Description
 
-Problem: a runFunc signature of `func(opts *Options) error` can't be
-cancelled. Every HTTP call, DB query, or subprocess inside it is
-uninterruptible, and Ctrl-C produces an orphaned child process or a
-stuck database connection.
+Problem: a runFunc of `func(opts *Options) error` can't be
+cancelled, so Ctrl-C orphans child processes and leaves database
+connections stuck.
 
-Idea: follow the Go stdlib convention: every function that might block
-takes a `context.Context` as its first argument, and returns quickly
-when `ctx.Done()` fires. runFuncs are no exception — make them
-`func(ctx context.Context, opts *Options) error`.
+Idea: every runFunc takes `ctx context.Context` first. `main()`
+builds the root ctx (byob-lifecycle.2) and calls
+`root.ExecuteContext(ctx)`; each `RunE` passes `cmd.Context()` to
+its runFunc. Cancellation is a failure, never a finished run:
 
-`main()` constructs the root ctx (see byob-lifecycle.2 for the
-`signal.NotifyContext` setup) and threads it through
-`root.ExecuteContext(ctx)`. Cobra's `cmd.Context()` returns that same
-context inside every RunE, so the plumbing is: pull `ctx` out of
-`cmd.Context()` and pass it to your runFunc.
+- **Check `ctx.Err()` between compute and save.** A worker pool that
+  stops on cancel often returns a short slice and a nil error, and
+  saving it persists truncated results under a run that looks
+  complete. Check after every cancellable compute and before every
+  write, and return the wrapped error instead of saving.
+- **Clean up under `context.WithoutCancel(ctx)`.** Undoing a
+  half-made run (the run row created up front, a temp dir) often
+  happens because ctx is cancelled, so cleanup on ctx fails
+  instantly. `WithoutCancel` keeps ctx's values and drops the
+  cancel. Clean up on any error, not just `context.Canceled`: a
+  deadline, a failed save or `sql.ErrTxDone` leaves the same
+  half-made run. Return the original error; a cleanup failure is
+  only a warning.
+- **Partial reports stay honest.** A summary printed after an early
+  stop counts unreached items as untouched (not checked, not
+  removed), and returns the cancellation alongside the report, not
+  instead of it.
 
-Cancellation is a failure, and a cancelled run must never look like a
-finished one. Three rules keep it honest:
+Mapping the resulting error to an exit code is byob-errors.1's job.
 
-- **Check `ctx.Err()` between compute and save.** A worker pool or
-  parallel map that stops early on cancel often returns a short slice
-  and a nil error. If the save step runs next, it persists truncated
-  results under a run record that looks complete. Check `ctx.Err()`
-  after every cancellable compute and before every write, and return
-  the wrapped error instead of saving.
-- **Run deferred cleanup under `context.WithoutCancel(ctx)`.** Undoing
-  a half-made run (deleting the run row created up front, removing a
-  temp dir) often happens *because* ctx is cancelled, so cleanup that
-  uses ctx fails instantly. `WithoutCancel` keeps ctx's values
-  (logger, request IDs) and drops the cancellation. Trigger it on
-  *any* error, not just `context.Canceled`: a deadline, a failed save
-  or a closed tx (`sql.ErrTxDone`) leaves the same half-made run.
-  Leave the original error as the return value; a cleanup failure is
-  a warning, never a replacement for it.
-- **Partial reports stay honest.** When a loop stops early and still
-  prints a summary, count the items it never reached as untouched
-  (still present, not checked, not removed), and return the
-  cancellation alongside the report rather than instead of it.
-
-What the runner does with the resulting error (exit code, whether to
-print "cancelled") is byob-errors.1's job.
-
-Tradeoffs: every blocking call inside a command now has to accept ctx
-and pass it through. That's a one-time audit of your codebase, not
-ongoing friction. The alternative — ignoring cancellation — produces
-the user-hostile behavior described in the Problem.
-
-When not to use: never. Context threading is table stakes in modern Go.
+Tradeoffs: every blocking call must accept and pass ctx, a one-time
+audit.
 
 ## Design
 

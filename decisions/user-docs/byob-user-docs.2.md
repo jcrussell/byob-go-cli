@@ -11,35 +11,24 @@ labels:
 
 ## Description
 
-Problem: a tool with both hand-written reference docs and
-generated-from-cobra reference docs eventually has two reference
-docs, and they disagree. Users file issues about the disagreement.
-Maintainers paper over it with a README note about "which is
-authoritative."
+Problem: hand-written reference docs beside generated ones become
+two references that disagree.
 
-Idea: exactly one source for each kind of content.
+Idea: one source for each kind of content.
 
-- **Reference** (flags, subcommands, exit codes, config keys): always
-  generated. `byob-output.3` runs `cobra/doc` on each release to emit
-  Markdown per subcommand and a `man` page; those get published as
-  release assets and (if the project has a docs site) rendered as
-  HTML. Reference docs are never hand-edited — the drift surface
-  shrinks to the cobra source strings, which live next to the code
-  they describe.
-- **Narrative** (concepts, workflows, troubleshooting, "why"
-  documentation): always hand-written, under `docs/`. Narrative docs
-  must not restate flag defaults, subcommand syntax, or config keys
-  — they link to the generated reference for those and explain how
+- **Reference** (flags, subcommands, exit codes, config keys) is
+  always generated. byob-output.3 runs `cobra/doc` each release to
+  emit Markdown per subcommand and a man page. Never hand-edit it;
+  the drift surface shrinks to cobra strings next to the code.
+- **Narrative** (concepts, workflows, troubleshooting, why) is
+  hand-written under `docs/`. It never restates flag defaults,
+  syntax or config keys; it links to the reference and explains how
   things compose.
 
-The practical test: if a sentence in narrative docs would need to be
-updated whenever a flag's default changes, that sentence is in the
-wrong place. Move it to the generated reference (via cobra's Long
-description or the Example field — see byob-user-docs.3).
+Test: a narrative sentence that must change when a flag default
+changes belongs in cobra's Long or Example field (byob-user-docs.3).
 
-Tradeoffs: narrative writers lose the freedom to state flag defaults
-for emphasis. That's the point; without the constraint, the two
-sources drift.
+Tradeoffs: narrative writers can't state flag defaults for emphasis.
 
 ## Design
 

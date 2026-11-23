@@ -12,22 +12,17 @@ labels:
 
 ## Description
 
-Problem: every command that touches state or cache needs the
-resolved paths. Computing them in each command re-runs
-`os.UserConfigDir()` etc. redundantly and loses a single test
-injection point. A package-level global makes tests non-parallel-safe.
+Problem: resolving paths in each command repeats the lookup and
+loses a single test injection point; a package global makes tests
+unsafe to parallelize.
 
-Idea: put `Paths()` on the Factory as a lazy `sync.OnceValue`
-closure, mirroring byob-config.3 (config), byob-factory-di.1 (Factory shape and
-its `sync.OnceValue` closures). First caller pays the resolution
-cost; subsequent callers get the cached value. Tests override
-`f.Paths` with a struct pointing at `t.TempDir()` subdirectories,
-keeping each test hermetic (per the `test-tempdir` memory).
+Idea: put `Paths()` on the Factory as a lazy `sync.OnceValues`
+closure, like config (byob-config.3, byob-factory-di.1). Tests
+override `f.Paths` with `t.TempDir()` subdirectories (the
+`test-tempdir` memory).
 
-Tradeoffs: one more lazy field on the Factory. The laziness is
-load-bearing: it means `mytool --version` and `mytool --help` pay no
-filesystem cost at all (aligned with byob-config.3's cold-start
-argument).
+Tradeoffs: one more lazy field. The laziness matters: `--version` and
+`--help` touch no filesystem.
 
 ## Design
 

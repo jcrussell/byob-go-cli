@@ -12,56 +12,37 @@ labels:
 
 ## Description
 
-Problem: byob-storage.1 gestures at a two-tier store for multi-tenant
-CLIs and says "skip it if you're single-tenant". This decision is the
-full shape, for when you *are* multi-entity — one binary managing
-many projects/tenants/sites, every data row carrying the entity's
-foreign key. The naive alternatives both age badly: threading
-`entityID` through every method turns a 20-method interface into a
-20-method interface with a stutter argument, and leaving it out of
-the signature means every SQL statement hand-writes the same
-`WHERE entity_id = ?` — until one forgets it and a query silently
-reads across partitions.
+Problem: in a multi-entity CLI (many projects, tenants or sites,
+every row carrying the entity's foreign key), threading `entityID`
+through every method adds a stutter argument, and leaving it out
+means every query hand-writes `WHERE entity_id = ?` until one forgets
+and reads across partitions.
 
-Idea: two tiers over one `*sql.DB`:
+Idea: two tiers over one `*sql.DB`.
 
-- **`RootStore`** owns the entity table and nothing else:
-  `EnsureEntity(ctx, key..., name) (int64, error)` (an upsert
-  returning the id — idempotent, so command code never does
-  get-or-create dances), `ListEntities(ctx)`, `ForEntity(id) Store`,
-  `Close()`.
-- **`Store`** (the scoped tier) is the whole domain interface. The
-  implementing struct carries `entityID` as a field, set once by
-  `ForEntity`, and stamps it into every query. Scope is captured in
-  the *handle*; method signatures never mention it, and no query can
-  forget it because the field is right there in the one file that
-  writes SQL.
+- **`RootStore` owns the entity table only:** `EnsureEntity` (an
+  idempotent upsert returning the id, so commands never
+  get-or-create), `ListEntities`, `ForEntity(id) Store`, `Close`.
+- **The scoped `Store` is the domain interface.** Its struct carries
+  `entityID`, set once by `ForEntity` and bound in every query.
+  Method signatures never mention it. `ForEntity` is a struct
+  literal sharing the pool.
+- **The Factory exposes both** as lazy closures (byob-factory-di.1):
+  `RootDB` for commands that manage entities, and `EntityDB`, which
+  resolves the current entity from a flag or config default, calls
+  `EnsureEntity`, and returns the scoped handle. Most commands see
+  only `EntityDB`.
+- **Further pins are `WithX(...) Store` methods** returning a copy
+  with one more field set. Pinning a reader to one compute run keeps
+  combined outputs from one run, never "whichever run last stored
+  rows" (byob-config.4).
 
-Both tiers share the underlying `*sql.DB` pool — `ForEntity` is a
-cheap struct literal, not a second connection.
+Tradeoffs: two interfaces to fake, both in byob-testing.5's
+func-field shape. Cross-entity queries become `RootStore` methods or
+a loop over `ListEntities`. The entity FK must be in every table from
+the first migration; adding it later is a data migration.
 
-The Factory (byob-factory-di.1) exposes both as lazy closures: a
-`RootDB` for commands that enumerate or manage entities, and an
-`EntityDB` that resolves the *current* entity (from a `--project`/
-`--tenant` flag or the config's default), calls `EnsureEntity`, and
-returns the scoped handle. Most commands only ever see `EntityDB`
-and stay oblivious to the partitioning.
-
-The handle generalizes: further read-scoping (pin to a snapshot, pin
-to a config version) becomes `WithX(...) Store` methods that return
-a **copy** of the struct with one more field set — the same
-capture-in-the-handle move, composable and immutable. Pinning a
-reader to one compute run is how combined outputs stay consistent:
-both halves come from the same run, never from "whichever run last
-stored rows" (byob-config.4).
-
-Tradeoffs: two interfaces to fake in tests — the scoped `Store`
-and a small root interface of a few methods — both in the
-func-field shape of byob-testing.5. Cross-entity queries don't fit the
-scoped tier — they become `RootStore` methods or a loop over
-`ListEntities`, which is the honest shape for them anyway. And the
-entity FK must be in every table from the first migration; bolting
-it on later is a data migration, not a refactor.
+When not to use: single-tenant CLIs, which most are.
 
 ## Design
 

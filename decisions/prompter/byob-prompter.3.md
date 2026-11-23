@@ -12,22 +12,17 @@ labels:
 
 ## Description
 
-Problem: a command that prompts for confirmation works interactively
-but hangs in CI or in a pipeline with no stdin attached. Worse,
-naive prompt libraries read EOF, interpret it as "no", and silently
-skip a destructive action without failing.
+Problem: a command that prompts hangs in CI or a pipeline with no
+stdin attached. Worse, a naive library reads EOF as "no" and
+silently skips a destructive action without failing.
 
-Idea: every Prompter method checks `IO.IsStdinTTY()` first (byob-iostreams.1
-exposes this on IOStreams). If false, return a sentinel `ErrNotTTY`.
-The caller is responsible for handling it — typically by requiring
-`--yes`/`-y` (see byob-prompter.5) or failing with a clear message
-("pass --yes to skip confirmation in non-interactive environments").
+Idea: every Prompter method checks `IO.IsStdinTTY()`
+(byob-iostreams.1) first and returns the sentinel `ErrNotTTY` when
+it's false. The caller handles it, usually by failing with a message
+that points at `--yes` (byob-prompter.5).
 
-Tradeoffs: every Prompter caller now has to think about the non-TTY
-case. That's the point — the failure mode goes from "silently
-wrong" to "explicitly unsupported." `--yes` (byob-prompter.5) already
-covers the "skip prompts despite a TTY" case; no separate env-var
-escape hatch is needed.
+Tradeoffs: every caller must handle the non-TTY case. No env-var
+escape hatch is needed: `--yes` already skips prompts.
 
 ## Design
 

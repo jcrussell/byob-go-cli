@@ -22,109 +22,58 @@ revisions:
 
 ## Description
 
-Problem: a hand-maintained `CHANGELOG.md` is an ongoing duplication
-of information that already exists in git history. It drifts (commits
-land without CHANGELOG entries, or CHANGELOG entries outlive the code
-they described), it causes merge conflicts disproportionate to its
-value, and deciding what belongs in it is a recurring review
-argument that would be better spent on the code.
+Problem: a hand-maintained `CHANGELOG.md` duplicates git history. It
+drifts, causes merge conflicts, and makes "what goes in it" a
+recurring review argument.
 
-Idea: skip the CHANGELOG. Release notes come from git history, with
-commit messages treated as the authoritative record. Two mechanisms
-produce the user-visible notes:
+Idea: no CHANGELOG. Release notes come from commit messages.
 
-- **goreleaser's `changelog` block** — collects commits since the
-  previous tag, groups them by conventional-commit prefix or by
-  labels on linked PRs, and writes the grouped result to the GitHub
-  release body and the `CHANGELOG.md` shipped in the release archive.
-  The file is a release-time artifact, not a committed source file.
-- **GitHub's "Generate release notes"** — same outcome if goreleaser
-  is not in the pipeline. Configurable via
-  `.github/release.yml` (category labels, excluded users).
+- **Generate the notes.** goreleaser's `changelog` block groups
+  commits since the last tag into the release body (and a
+  `CHANGELOG.md` inside the archive, a build artifact). Without
+  goreleaser, use GitHub's generated notes via `.github/release.yml`.
+- **Subjects are release notes.** "fix widgets list crash on empty
+  workspace" is one; "fix" is not. Enforce it in review or with a
+  linter.
+- **Excludes and groups allow scope and bang.** `'^test:'` misses
+  `test(export):` and `test!:`; use `'^test(\([^)]+\))?!?:'`. Use
+  `[^)]+`, not `.+` (runs past the paren) or `[[:word:]]+` (drops
+  scopes like `export/cmd` or `db,ingest`).
+- **Cover every type.** Give `perf` its own group; exclude
+  `refactor`, `style`, `build` and `ci`. "Other" should come out
+  empty; if not, a type is missing.
+- **Anchor groups like excludes.** Both see only the subject, so
+  `fix(ci):` stays in Bug fixes, and an unanchored `^.*?feat` files
+  `revert: feat: x` under Features. An excluded type's breaking form
+  (`refactor!:`) is dropped before grouping; if you flag user-visible
+  breakage on internal types, drop `!?` from those excludes.
+- **Verify offline.** `goreleaser release --snapshot` skips the
+  changelog pipe and `goreleaser check` only validates YAML. Run the
+  regexes over `git log --format=%s <last-tag>..HEAD` and count what
+  lands where.
+- **Mark breaking changes in the commit that makes them.** Published
+  history can't be re-marked. A commit that renames or removes a
+  config key, JSON field, flag or exit code, changes a default, or
+  makes users rebuild or recompute gets `!` and a `BREAKING CHANGE:`
+  footer naming old → new and what the user does. Downstream, a
+  changed default shipped under "Bug fixes".
+- **Judge breaking against the last tag** (as byob-storage.3 does).
+  Renaming something added since the tag reaches no user: no `!`, no
+  footer.
+- **Upgrade notes list user actions, not commits.** Collect the
+  footers, group them by action (rename keys; rebuild the database;
+  re-run compute), in the order the user does them. They live in one
+  owning page (byob-user-docs.6); the release body links to it.
+- **Read unmarked commits before tagging.** A commit-msg hook checks
+  shape, not whether a change breaks anything. List commits since the
+  tag that touched config, schema or flag files without `!` and read
+  each.
 
-Both approaches require the same discipline: commit messages and PR
-titles must read well as user-facing release notes. A one-line
-subject that says "fix widgets list crash on empty workspace" is a
-release note; "fix" is not. A linter (commitlint, or just PR
-template review) enforces this at the review stage.
+Tradeoffs: loses a curated CHANGELOG's narrative. Do that curation
+once per release in the release body instead.
 
-The filters and groups need the same care as code, because a wrong
-regex fails silently: the commit just lands in "Other" or in notes
-it shouldn't be in. Two traps from the field:
-
-- **Scope- and `!`-blind regexes.** `'^test:'` does not match
-  `test(export):` or `test!:`, so every scoped internal commit leaks
-  into the release notes. Allow an optional scope and bang:
-  `'^test(\([^)]+\))?!?:'`. Use `[^)]+`, not `.+` (it can run past
-  the closing paren) and not `[[:word:]]+` (that's `[0-9A-Za-z_]`, so
-  scopes like `export/cmd` or `db,ingest` fall out of their group).
-- **Type-incomplete lists.** If only `feat` and `fix` have groups and
-  only `docs`/`test`/`chore` are excluded, every `perf`, `refactor`,
-  `build(deps): bump ...`, and `style` commit lands in the catch-all
-  "Other" group, mixing dependency bumps with real work under a
-  heading that tells the reader nothing. Decide for every type you
-  write: `perf` usually earns its own group (users see faster runs and
-  smaller output); `refactor`, `style`, `build`, and `ci` are internal
-  churn and belong in the excludes. "Other" should come out empty; if
-  it doesn't, a type is missing.
-
-Groups, like excludes, match the commit subject only, so anchor both
-with `^` and the same optional-scope, optional-bang shape. Then
-`fix(ci):` stays in Bug fixes even though `ci` is excluded. An
-unanchored `^.*?feat` would also file `revert: feat: x` under
-Features. Note that an excluded type's breaking form (`refactor!:`)
-is dropped too, before grouping; if you use `!` on internal types to
-flag user-visible breakage, drop the `!?` from those excludes.
-
-Verify offline, not with a dry run. `goreleaser release --snapshot`
-skips the changelog pipe entirely, so a snapshot dry run passes
-against no release body at all. Run the exclude and group regexes over
-`git log --format=%s <last-tag>..HEAD` and count what lands where
-(`goreleaser check` only validates the YAML).
-
-**Mark a breaking change in the commit that makes it.** Notes can
-group only what the subjects say, and published history can't be
-re-marked. In the field, a downstream CLI shipped a changed
-default under "Bug fixes". In its next
-release, the table of renamed JSON fields existed only in commit
-bodies. Any commit that renames or removes a config key, a JSON
-field, a flag or an exit code, changes a default, or makes users
-rebuild their database or recompute their results, gets `!` and a
-`BREAKING CHANGE:` footer that names old → new and says what the
-user does. At release, collect the footers into the release's
-upgrade notes. Those live in one owning page (byob-user-docs.6),
-and the release body links to it.
-
-Breaking is judged against the last tag, the same line migrations
-use (byob-storage.3). A key, field, flag or URL parameter added since
-the tag hasn't reached any user, so renaming it again before the
-release is an ordinary commit with no `!` and no footer, and the
-upgrade section never mentions it.
-
-The upgrade section lists what the user does, in the order they do
-it, not one step per breaking commit. Group the footers by action
-(rename these keys; delete and rebuild the database; re-run
-compute) and keep it short. In the field, a release's upgrade page
-grew to thirteen steps, one per commit, and was cut to five before
-the tag.
-
-A commit-msg hook can check a subject's shape but not whether the
-change breaks anything (that CLI had one, and both misses passed
-it). So this is a review question: does the diff change a name a
-user types or a consumer reads? Before tagging, list the commits
-since the last tag that touched config, schema or flag files
-without a `!`, and read each one.
-
-Tradeoffs: loses the human curation that a good CHANGELOG provides —
-grouping related commits, writing narrative about breaking changes.
-The counter: that curation happens anyway in the release body after
-goreleaser emits its draft, as a one-time edit per release. The
-sustained cost of maintaining CHANGELOG.md across every merge goes
-away.
-
-When not to use: projects with a strict regulatory or legal
-obligation to produce a particular CHANGELOG format. Template
-targets typically aren't in that category.
+When not to use: a regulatory or legal obligation to ship a
+particular CHANGELOG format.
 
 ## Design
 

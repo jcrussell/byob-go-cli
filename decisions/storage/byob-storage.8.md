@@ -13,76 +13,46 @@ labels:
 ## Description
 
 Problem: a CLI that orchestrates long runs (a build loop, a sync
-daemon, an agent driver) accumulates run/event history that is
-single-writer, append-heavy, replayed in order, and rarely queried.
-Reaching for the sqlite Store (byob-storage.1) buys migrations
-(byob-storage.3) and a shared test suite (byob-storage.6) that this
-workload never earns — and a crash mid-iteration must not corrupt
-what's already recorded.
+daemon, an agent driver) accumulates single-writer, append-heavy
+history that is replayed in order and rarely queried. The sqlite
+Store's migrations and shared suite are weight this workload never
+earns, and a crash mid-iteration must not corrupt what's recorded.
 
-Idea: a per-run directory under the state dir, holding two kinds of
-file with two write disciplines:
+Idea: a per-run directory under the state dir with two kinds of
+file.
 
-- **`manifest.json`** — the run's summary (start/end, outcome,
-  counters), written atomically via temp+fsync+rename
-  (byob-runtime-directories.3) and carrying a schema version with
-  refuse-newer semantics (byob-runtime-directories.4).
-- **`*.jsonl` event streams** — one JSON object per line, appended
-  through a shared mutex-guarded `O_APPEND` writer so concurrent
-  goroutines in the one process never tear a line.
+- **`manifest.json`** holds the run summary, written atomically via
+  temp+fsync+rename (byob-runtime-directories.3) with a schema
+  version and refuse-newer semantics (byob-runtime-directories.4).
+- **`*.jsonl` event streams** are appended through one mutex-guarded
+  `O_APPEND` writer, one `write()` per line, so goroutines never
+  tear a line.
+- **Keyed records fold by newest `written_at`, never file
+  position.** A forced refresh appends a second row for a key, and a
+  log merged with `merge=union` reorders lines by merge direction.
+  Stamp UTC times in a fixed-width layout: `RFC3339Nano` trims
+  trailing zeros, so its strings don't sort chronologically.
+- **Data before index.** Append a result before recording it in a
+  ledger or index. A crash between leaves an unindexed result that
+  `verify` can report (byob-command-shape.8), not an index entry
+  pointing at nothing.
+- **Run IDs are flat UTC timestamps**, so `ReadDir` plus a sort is
+  the index and "latest" is the last entry. Create with `os.Mkdir`,
+  not `MkdirAll`, which silently merges two same-second runs. On
+  `ErrExist`, retry with a fixed-width suffix (`-01`), which keeps
+  the order chronological.
+- **Tolerate only a torn final line.** A file not ending in `\n`
+  is everything before the fragment; corruption on an earlier line
+  is a hard error. The writer repairs the tear on open by truncating
+  after the last `\n`, or the next append glues onto the fragment
+  and every later read fails.
+- **Raise `bufio.Scanner`'s 64KB cap** in one shared constructor;
+  free-text records otherwise fail with `bufio.ErrTooLong`.
 
-Two rules apply once a stream holds keyed records (a cache of
-answers, a per-item ledger) rather than pure events:
-
-- **Newest `written_at` wins, never file position.** Several rows
-  can share a key: a forced refresh appends a second one, and a
-  tracked log merged with git's `merge=union` driver comes back
-  with its lines in an order that depends on merge direction. A
-  "last line wins" fold then gives different state on different
-  checkouts. Stamp every row with a UTC `written_at` and fold by
-  it. Compare parsed times or a fixed-width layout: `RFC3339Nano`
-  trims trailing zeros, so its strings don't sort chronologically.
-- **Data before index.** When a step writes a result and also
-  records it in a second stream (a ledger, an index), append the
-  result first. A crash between the two leaves an unindexed result,
-  which is harmless and a `verify` pass can report it
-  (byob-command-shape.8). The other order leaves an index entry
-  that points at nothing.
-
-Run IDs are RFC3339-flat UTC timestamps, so the filesystem is the
-index: listing is `ReadDir` + lexicographic sort, "latest" is the
-last entry, and there is no registry file to drift out of sync.
-Two runs can start in the same second, so create the directory with
-`os.Mkdir`, not `MkdirAll` — `MkdirAll` succeeds on an existing
-directory and silently merges the two runs. On `ErrExist`, append a
-fixed-width suffix (`-01`, `-02`, …) and retry; a bare ID sorts
-before its suffixed siblings and after the previous second, so the
-order stays chronological.
-
-Tradeoffs:
-
-- No queries — readers scan. That's fine for "show this run" /
-  "tail the log"; the moment you need cross-run aggregation,
-  upserts, or filtering, graduate to the byob-storage.1 sqlite
-  Store.
-- Single-writer by design. The in-process mutex serializes
-  goroutines; concurrent *processes* are excluded by the process
-  lock (byob-runtime-directories.5), not by the writer.
-- A crash can tear the final line of a `.jsonl` stream. Readers
-  tolerate exactly that case — a torn *final* line, detectable
-  because the file doesn't end in `\n` — and treat the file as
-  everything before it. Corruption on an *earlier* line is a hard
-  error, not a skip: silently dropping mid-file records would mask
-  real bugs. The writer must repair the tear before it appends.
-  `O_APPEND` writes straight after the fragment, gluing the next
-  record to it, so the torn line is no longer final and every later
-  read fails. On open, if the file is non-empty and doesn't end in
-  `\n`, truncate back to just after the last `\n`. That loses only
-  the torn record.
-- Records that embed free text outgrow `bufio.Scanner`'s 64KB
-  default token cap and surface as `bufio.ErrTooLong`. Ship one
-  shared scanner constructor with a raised cap so every read-side
-  command inherits the fix.
+Tradeoffs: no queries, readers scan; graduate to the sqlite Store
+(byob-storage.1) for cross-run aggregation, upserts or filtering.
+The mutex serializes goroutines only; concurrent processes need the
+process lock (byob-runtime-directories.5).
 
 ## Design
 

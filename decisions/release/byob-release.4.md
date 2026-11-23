@@ -11,35 +11,19 @@ labels:
 
 ## Description
 
-Problem: a hand-rolled Makefile that loops over GOOS/GOARCH and
-produces `.tar.gz`/`.zip` archives with SHA256 checksums, a Homebrew
-formula, and optional deb/rpm packages is 200 lines of shell that
-drifts. Managing these concerns by hand is exactly where release
-tooling pays rent.
+Problem: a hand-rolled Makefile loop over GOOS/GOARCH that builds
+archives, SHA256 checksums, a Homebrew formula and deb/rpm packages
+is 200 lines of drifting shell.
 
-Idea: `.goreleaser.yml` configures:
+Idea: `.goreleaser.yml` owns the release matrix: linux, darwin and
+windows on amd64 and arm64; tar.gz archives (zip on windows); one
+`SHA256SUMS`; optional `brews` and `nfpms`; and `-X` ldflags on the
+same build package as the Makefile (byob-release.1). `make release`
+runs it from the tag workflow (byob-release.5); `make snapshot` is
+the local dry-run.
 
-- `builds[]`: linux/darwin/windows × amd64/arm64 (extend as the
-  audience requires).
-- `archives[]`: tar.gz for unix, zip for windows, consistent naming.
-- `checksum`: single `SHA256SUMS` file alongside the archives.
-- `brews[]`: optional Homebrew tap (update a formula repo on
-  release).
-- `nfpms[]`: optional deb/rpm packages for linux distros.
-- Same ldflags as the Makefile (byob-release.1) for version injection.
-
-Invoked two ways:
-
-- `make release` → `goreleaser release --clean` (run from the
-  release GitHub Action on a `v*` tag).
-- `make snapshot` → `goreleaser build --snapshot --clean` for local
-  dry-run without publishing.
-
-Tradeoffs: one more tool to learn (goreleaser's YAML schema) and one
-more dep in CI (`goreleaser` must be installed in the runner).
-Offset: homebrew formula management, checksum files, and archive
-naming conventions are exactly the kind of bookkeeping a hand-rolled
-Makefile gets wrong the third time.
+Tradeoffs: one more YAML schema to learn and one more tool in the CI
+runner.
 
 ## Design
 

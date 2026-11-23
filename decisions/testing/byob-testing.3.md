@@ -11,41 +11,27 @@ labels:
 
 ## Description
 
-Problem: tests that assert on internal call counts ("expected
-`Store.Get` to be called exactly twice"), private field values, or the
-precise order of collaborator interactions break the moment the
-implementation refactors — even when the user-visible behavior is
-unchanged. The test becomes a snapshot of one specific implementation,
-not a claim about what the code does. Maintenance cost compounds:
-every internal refactor triggers test churn that adds no signal, and
-the suite slowly trains its authors to treat test failures as noise.
+Problem: tests that assert internal call counts, private fields, or
+the order of collaborator calls break on every refactor that leaves
+behavior unchanged, and teach authors that failures are noise.
 
-Idea: assert on the **behavior** the caller can observe — return
-values, errors (including their `errors.Is`/`errors.As` shape), and
-the side effects the code is responsible for. For commands, that means
-the bytes in the stdout/stderr buffers from `iostreams.Test()` (per
-byob-testing.1), the exit error, and any persisted state the test set
-up the storage layer to inspect. It does *not* mean the sequence of
-method calls on a `fakePrompter`, the internal cursor position of a
-paginator, or whether `Store.Get` was called before `Store.List`.
+Idea: assert what the caller can observe: return values, errors
+(`errors.Is`/`errors.As`), and the side effects the code owns. For a
+command, that is the stdout/stderr buffers (byob-testing.1), the exit
+error and persisted state. Not the call sequence on a fake, a
+paginator's cursor, or whether `Store.Get` ran before `Store.List`.
 
-The fakes from byob-testing.1 make this easy to get wrong — once a
-fake records calls, the temptation is to assert on those records.
-Resist except where the call itself *is* the behavior under test (e.g.
-"the dry-run mode does not invoke `Store.Write`"). Treat recorded
-calls as a debugging aid, not the default assertion surface.
+Recorded calls on a fake are a debugging aid, not an assertion
+surface, unless the call is itself the behavior ("dry-run never
+invokes `Store.Write`").
 
-Tradeoffs: behavior-focused tests can miss regressions in internal
-state that don't surface through the public boundary. Mitigation: make
-the boundary wider when it matters — return the new state, expose an
-inspection method, emit a log line the test can assert on. If you
-find yourself wanting to test a private invariant, the invariant
-probably wants to be observable.
+Tradeoffs: internal regressions that don't surface at the boundary
+go unseen. When one matters, widen the boundary: return the new
+state, add an inspection method, or emit a log line to assert on.
 
-When not to use: characterization tests written specifically to lock
-in current implementation behavior before a refactor (rare, and
-delete them after the refactor). Tests that assert on call counts as
-a proxy for algorithmic complexity (uncommon in CLIs).
+When not to use: characterization tests that lock current behavior
+before a refactor (delete them after), and call counts used as a
+proxy for algorithmic complexity.
 
 ## Design
 
@@ -93,7 +79,5 @@ func TestDryRunDoesNotWrite(t *testing.T) {
 }
 ```
 
-Here the no-op behavior *is* the user-visible behaviour of
-`--dry-run`, so asserting on the absence of the call is the same as
-asserting on behavior. The shape is the exception, not the default.
+Here the missing call *is* the user-visible behavior of `--dry-run`.
 

@@ -11,19 +11,16 @@ labels:
 
 ## Description
 
-Problem: project-scoped config files need to work from any subdirectory, not
-just the project root. Users expect to run `mytool` anywhere inside their
-project and have it find the right config.
+Problem: users expect `mytool` to find the project's config from any
+subdirectory, not just the root.
 
-Idea: starting from `os.Getwd()`, walk upward toward the filesystem root
-looking for a config file (`mytool.toml`, `.mytoolrc`, etc). The first match
-wins. If none is found before hitting root, fall back to `~/.config/mytool/`
-or a pure-defaults config.
+Idea: walk up from `os.Getwd()` looking for the config file
+(`mytool.toml`, `.mytoolrc`); the first match wins. At the
+filesystem root, fall back to `~/.config/mytool/` or pure defaults.
+Never search XDG dirs before the walk: project config always wins.
 
-Tradeoffs: one filesystem stat per ancestor directory. Negligible for depths
-seen in practice. Same UX users already expect from git, cargo, and direnv.
-Avoid: searching XDG dirs *before* the walk — project config must always
-win.
+Tradeoffs: one stat per ancestor, which is negligible. It's the UX
+git, cargo and direnv already taught users.
 
 ## Design
 

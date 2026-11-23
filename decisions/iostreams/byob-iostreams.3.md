@@ -11,21 +11,18 @@ labels:
 
 ## Description
 
-Problem: `mytool list | wc -l` breaks when `mytool list` interleaves "Loading
-items…" chatter into stdout. Users then reach for `--quiet` flags, which
-multiply.
+Problem: `mytool list | wc -l` breaks when "Loading items…" lands on
+stdout, and `--quiet` flags multiply to compensate.
 
-Idea: reserve `Out` for the command's DATA — the thing a user might pipe into
-jq, awk, grep. Chatter (status messages, progress, prompts, warnings) goes to
-`ErrOut`. Scripting users get clean stdout by default; humans still see the
-progress because ErrOut isn't redirected by `|`.
+Idea: `Out` carries only the command's data, the thing a user pipes
+into jq, awk or grep. Status, progress, prompts and warnings go to
+`ErrOut`, which `|` doesn't redirect, so humans still see them. If
+removing a print would change the meaning of piped output, it goes to
+`Out`. Prompts always go to `ErrOut`: they read stdin, and stdin is
+usually the pipe.
 
-Rule of thumb: if removing the print would change the meaning of piped
-output, it goes to `Out`. Otherwise `ErrOut`. Prompts ALWAYS go to ErrOut
-because prompts read from stdin, and stdin is usually the pipe.
-
-Tradeoffs: authors must think about which stream a message belongs on. That
-thinking is exactly the value.
+Tradeoffs: authors must decide which stream each message belongs on.
+That decision is the point.
 
 ## Design
 

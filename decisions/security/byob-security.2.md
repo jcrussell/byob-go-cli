@@ -16,57 +16,36 @@ revisions:
 
 ## Description
 
-Problem: CVEs in Go dependencies — and in the Go standard library
-itself — land in the vulnerability database continuously. Without a
-scanner wired to CI, they go unnoticed until a downstream user files
-an issue or a distro packager flags the binary.
+Problem: CVEs in dependencies and the standard library go unnoticed
+without a scanner in CI.
 
-Idea: `golang.org/x/vuln/cmd/govulncheck` is the official Go
-vulnerability scanner. It differs from generic SBOM scanners in one
-important way: it only flags CVEs in code paths that are actually
-reachable from the entry points you scan. A vulnerable symbol inside
-an imported package you never call is not reported. The false-positive
-rate is near zero.
+Idea: run `govulncheck ./...` in CI on every push and fail on any
+finding. It reports only vulnerable code reachable from your entry
+points, so false positives are near zero, and an entry means a fix
+exists.
 
-Run it in CI over `./...` on every push. Treat any finding as a
-build failure — by the time a CVE has a govulncheck entry, it has a
-fix, and the project should upgrade or vendor a patch.
+- **Scan the Go you build with.** govulncheck reports stdlib CVEs
+  against the Go running it, so a floating `go-version` (`'1.24'`,
+  `'1.x'`, `check-latest: true`) scans whatever that resolves to
+  today, not what the release compiled. Pin one exact version for
+  every job:
+  - **Binaries you build and ship** (goreleaser, byob-release.4):
+    a `toolchain go1.N.P` line in `go.mod` (the `go` line stays the
+    language floor) and `go-version-file: go.mod` in every job. CI
+    then scans the binary users download.
+  - **Tools users build with `go install` or `go run
+    pkg@version`**: no `toolchain` line. Under the default
+    `GOTOOLCHAIN=auto` it makes every user with an older Go download
+    that toolchain first. Pin CI's Go in the workflow instead
+    (`go-version: '1.26.4'`, the same literal in every job). A
+    stdlib finding then means users on older patch releases are
+    exposed, which the release notes can say.
+- **Pin this job's actions by SHA too** (byob-security.5).
 
-Scan the Go you actually build with. govulncheck reports
-standard-library CVEs against the Go version running it, so a
-`go-version: '1.24'` (or `'1.x'` with `check-latest`) in the vuln job
-scans whatever toolchain that resolves to today, not necessarily the
-one the release job compiled. Pin one exact version and give it to
-every job. Where to pin it depends on who builds the binary users run:
+Either way, a stdlib finding is fixed by bumping one line.
 
-- **Binaries you build and ship** (goreleaser, byob-release.4). Put
-  a `toolchain go1.N.P` directive in `go.mod` (the `go` line stays
-  the language floor) and give every job `go-version-file: go.mod`,
-  which setup-go resolves to the `toolchain` line. The binary CI
-  scans is then the binary users download.
-- **Tools users build with `go install pkg@version` or `go run
-  pkg@version`.** The user's own Go compiles the binary, so there's
-  no release toolchain to pin, and a `toolchain` line does harm:
-  under the default `GOTOOLCHAIN=auto`, every user whose Go is older
-  than the line downloads that toolchain before the build even
-  starts. Keep `go.mod` to the `go` floor, and pin CI's Go in the
-  workflow instead (`go-version: '1.26.4'`, the same literal in
-  every job). The scan then covers the Go CI tests with. A stdlib
-  finding there means users on an older patch release are exposed,
-  which the release notes can say; it isn't a reason to force a
-  toolchain on them.
-
-Either way a stdlib finding is fixed by bumping one line. Pin the
-workflow's actions by commit SHA as byob-security.5 requires,
-including in this job; a tag-pinned `actions/checkout@v4` here would
-contradict it.
-
-Tradeoffs: the first pass on an existing codebase can surface a
-backlog. Work through it once; afterward it's noise-free. Adds ~10s
-to CI.
-
-When not to use: never. This is free coverage once the toolchain
-pinning from byob-security.1 is in place.
+Tradeoffs: the first run on an existing codebase can surface a
+backlog; after that it's quiet. Adds ~10s to CI.
 
 ## Design
 

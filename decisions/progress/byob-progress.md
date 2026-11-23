@@ -10,5 +10,6 @@ labels:
 
 ## Description
 
-Adaptive progress that looks right on a TTY and degrades off-TTY. Spinners for unknown-total, bars for known-total.
+Adaptive progress that looks right on a TTY and degrades off-TTY.
+Spinners for unknown totals, bars for known totals.
 

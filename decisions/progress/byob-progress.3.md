@@ -17,57 +17,30 @@ revisions:
 
 ## Description
 
-Problem: rendering a spinner or a progress bar portably across
-Windows, macOS, and Linux terminals is more code than it looks — ANSI
-cursor movement, terminal-width detection, `\r`-handling when the
-terminal scrolls, SIGWINCH response. Writing it in-house is possible
-but fiddly and off the tool's main value path.
+Problem: portable spinners and bars (cursor movement, terminal
+width, `\r` on scroll, SIGWINCH) are fiddly code off the tool's main
+value path.
 
-Idea: wrap two libraries behind the Progress interface (byob-progress.1):
+Idea: wrap two libraries behind the Progress interface
+(byob-progress.1). Neither type escapes the `progress` package.
 
 - **`bubbles/spinner`** (`charm.land/bubbles/v2/spinner`) for
-  unknown-total operations. It's a bubbletea component, so the impl
-  runs a tiny `tea.Program` and drives it via messages. The
-  transitive weight (bubbletea + lipgloss) is already paid by
-  byob-prompter.2's huh pick, so the marginal cost here is a direct
-  import line, not a new dep tree — take the same charm v2 majors
-  huh/v2 pins, under the `charm.land` vanity path (see prompter.2's
-  import-path trap; a stray `github.com/charmbracelet/...` v1
-  import compiles a second rendering stack). In exchange: a
-  maintained, themeable spinner aligned with the same rendering
-  stack the prompter uses.
-- **`schollz/progressbar/v3`** for known-total operations. Pure-Go,
-  actively maintained, drop-in for the fetch-and-iterate case —
-  kept standalone to avoid forcing every caller to reason about a
-  bubbletea `Program` for trivial progress.
+  unknown totals. The impl runs a tiny `tea.Program` driven by
+  messages. bubbletea and lipgloss are already paid for by
+  byob-prompter.2's huh pick, so take the same charm v2 majors under
+  the `charm.land` path; a stray `github.com/charmbracelet/...` v1
+  import compiles a second rendering stack.
+- **`schollz/progressbar/v3`** for known totals: pure Go,
+  maintained, and keeps trivial progress free of a `tea.Program`.
+- **Graduate when the TUI does.** Once the tool has a real TUI
+  (dashboard, multi-pane, forms), move known totals to
+  `bubbles/progress` and drop schollz.
 
-Neither type escapes the `progress` package; callers see the
-`Progress` interface only. This preserves the option to replace the
-impl later (e.g. consolidate both paths on `bubbles/progress` when
-the tool grows a richer TUI).
-
-When to graduate further: when the tool acquires a non-trivial TUI
-(dashboard, multi-pane, form-driven flows), consolidate the
-known-total path on `bubbles/progress` too and drop schollz. Until
-then, keeping a dedicated progress-bar impl avoids bubbletea
-ceremony on the hot fetch path.
-
-Tradeoffs:
-
-- **Bubbletea ceremony for the spinner.** bubbles/spinner is not a
-  `.Start()`/`.Stop()` wrapper — the impl has an `Init`/`Update`/
-  `View` model and a goroutine running `tea.Program.Run()`.
-  Heavier than a procedural spinner, but worth it for the
-  maintenance story and the alignment with byob-prompter.2's rendering
-  stack.
-- **Prior pick (`briandowns/spinner`) was tiny but dormant.** This
-  decision previously wrapped it on a "small, stable API"
-  argument; upstream activity has dropped and the low-cost
-  argument stopped outweighing the bitrot risk. The swap to
-  bubbles accepts more ceremony in exchange for an active
-  maintainer.
-- **Pure-Go budget intact.** Both bubbletea and schollz honor
-  byob-release.8 (no CGO).
+Tradeoffs: bubbles/spinner is an `Init`/`Update`/`View` model plus a
+goroutine running `tea.Program.Run()`, heavier than a procedural
+spinner, in exchange for an active maintainer and the prompter's
+rendering stack. It replaced `briandowns/spinner`, which was small
+but went dormant. Both picks stay pure Go (byob-release.8).
 
 ## Design
 

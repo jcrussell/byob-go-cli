@@ -25,100 +25,64 @@ revisions:
 
 ## Description
 
-Problem: validation that happens halfway through a runFunc has
-already caused damage. The store has been opened, the remote auth
-handshake succeeded, a partial write has landed — and *then* the
-code discovers `--port` is out of range. Users see "failed to
-connect" when the real problem is "your flag value was never going
-to work."
+Problem: validation halfway through a runFunc comes after the damage:
+the store is open, auth succeeded, a partial write landed, and *then*
+`--port` turns out to be out of range. The user sees "failed to
+connect".
 
-Idea: the `Options` struct (byob-command-shape.1) is the boundary
-between parsed flags/config and business logic. Put an
-`Options.Validate() error` method on it, and call it as the first line
-of every runFunc (and the first non-no-op step of `PersistentPreRunE`
-where appropriate). Return errors wrapped with `cmdutil.FlagErrorf` so
-the top-level runner maps them to exit code 2 (usage) instead of 1
-(generic failure).
+Idea: put `Validate() error` on the Options struct
+(byob-command-shape.1) and call it first in every runFunc (and in
+`PersistentPreRunE` where it applies). Return `cmdutil.FlagErrorf`
+errors so the runner exits 2, not 1. Flag-group constraints
+(byob-command-shape.6) already run before `RunE`; `Validate` covers
+range, format and cross-field checks.
 
-Declarative flag-group constraints (`MarkFlagsMutuallyExclusive`,
-`MarkFlagsOneRequired`, etc.) from byob-command-shape.6 already run
-before `RunE`, so they don't need an `Options.Validate()` call. This
-epic covers what those helpers can't express: range checks, format
-checks, cross-field invariants.
+- **Bounds-check before lossy conversions.**
+  `time.Date(y, m, d, 25, 0, ...)` normalizes hour 25 into tomorrow
+  instead of erroring. An out-of-range float64→int64 conversion is
+  implementation-defined, so `time.Duration(n * float64(mult))` on
+  `"1e10d"` can wrap past a later `d <= 0` check: guard NaN and the
+  int64 range first. Fields parsed from subprocess output or API text
+  hit the same constructors.
+- **When `Validate` does I/O, wrap only refusals as `FlagError`.**
+  "Exists and isn't a directory" or "isn't ours to write into" means
+  the caller named the wrong thing: exit 2. A `stat` or `ReadDir`
+  failure is the environment: return it unwrapped, exit 1. Give
+  refusals a sentinel the I/O errors don't match (wrapped with `%w`,
+  as byob-runtime-directories.6 does), and test both directions.
+- **Refusals found later get the same code.** Some surface only once
+  the run inspects the target (no workspace, already seeded, an
+  unreadable recorded version). Decide by what the user does next,
+  not where the check sits: fixed by changing the invocation or the
+  target (pass `--since`, run `init`, use `upgrade`) is exit 2 via
+  `FlagErrorf`; an environment failure (subprocess, network,
+  permission) is exit 1. Write the rule down where the runner maps
+  codes.
+- **Do the lookup that can fail before the first side effect.** A
+  loop that runs `MkdirAll(outDir/item)` before asking the store for
+  the item's data leaves an empty directory for every item it skips,
+  which a later checker reads as missing data. Hoist the lookup; a
+  cleanup in the skip branch can be forgotten by a future early
+  return.
+- **Hold a URL flag to an allowlist of what its use needs**, in this
+  order:
+  1. Refuse any `@` in the raw string. Userinfo needs one, and a
+     parser can disagree with any string cut, so this check never
+     parses.
+  2. Parse once with `url.Parse`.
+  3. Accept only the parts the use needs. For a base that paths are
+     appended to (a "view source" link, an API root): `https`, a
+     host, no query, no fragment.
 
-A field-tested sub-family: **lossy-conversion traps**. Range-check
-parsed numeric components *before* handing them to constructors
-that silently normalize or conversions the spec leaves undefined.
-`time.Date(y, m, d, 25, 0, ...)` doesn't error — it normalizes hour
-25 into the next day, turning a malformed input into a plausible
-wrong instant. And Go leaves an out-of-range float64→int64
-conversion implementation-defined, so `time.Duration(n *
-float64(mult))` on a spec like `"1e10d"` can wrap to a bogus value
-that slips past a later `d <= 0` check — guard NaN and the int64
-range first. The boundary this applies at isn't only flags: parsed
-fields scraped from subprocess output or API text hit the same
-constructors.
+  A refusal names the rule that failed and never echoes the value,
+  which may carry a secret (byob-security.4). If the CLI fetches the
+  URL, byob-security.6's SSRF checks apply too. Downstream, a
+  denylist grown one case at a time took four fixes in two days, and
+  three of them leaked a credential.
 
-When `Validate()` does I/O (stat an output directory, read a
-manifest, resolve a path), wrap **only the refusals** as `FlagError`.
-A refusal ("that path exists and isn't a directory", "that directory
-isn't ours to write into") means the caller named the wrong thing:
-exit 2. A `stat` or `ReadDir` failure such as permission denied means
-the environment failed: return it unwrapped and exit 1. Wrapping
-every error from the check in `FlagErrorf` tells a script that
-retries on 1 and fixes arguments on 2 to do the wrong thing. Give the
-refusals a sentinel the I/O errors don't match (wrap it with `%w`,
-as byob-runtime-directories.6 does), and test both directions.
-
-Some refusals can only be found past `Validate()`, once the run has
-looked at the target: no workspace there, the target already seeded,
-a recorded version the tool can't read. Give them the code a
-`Validate()` refusal gets. The rule is what the user does next: if
-they fix it by changing the invocation or the target (pass
-`--since`, run `init` first, use `upgrade` instead), it's exit 2,
-returned as `FlagErrorf`. If the environment failed (a subprocess
-erroring, a network or permission failure), it's exit 1. Decide by
-that, not by where the check happens to sit, or two refusals with
-the same fix end up with different codes because one was found in
-`Validate()` and the other three calls later. Write the rule down
-where the runner maps codes.
-
-The same ordering rule applies past `Validate()`: inside the
-runFunc, **do the lookup that can fail before the first side
-effect**. A per-item loop that runs `MkdirAll(outDir/item)` and only
-then asks the store for the item's data leaves an empty directory
-behind for every item it then skips. Downstream, a checker that walks
-the directories finds a "missing data" failure for an item the writer
-deliberately dropped. Hoist the lookup above the `MkdirAll` rather
-than adding a cleanup in the skip branch; ordering can't be forgotten
-by a future early return, and a cleanup can.
-
-**A URL flag is checked against what it is for, using an
-allowlist.** Check it in this order:
-
-1. Refuse any `@` in the raw string. Userinfo can't be written
-   without one, and a parser can disagree with any string cut you
-   make, so this check never parses.
-2. Parse it once with `url.Parse`.
-3. Accept only the parts its use needs. For a base that paths get
-   appended to (a "view source" link, an API root), that means an
-   `https` scheme, a host, no query and no fragment.
-
-A refusal names the rule that failed and never echoes the value,
-because a URL may carry a secret (byob-security.4). If the CLI
-fetches the URL, byob-security.6's SSRF checks apply as well.
-
-Growing a denylist one field case at a time doesn't converge. In
-the field, a downstream CLI's browse-URL flag needed four fixes in
-two days. A query and a fragment broke every published link. Then
-userinfo published a credential on every page, then the refusal
-message echoed the token, then a string cut that disagreed with the
-parser echoed part of a password.
-
-Tradeoffs: duplication when the same field shape appears in multiple
-commands. Extract a helper
-(`validate.Port(p int) error`) and reuse — same principle as the
-`pflag.Value` types from byob-command-shape.7.
+Tradeoffs: the same field shape recurs across commands. Extract a
+helper (`validate.Port`) and reuse it, like byob-command-shape.7's
+`pflag.Value` types.
 
 ## Design
 

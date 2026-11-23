@@ -11,59 +11,41 @@ labels:
 
 ## Description
 
-Problem: steps that run only on a tag push or a deploy are
-untested until the moment they matter, and a gate that names its
-checks by hand drifts from the list of checks. In the field, two
-downstream CLIs paid for this:
+Problem: steps that run only on a tag or deploy are untested until
+they matter, and a gate that lists its checks by hand drifts.
+Downstream, a stale tag-only smoke config made a release's first tag
+fail to publish, and a deploy job missing one check from `needs:`
+could publish on red.
 
-- One CLI's release smoke test ran an inline config, and only on
-  tag push. The config had gone stale, so the first tag of a
-  release failed to publish and was deleted and re-cut under the
-  next patch number.
-- Its changelog filters were wrong for months. Nobody saw it,
-  because the snapshot dry run skips the changelog step
-  (byob-user-docs.4). Its generated CLI reference was regenerated
-  only at release time, so it went out stale.
-- The other CLI deployed its site from a job whose `needs:` list
-  left out one check job. A red check could still publish. Its
-  pre-release verify also ran fewer checks than the per-push CI.
+Idea: everything a release or deploy runs is exercised on every PR,
+and the gate is checked, not trusted.
 
-Idea: everything a release or deploy runs is exercised on every
-PR, and the gate is checked, not trusted.
-
-- **Build the release on every PR.** Run goreleaser in snapshot
-  mode with publishing skipped, then smoke-test the built archive:
-  unpack it, run `version`, and run it against the example config
-  the docs tell users to copy, not an inline one only the test
-  knows.
-- **Run every generator.** The CLI reference (byob-user-docs.2),
-  man pages and completions are generated in CI, not only by the
-  release hook. A generated file that is committed also fails the
-  PR on `git diff --exit-code`. Don't add that diff for an output
-  that is gitignored: it always passes, and one downstream CLI
-  carried that empty check for months.
+- **Build the release on every PR.** goreleaser in snapshot mode
+  with publishing skipped, then smoke-test the archive: unpack, run
+  `version`, and run it against the example config the docs tell
+  users to copy, not an inline one.
+- **Run every generator in CI**, not only in the release hook: CLI
+  reference (byob-user-docs.2), man pages, completions. Committed
+  outputs also fail on `git diff --exit-code`; skip that diff for
+  gitignored outputs, where it always passes.
 - **Render the changelog from real history.** Snapshot mode skips
-  it, so run the release's exclude and group regexes over the
-  commits since the last tag (byob-user-docs.4) and fail if
-  anything lands in Other.
-- **One verify target.** Per-push CI and the release workflow run
-  the same `make ci`. The release may add steps; it never drops or
-  softens one (no `-short`, no skipped integration tier).
+  it, so run the release's exclude and group regexes over commits
+  since the last tag (byob-user-docs.4) and fail if anything lands
+  in Other.
+- **One verify target.** Per-push CI and the release run the same
+  `make ci`. The release may add steps, never drop or soften one (no
+  `-short`, no skipped integration tier).
 - **The gate needs every check, and a test says so.** The publish
-  or deploy job lives in the workflow that runs the checks (or
-  pulls them in with `workflow_call`), and its `needs:` lists every
-  other job. A test parses the workflow and fails when a job is
-  missing from `needs:`, so adding a check without gating on it is
-  a red build.
+  job lives in the workflow that runs the checks (or pulls them in
+  with `workflow_call`), and a test fails when any job is missing
+  from its `needs:`.
 
-Tradeoffs: a snapshot build and smoke test add minutes to every
-PR. Don't win them back with path filters ("only when
-.goreleaser.yml changes"), because that brings back the gap: the
-smoke config went stale through edits to other files. The gate
-test pulls a YAML parser into the test build.
+Tradeoffs: minutes on every PR, plus a YAML parser in the test
+build. Don't win the time back with path filters: the smoke config
+went stale through edits to other files.
 
-When not to use: a library or a CLI with no release workflow and
-no deploy. There is no machinery to exercise.
+When not to use: a library or CLI with no release workflow or
+deploy.
 
 ## Design
 

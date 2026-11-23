@@ -11,39 +11,30 @@ labels:
 
 ## Description
 
-Problem: READMEs that list every flag, every subcommand, and every
-return code duplicate information the tool already exposes via
-`--help` (and that byob-output.3 regenerates as Markdown/man pages on
-every release). The duplicated copy drifts, ages badly, and makes
-the README long enough that first-time readers bounce before reaching
-the interesting part.
+Problem: a README that lists every flag, subcommand and exit code
+duplicates `--help` (which byob-output.3 regenerates as Markdown and
+man pages each release). The copy drifts, and the length makes new
+readers bounce.
 
-Idea: the README has one job — get a new reader from "never heard of
-this tool" to "ran it successfully once" — and then hands off to
-discoverable sources for everything else. That means four sections,
-in this order:
+Idea: the README gets a new reader from "never heard of it" to "ran
+it once", then hands off. Four sections, in order:
 
 1. **What it is.** One or two sentences. No feature list.
-2. **Install.** One command. Link to alternative install methods if
-   they exist; don't reproduce them inline.
-3. **Quickstart.** One end-to-end worked example that produces
-   visible output. The reader copy-pastes and it works.
+2. **Install.** One command. Link to other methods; don't inline
+   them.
+3. **Quickstart.** One copy-pasteable example with visible output.
 4. **Where to look next.** Links to `--help`, generated reference
    docs, the troubleshooting page (byob-user-docs.5), and the repo.
 
-Explicitly **not** in the README: exhaustive flag lists, subcommand
-catalogs, config-key reference, exit-code tables, API signatures.
-Those come from `--help`, `<tool> completion`, `man <tool>`, and
-godoc. If the reader needs them, they already know how to find them.
+Not in the README: flag lists, subcommand catalogs, config-key
+reference, exit-code tables, API signatures. Those come from
+`--help`, `man`, completions and godoc.
 
-Tradeoffs: the README looks sparser than typical open-source projects
-where the README is the manual. That's intentional. Less surface area
-means less drift, and concentrated content means first-time readers
-actually read it.
+Tradeoffs: the README looks sparser than projects where the README
+is the manual. That's the point: less to drift.
 
-When not to use: tiny single-command tools where the README and
-`--help` converge to the same content naturally. Everything else
-benefits from the split.
+When not to use: tiny single-command tools where README and `--help`
+naturally converge.
 
 ## Design
 

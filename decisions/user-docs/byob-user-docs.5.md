@@ -11,42 +11,26 @@ labels:
 
 ## Description
 
-Problem: "troubleshooting docs" are either absent (users file issues
-for things the maintainer has seen five times) or present but
-unfindable (the user hits an error, doesn't know the maintainer
-wrote a section about it, and never navigates to the right docs
-page). Links from error messages to docs are the part that makes the
-docs reachable from the user's actual context.
+Problem: troubleshooting docs are either absent, so users file
+issues for known failures, or unfindable from the error the user is
+looking at.
 
-Idea: one `docs/troubleshooting.md` with stable anchors, one anchor
-per named failure mode, and an `ErrHint` (byob-errors.2) on each
-semantic error type that points at the corresponding anchor. The
-user sees
+Idea: one `docs/troubleshooting.md` with one stable anchor per named
+failure mode, and an `ErrHint` (byob-errors.2) on each semantic error
+pointing at its anchor:
 
     error: no credentials configured
     hint: run `mytool auth login` to store credentials (see: https://mytool.dev/troubleshooting#no-credentials)
 
-and the link resolves to the exact docs section.
+- **One flat heading per failure mode**, each with Symptom (the
+  error text and context), Cause (one paragraph), Recovery (the
+  commands), and Prevention (if avoidable).
+- **No "General troubleshooting" section.** A failure mode gets an
+  entry or doesn't belong here.
+- **Anchors are permanent.** Once shipped in an `ErrHint`, an anchor
+  outlives its error type; renaming it 404s older binaries' links.
 
-The page structure is "one level of heading per failure mode," no
-nesting. Each section has:
-
-- **Symptom** — the error text and any surrounding context the user
-  sees.
-- **Cause** — what actually happened, in one paragraph.
-- **Recovery** — the specific commands to run.
-- **Prevention** — if avoidable, how.
-
-No "General troubleshooting" section. Either a failure mode has a
-dedicated entry or it doesn't belong on this page.
-
-Anchors are stable: once shipped in an
-`ErrHint`, an anchor outlives the error type. Renaming is a breaking
-change for users on older binaries whose links would 404.
-
-Tradeoffs: one more place to maintain. The payoff is specific:
-support load drops, because users who hit an error and want to fix
-it find the fix in one click from the error message.
+Tradeoffs: one more page to maintain, paid back in support load.
 
 ## Design
 

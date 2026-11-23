@@ -11,23 +11,17 @@ labels:
 
 ## Description
 
-Problem: picking a logging library (`logrus`, `zap`, `zerolog`) locks
-the whole tool into that library's API, handler model, performance
-envelope, and dependency footprint. Migrating later means touching
-every log call site. And third-party loggers drift in and out of
-maintenance while stdlib does not.
+Problem: a third-party logger (`logrus`, `zap`, `zerolog`) locks
+every call site into its API and dependency footprint, and its
+maintenance comes and goes.
 
-Idea: use `log/slog` from the standard library (Go 1.21+). It ships
-with `TextHandler` and `JSONHandler`, has a pluggable `Handler`
-interface for custom backends (redaction, routing, testing), supports
-`LogAttrs` for a zero-alloc hot path, and composes with
-`context.Context` via `slog.InfoContext`. No extra dependency, no
-migration risk, and the API is small enough to learn in an afternoon.
+Idea: use stdlib `log/slog`. It ships `TextHandler` and
+`JSONHandler`, a pluggable `Handler` interface (redaction, routing,
+tests), `LogAttrs` for a zero-alloc hot path, and context-aware calls
+like `slog.InfoContext`.
 
-Tradeoffs: slog's ecosystem of pre-built handlers (OTLP, Sentry,
-file rotation) is thinner than logrus's. You'll write the occasional
-custom handler — but the `Handler` interface is four methods, so
-that's a weekend project, not a rewrite.
+Tradeoffs: fewer pre-built handlers (OTLP, Sentry, file rotation).
+You'll occasionally write one, but `Handler` is four methods.
 
 ## Design
 

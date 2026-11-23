@@ -11,31 +11,23 @@ labels:
 
 ## Description
 
-Problem: `go get example.com/pkg@latest`, `go install tool@main`, or a
-Dockerfile that installs a tool without a version all produce
-non-reproducible builds. Worse, if an attacker compromises a
-package's `main` branch or publishes a new tag, the next CI run picks
-up the malicious version silently.
+Problem: `@latest`, `@main` or an unversioned tool install makes
+builds non-reproducible, and a compromised branch or a malicious new
+tag lands silently in the next CI run.
 
-Idea: `go.mod` already pins to exact semver, and `go.sum` records the
-cryptographic hash of every downloaded module. The discipline is to
-never undermine that:
+Idea: never undermine the pins `go.mod` and `go.sum` already give
+you.
 
-- No `@latest`, `@main`, or branch names in `go get` / `go install`
-  anywhere that runs repeatedly (CI, Dockerfiles, Makefile targets).
-  Always an explicit version: `go install
-  golang.org/x/vuln/cmd/govulncheck@v1.9.0`.
-- `go mod tidy` runs in CI and fails the build if it produces a
-  non-empty diff — catches hand-edited `go.mod` that skipped `tidy`.
-- Upgrades go through PRs (Dependabot or hand), never ad-hoc on a
-  developer laptop.
+- **Explicit versions wherever a build repeats** (CI, Dockerfiles,
+  Makefile targets): `go install
+  golang.org/x/vuln/cmd/govulncheck@v1.9.0`, never `@latest` or a
+  branch.
+- **CI runs `go mod tidy`** and fails on a non-empty diff.
+- **Upgrades go through PRs** (Dependabot or by hand), never ad hoc
+  on a laptop.
 
-Tradeoffs: pinned versions need periodic refreshing. That's what
-Dependabot / Renovate are for. The alternative — floating refs — is
-trading a small maintenance cost for a large supply-chain exposure.
-
-When not to use: never. Pinning is the default stance for any build
-the project will do more than once.
+Tradeoffs: pins need periodic refreshing, which Dependabot or
+Renovate does.
 
 ## Design
 

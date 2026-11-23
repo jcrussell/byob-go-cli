@@ -12,84 +12,58 @@ labels:
 
 ## Description
 
-Problem: a CLI's closed sets (the kinds of record it stores, the
-metric keys it computes, the statuses a check can report, the
-values an enum flag accepts) get spelled in many places. A parser
-refuses values outside the set, a registry checks members against
-it, an error message lists it, a JSON Schema enum constrains it,
-flag completion offers it and the docs describe it. Each spelling is
-written by hand once and then drifts. In the field, two downstream
-CLIs hit this repeatedly:
+Problem: a closed set (record kinds, metric keys, check statuses,
+enum flag values) gets spelled by hand in a parser, a registry, error
+messages, a JSON Schema enum, flag completion and the docs, and the
+spellings drift.
 
-- A registry package kept its own copy of the five record kinds,
-  because importing the parser that owned them would have created
-  an import cycle. Its test then pinned the copy against the
-  original from outside.
-- A column limit was typed in four places in the Go code and the
-  client. The client's copy fell behind the Go one.
-- Metric keys were spelled separately in compute, export, the
-  `--json` output and the site's data files. Making them one set
-  took a breaking release.
+Idea: declare each closed set once, in the package that owns the
+concept (`fact.Kind` with the record type, `metric.Key` with the
+metrics code): a named string type (byob-storage.1's typed-string
+enum), its constants, the ordered set, a `Valid()` method and the
+list error messages show. Everything else reads from it:
 
-Idea: each closed set has exactly one declaration: a named string
-type (byob-storage.1's typed-string enum), its constants, the ordered set, a `Valid()` method, and the
-spelled list that error messages show. It lives in the package
-that owns the concept: record kinds with the record type
-(`fact.Kind`), metric keys with the metrics code (`metric.Key` and
-its catalog). Every other spelling reads from that declaration:
+- parsers and registries refuse with `k.Valid()`;
+- error messages list `fact.KindList()`, never a hand-typed string;
+- JSON Schema enums come from the set, or a test checks them against
+  it in both directions (byob-input-validation.2);
+- an enum flag's `pflag.Value` and completion read the set
+  (byob-command-shape.7);
+- the client gets the set as data in the export
+  (byob-embedded-site.2), or as code generated from it.
 
-- parsers and registries refuse values with `k.Valid()`;
-- error messages list `fact.KindList()` and never a hand-typed
-  string;
-- JSON Schema enums come from the set, or a test checks them
-  against the set in both directions (byob-input-validation.2);
-- an enum flag's `pflag.Value` and its completion function read
-  the set (byob-command-shape.7);
-- the client receives the set as data in the export
-  (byob-embedded-site.2), or code generated from it.
+Rules:
 
-Rules that keep it from turning into something worse:
-
-- **Never create a vocabulary grab-bag.** When the owner can't be
-  imported without a cycle, move the set into a small leaf
-  package named for the concept (`fact` or `factkind`) that
-  imports nothing from the rest of the tree. Don't use a
-  `vocab`, `types`, `enums` or `common` package holding every set
-  in the program. Such a package has no owner, and every package
-  ends up depending on every set. A downstream CLI built exactly
-  that to break a cycle, but all of its sets described one record
-  type, so it was that record's package under a vaguer name.
-- **Test what the set does, never its contents.** A test asserting
-  `Kinds() == [revenue, expenditure, …]` restates the declaration,
-  fails on every legitimate addition and catches nothing
-  (byob-testing.3). Test the behaviour: a member is accepted, a
-  non-member is refused, and the refusal lists exactly what
-  `KindList()` returns.
-- **Return a copy of the set.** If the accessor returns the
-  package's own slice, one caller's `sort` or `append` changes it
-  for everyone.
+- **No vocabulary grab-bag.** When the owner can't be imported
+  without a cycle, move the set to a small leaf package named for the
+  concept (`fact` or `factkind`) that imports nothing else in the
+  tree. Not a `vocab`, `types`, `enums` or `common` package for every
+  set: it has no owner, and every package ends up depending on every
+  set.
+- **Test what the set does, not its contents.** A member is
+  accepted, a non-member is refused, and the refusal lists exactly
+  `KindList()`. Asserting `Kinds() == [...]` restates the declaration
+  (byob-testing.3).
+- **Return a copy**, or one caller's `sort` or `append` changes the
+  set for everyone.
 - **Name a member for what it means, and never reuse one for
-  something close.** A metric key names what it measures, not how its
-  value is made (`parking_spaces`, not `estimated_spaces`). A value
-  derived differently from a stored one gets its own member rather
-  than borrowing the stored key, even when the two agree for most
-  inputs. A downstream CLI's map coloured "% paved" from a stored key
-  that meant footprint share for one subject, so that view showed the
-  wrong figure under the right label.
-- **Leave out what isn't a closed set.** A cell grammar, a free-form
+  something close.** A key names what it measures, not how it's made
+  (`parking_spaces`, not `estimated_spaces`). A value derived
+  differently from a stored one gets its own member, even when the
+  two mostly agree. Downstream, a "% paved" map borrowed a key that
+  meant footprint share for one subject, and showed the wrong figure
+  under the right label.
+- **Leave out sets the data decides.** A cell grammar, a free-form
   label or anything users extend in config stays with the code that
-  parses it. The rule is for sets the program decides, not sets
-  the data decides.
+  parses it.
 
-Tradeoffs: a leaf package adds an import edge and a name for readers
-to learn, and you have to decide which package owns each set. The
-alternative fails without any error: a member added to one spelling
-and missed in another produces no compile error, only a refusal or
-a value let through at runtime.
+Tradeoffs: a leaf package adds an import edge and a name, and
+someone must decide which package owns each set. The alternative
+fails silently: a member added to one spelling and missed in another
+is a runtime refusal or leak, not a compile error.
 
-When not to use: a two-value set used in one file (a `bool` or a
-local `const` block is fine). Apply this once a second package names
-a member.
+When not to use: a two-value set used in one file. Apply this once a
+second package names a member.
 
 ## Design
 

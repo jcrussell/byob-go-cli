@@ -14,58 +14,46 @@ labels:
 
 ## Description
 
-Problem: a full-screen or inline Bubble Tea view inside a CLI that
-already owns cancellation via `signal.NotifyContext`
-(byob-lifecycle.2) splits that ownership two ways. First, the TUI
-puts the terminal in raw mode, so Ctrl-C at the keyboard is no
-longer SIGINT: it arrives as a `tea.KeyPressMsg` ("ctrl+c") to the
-model, and `NotifyContext` never fires. If the model ignores it,
-Ctrl-C does nothing; if the model quits, the screen closes but the
-job keeps running. Second, `tea.NewProgram` installs its own
-SIGINT/SIGTERM handler by default, which only matters for signals
-from outside (`kill`, a supervisor, a closing terminal): both
-handlers fire, the TUI exits with its own error, and the exit-code
-mapping now has two sources.
+Problem: a Bubble Tea view inside a CLI whose cancellation belongs
+to `signal.NotifyContext` (byob-lifecycle.2) splits that ownership.
+Raw mode turns keyboard Ctrl-C into a `tea.KeyPressMsg`, so
+`NotifyContext` never fires: a model that ignores it makes Ctrl-C
+dead, and one that quits closes the screen while the job runs on.
+And `tea.NewProgram`'s own signal handler fires alongside yours on
+external signals (`kill`, a supervisor, a closing terminal), giving
+the exit code two sources.
 
-Idea: keep exactly one cancellation path. The model MUST map
-"ctrl+c" to `tea.Quit` — that keypress is the user's cancel, and
-quitting the UI is what triggers cancellation below. Construct the
-Program with `tea.WithoutSignalHandler()` so `NotifyContext` stays
-the sole signal owner, and with `tea.WithContext(ctx)` on that same
-context so an external SIGTERM that cancels the worker also tears
-down the UI (`Run` returns `tea.ErrProgramKilled`, which the
-orchestration treats as cancellation, not a UI failure). Then invert
-control: the worker runs in a goroutine writing its result to a
-1-buffered channel while the TUI blocks the foreground. The exit
-ordering is quit → cancel → wait — the UI returns when the user
-quits (or the context is cancelled), the orchestration cancels the
-context (a no-op if the worker already finished), then drains the
-result channel so the process never exits mid-operation. The worker
-goroutine recovers panics into the result and always signals the UI
-done, so a dead worker can't hang the screen.
+Idea: keep exactly one cancellation path.
 
-Two more field-tested rules: gate TUI activation on a TTY — both
-stdin (keys in) *and* stderr (render out), not the stdout reflex —
-with a `--no-tui` escape hatch, and render to ErrOut — the TUI is
-chatter, not data (byob-iostreams.3). And because an inline renderer clears
-its frame on quit, error paths should re-emit a captured tail of the
-pane to the real stderr so early notices survive teardown.
+- **Map "ctrl+c" to `tea.Quit`** in the model. Quitting the UI is
+  the user's cancel.
+- **Build the Program with `tea.WithoutSignalHandler()`** so
+  `NotifyContext` stays the only signal owner, and with
+  `tea.WithContext(ctx)` on the same ctx so an external SIGTERM
+  tears down the UI too. Treat the resulting `tea.ErrProgramKilled`
+  as cancellation, not a UI failure.
+- **Invert control: quit, then cancel, then wait.** The worker runs
+  in a goroutine sending its result on a 1-buffered channel while
+  the TUI blocks the foreground. When `Run` returns, cancel the
+  context (a no-op if the worker finished), then drain the channel
+  so the process never exits mid-operation. The worker recovers
+  panics into its result and always marks the UI done, so a dead
+  worker can't hang the screen.
+- **Gate the TUI on stdin and stderr both being TTYs**, not stdout,
+  with a `--no-tui` escape hatch. Render to ErrOut: the TUI is
+  chatter (byob-iostreams.3).
+- **Redirect the worker's output into the view** (a tee'd
+  IOStreams) or it corrupts the frame. An inline renderer clears its
+  frame on quit, so error paths re-emit a captured tail of the pane
+  to the real stderr.
 
-Tradeoffs:
-
-- Control inversion means the TUI never owns process lifetime; all
-  exit-code mapping stays in the top-level runner (byob-errors.1).
-  That's the point, but it forces a narrow UI seam (`Run` / `Done` /
-  `Tail` plus the redirected IO handles) between the view and the
-  orchestration.
-- The worker's output must be redirected into the view (a tee'd
-  IOStreams) or it corrupts the frame — which is what makes the
-  pane-tail re-emit necessary on error paths.
-- Testability falls out: with the loop function and the UI both
-  injected, the orchestration is a pure function unit-tested against
-  fakes; the real Program runs headless under
-  `tea.WithoutRenderer()` with a detached `tea.WithInput()`, keys
-  driven via `Send` (byob-testing.6).
+Tradeoffs: the TUI never owns process lifetime and exit codes stay
+in the runner (byob-errors.1), at the cost of a narrow seam (`Run` /
+`Done` / `Tail` plus the redirected IO) between view and
+orchestration. In return the orchestration unit-tests against fakes,
+and the real Program runs headless under `tea.WithoutRenderer()`
+with a detached `tea.WithInput()`, keys sent via `Send`
+(byob-testing.6).
 
 ## Design
 

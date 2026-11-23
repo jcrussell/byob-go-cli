@@ -17,138 +17,80 @@ revisions:
 
 ## Description
 
-Problem: when a CLI persists *computed* results (analysis runs,
-build outputs, indexes) derived from its config, two failure modes
-appear the first time the config changes or the project moves.
-First, results computed under yesterday's config are read back
-under today's and presented as valid — numbers that are quietly
-wrong, the worst kind. Second, the tempting identity key for
-"which config produced this" is the config file's absolute path —
-which bakes `/home/alice/...` into a database or artifact that may
-be shared, published, or packaged, and breaks the moment the
-directory is renamed.
+Problem: a CLI that persists results computed from its config reads
+yesterday's results under today's config and presents quietly wrong
+numbers. The tempting "which config made this" key, the config's
+absolute path, bakes `/home/alice/...` into shareable data and
+breaks when the directory is renamed.
 
-Idea: two rules, one mechanism.
+Idea:
 
-**Scope derived data by a content hash.** At load time, hash the
-raw config bytes (a sha256 prefix is plenty). The write path stamps
-every persisted result with the hash; the read path filters to
-results whose hash matches the currently-loaded config. Both paths
-call the *same* function — write and read must agree on the
-fingerprint or the scoping silently breaks. Stale results are then
-*invisible* rather than wrong, and the "nothing matches" case gets
-an explicit error telling the user to re-run the compute step.
+- **Scope derived data by a content hash.** Hash the raw config
+  bytes at load (a sha256 prefix is plenty). Writes stamp every
+  result with it; reads filter to the current hash; both call the
+  same function. Stale results become invisible, and "nothing
+  matches" is an explicit error telling the user to re-run compute.
+- **Hash raw bytes, not a parsed struct.** That is path-independent,
+  survives new Go fields, and differs per file, so two configs
+  defining a same-named entity can't share results. Any edit
+  invalidates, comments and whitespace included; a hash that tries
+  to judge "semantic" changes will miss one that matters.
+- **Account for env overrides.** Hashing file bytes alone is safe
+  only if env vars touch display knobs; if one can change a compute
+  input, fold the resolved values into the fingerprint. Either way
+  env values face the one `Validate()` (byob-config.2), or a value
+  the file would be refused for (`NaN`, below a floor) is computed
+  and fingerprinted as legitimate (byob-input-validation.6).
+- **The fingerprint covers the code too.** Hash a hand-bumped
+  `ComputeEpoch` integer in front of the config blobs. Downstream, a
+  run of classifier fixes left every stored result "current" and
+  export kept publishing the old numbers. Not the build version or
+  a source hash: those change on docs commits and teach users to
+  ignore the error. Its doc comment lists what needs a bump
+  (anything that changes a stored number) and what must not
+  (refactors, logging, formatting). Export refuses each orphaned
+  entity until recomputed, rather than warning. Adopting the epoch
+  changes every stored hash, so that commit is breaking.
+- **The epoch counts releases**, like migrations (byob-storage.3).
+  Bump it once per release, in the first commit after the tag that
+  changes a stored number, and mark that commit breaking; later
+  compute changes before the next tag share the bump. Holders of
+  unreleased-build results recompute.
+- **Derived rows belong to a run.** Each compute run gets a run row
+  stamped with the hash, and every result row carries its run ID.
+  - **A re-run replaces its slice, even with nothing.** Saving
+    metric M for run R deletes the (M, R) rows and inserts in one
+    transaction, also when the result is empty; an early return
+    leaves old rows looking current.
+  - **Readers join on the run.** Pair combined sets (coverage and
+    counts) from the *same* run. Resolving each to "the latest run
+    with rows for it" pairs today's A with an older B, silently.
+  - **A run's selection is not an item's state.** Record `--limit
+    N`, a sample or a narrower filter on the run, never as a status
+    on skipped items; derive item state from the runs. Otherwise a
+    narrow re-check stamps "cut by limit" over items a full sweep
+    already processed.
+- **Never persist a host path as identity.** For a key stable across
+  checkouts and renames, offer an optional `config_id`, defaulting
+  to a hash of the path, which leaks nothing.
+- **Details that bite later:**
+  - Fix the truncation width once; widening it desynchronizes every
+    stored row.
+  - In-memory configs (tests) have no raw bytes; fall back to a
+    deterministic encoding, never `fmt.Sprintf("%v", cfg)`, which
+    renders pointers as per-process addresses.
+  - Hash the main file and every include, in declaration order,
+    each length-prefixed (`hashBlobs`). Plain concatenation lets
+    `("ab", "c")` collide with `("a", "bc")`, and a delimiter byte
+    can appear in a file.
+  - Say in docs and error text that editing the config orphans
+    results until compute re-runs, so "it worked yesterday"
+    connects.
 
-Hashing the **raw bytes** (not a parsed-struct encoding) is
-deliberate: it's path-independent (moving the repo changes nothing),
-struct-independent (adding a Go field doesn't invalidate results for
-unchanged files), and distinct per file (two configs that define the
-same-named entity with different parameters hash differently, so
-their results can't cross-contaminate). The cost: *any* edit
-invalidates, including comments and whitespace. That's the right
-default — a hash that tries to be clever about "semantic" changes
-will eventually miss one that matters.
-
-One interaction to settle explicitly: env-var overrides
-(byob-config.2) change the *effective* config without touching the
-file bytes. Hashing file bytes alone is safe only when the env layer
-is limited to display/output knobs that can't affect derived data;
-if an env var can change a compute input, fold the resolved values
-into the fingerprint or the staleness guarantee is silently gone.
-Either way, an env override must face the same guards as the file
-value (resolve every layer, then run the one `Validate`, as
-byob-config.2 lays out; the field version ignored an out-of-range env value rather than refusing
-it). The env layer usually wins without going through `Validate()`,
-so a value the file would be refused for (a below-floor knob, `NaN`)
-reaches the compute step and is then fingerprinted as if it were
-legitimate (byob-input-validation.6).
-
-**The fingerprint covers the code as well as the config.** Results
-depend on the compute logic too, and a config hash can't see that
-logic change. In the field, a downstream CLI shipped a run of
-classifier fixes, and every stored result computed before them
-stayed "current" because the config hadn't changed. Export kept
-publishing the old numbers. Its fix was a hand-maintained
-`ComputeEpoch` constant hashed in front of the config blobs.
-Bumping it orphans every stored result. Have export refuse each
-orphaned entity until it is recomputed. That CLI only warned, which
-lets the old numbers keep shipping. Keep it a hand-bumped integer, not
-the build version or a hash of the package source. Those change on
-every docs commit and would make users recompute for nothing,
-which soon teaches them to ignore the error. The constant's doc
-comment lists which changes need a bump (anything that changes a
-stored number) and which must not get one (refactors, logging,
-output formatting). Adding the epoch to an existing fingerprint
-changes every stored hash once, so the commit that adopts it is
-breaking.
-
-The epoch counts releases, the way migrations do (byob-storage.3).
-That CLI bumped it in each compute commit and folded the pre-release
-bumps together afterwards. Counting releases from the start saves
-the fold.
-Users only hold results from released builds, so bump it once per
-release, in the first commit after the tag that changes a stored
-number, and mark that commit breaking. Later compute changes before
-the next tag share that bump. Anyone holding results from an
-unreleased build recomputes, as they rebuild a database built from
-a draft migration.
-
-**Derived rows belong to a run.** Each compute run gets a run row
-stamped with the hash, and every result row carries that run's ID.
-Three rules keep runs from bleeding into each other:
-
-- **A re-run replaces its slice, even with nothing.** Saving metric
-  M for run R deletes the (M, R) rows and inserts the new ones in
-  one transaction. The delete runs when the new result is *empty*
-  too. Returning early on an empty result ("nothing to save")
-  leaves the previous rows on display as if they were current.
-- **Readers join on the run.** When output combines two derived
-  sets (coverage and counts, scores and ranks), it pairs rows from
-  the *same* run. Resolving each set separately to "the latest run
-  that has rows for this metric" is the trap: a run that stored
-  nothing for B pairs today's A with an older run's B, and nothing
-  errors.
-- **A run's selection is not an item's state.** `--limit N`, a
-  sample, or a narrower filter describes the run. Record it on the
-  run (its row or manifest), never as a status on the items it
-  skipped. Field case: a `--limit 100` re-check after the full
-  sweep stamped "cut by limit" onto hundreds of items the full
-  sweep had already processed, and the reported backlog was off by
-  two orders of magnitude. Derive item state from the runs; never
-  let the narrowest run overwrite it.
-
-**Never persist a host path as identity.** Where a stable
-cross-machine key is needed (the same logical config checked out at
-different paths, or renamed), give users an explicit optional
-`config_id` field and default it from a hash *of* the path — the
-hash leaks nothing and keeps the default stable in place, while the
-explicit field is the escape hatch for stability across moves.
-
-Details that bite later:
-
-- Pick the truncation width once and never change it — widening the
-  stored hash desynchronizes every existing row from the read path.
-- Configs constructed in memory (tests) have no raw bytes. The
-  fallback must be a *deterministic* encoding of the struct — not
-  `fmt.Sprintf("%v", cfg)`, which renders pointer fields as
-  addresses and hashes differently per process.
-- A config that includes other files hashes all of them, and each
-  file's bytes get a length prefix. The loader keeps the main file
-  and each include as raw blobs, in declaration order, and `Hash()`
-  runs `hashBlobs` over the list. Hashing the plain concatenation
-  lets `("ab", "c")` and `("a", "bc")` collide, so two different
-  include sets share results. A delimiter byte isn't enough either,
-  because a file can contain it.
-- Say loudly (docs, error text) that editing the config orphans
-  existing results until the compute step re-runs. Users hit this as
-  "it worked yesterday"; the error message should connect the dots.
-
-Tradeoffs: a run ID on every result row and one WHERE clause on
-every read (which the scoped-store handle of byob-storage.7
-centralizes). Re-computation after every config edit
-is real work for heavy pipelines — if that becomes the complaint,
-hash *sections* of the config and scope per-section, but only once
-the coarse hash actually hurts.
+Tradeoffs: a run ID on every result row and a WHERE clause on every
+read (centralized by byob-storage.7's scoped store). Recomputing
+after every edit is real work for heavy pipelines; if that becomes
+the complaint, hash and scope per config section, but only then.
 
 ## Design
 
