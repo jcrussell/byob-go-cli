@@ -15,7 +15,7 @@ revisions:
     check: grep for sql.Open("sqlite" built as path + "?_pragma; if nothing rejects a '?' in path, add the check
   - version: v0.4.0
     kind: extension
-    summary: Store contracts - empty results are (empty, nil) and transient failures never fold into empty; enums crossing SQL/JSON are typed strings
+    summary: Store rules - empty results are (empty, nil) and transient failures never fold into empty; enums crossing SQL/JSON are typed strings
 ---
 
 ## Description
@@ -60,7 +60,7 @@ query with `url.Values` doesn't help on its own, because the `?` in
 the path is still the first one; if such paths genuinely must work,
 use a `file:` URI with the path percent-escaped and test it.
 
-Two contracts every `Store` method keeps:
+Two rules every `Store` method keeps:
 
 - **Empty is not an error.** A multi-row query returns `(empty, nil)`
   when there is no data and reserves a non-nil error for a real
@@ -78,7 +78,8 @@ Two contracts every `Store` method keeps:
   (`validate-at-boundaries` memory).
 
 Tradeoffs: two implementations of every write method means ~2x
-write-path code. Contract tests are mandatory to catch drift. The
+write-path code. The shared suite (byob-storage.6) is mandatory to
+catch drift. The
 payoff: no DSL, no codegen step, every query visible at its call site.
 
 ## Design

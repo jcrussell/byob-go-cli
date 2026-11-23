@@ -134,6 +134,9 @@ st := &storagetest.FakeStore{
         return []storage.Item{{Name: "alpha"}}, nil
     },
 }
-f := &cmdutil.Factory{IOStreams: ios, Store: func() (storage.Store, error) { return st, nil }}
+f := &cmdutil.Factory{
+    IOStreams: ios,
+    Store:     func(context.Context) (storage.Store, error) { return st, nil },
+}
 ```
 

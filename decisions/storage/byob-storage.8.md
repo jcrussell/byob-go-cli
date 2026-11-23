@@ -16,7 +16,7 @@ Problem: a CLI that orchestrates long runs (a build loop, a sync
 daemon, an agent driver) accumulates run/event history that is
 single-writer, append-heavy, replayed in order, and rarely queried.
 Reaching for the sqlite Store (byob-storage.1) buys migrations
-(byob-storage.3) and a contract suite (byob-storage.6) that this
+(byob-storage.3) and a shared test suite (byob-storage.6) that this
 workload never earns — and a crash mid-iteration must not corrupt
 what's already recorded.
 

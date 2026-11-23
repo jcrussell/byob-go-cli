@@ -8,6 +8,10 @@ parent: byob-storage
 labels:
   - concurrency
   - storage
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: One busy-retry policy lives in withTx and covers every write (retry BEGIN IMMEDIATE, never the body); Open waits on a DB another process is creating
 ---
 
 ## Description
@@ -35,6 +39,29 @@ semantics, not left to each method's discretion:
   separate connection from the pool and silently loses atomicity; the
   convention is "don't."
 
+- **One busy policy, in the helper.** On sqlite, two CLI processes
+  (a long ingest and a compute, or a gc sweep) contend for the one
+  write lock. `busy_timeout` covers short waits only. Retry the
+  `BEGIN IMMEDIATE`, where the lock is taken, with backoff up to a
+  budget (byob-http-client.3's shape, a cancellable sleep), and run
+  the body once the lock is held. Never retry the body: it may have
+  side effects outside the tx. Because the retry lives in `withTx`,
+  every write gets it. In the field, a downstream CLI retried only
+  its two commit paths. Every other write (creating a run, saving
+  its rows, an upsert) gave up after the five-second timeout, so a
+  compute running beside a long ingest threw away its work. When
+  the budget runs out, return an error with a hint saying another
+  process holds the database (byob-errors.2), not a bare
+  `SQLITE_BUSY`.
+- **Open is a write too.** Stamping a schema generation, switching
+  to WAL and migrating all take the lock. If one process is still
+  creating the file when another opens it, the second must wait
+  under the same policy and must not decide the file is
+  incompatible. The same CLI's second opener told users their
+  half-created database had a schema generation that "predates" the
+  binary's, and sent them to re-ingest. The wait takes
+  the caller's context (byob-lifecycle.1), so Ctrl-C ends it.
+
 Tradeoffs: ~25 lines of helper per backend, duplicated across sqlite
 and postgres. Acceptable since each backend already owns its own
 `*sql.DB` opening story. Callers compose transactions by threading
@@ -47,7 +74,7 @@ again" but keeps the commit boundary visible in the caller.
 // internal/storage/sqlite/tx.go  (postgres/tx.go is the same shape)
 
 func withTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error) {
-    tx, err := db.BeginTx(ctx, nil)
+    tx, err := beginWithRetry(ctx, db) // the only place busy is retried
     if err != nil {
         return fmt.Errorf("begin tx: %w", err)
     }
@@ -68,6 +95,31 @@ func withTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error)
         return fmt.Errorf("commit: %w", err)
     }
     return nil
+}
+```
+
+```go
+// beginWithRetry retries only the BEGIN (IMMEDIATE via the DSN's
+// _txlock, byob-storage.1), so the body never runs twice.
+func beginWithRetry(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
+    deadline := time.Now().Add(busyBudget)
+    for wait := 50 * time.Millisecond; ; wait = min(wait*2, time.Second) {
+        tx, err := db.BeginTx(ctx, nil)
+        if err == nil || !isBusy(err) {
+            return tx, err
+        }
+        if time.Now().After(deadline) {
+            return nil, hint.With(err, "another process is writing the "+
+                "database; run the command again when it finishes")
+        }
+        t := time.NewTimer(wait)
+        select {
+        case <-ctx.Done():
+            t.Stop()
+            return nil, ctx.Err()
+        case <-t.C:
+        }
+    }
 }
 ```
 

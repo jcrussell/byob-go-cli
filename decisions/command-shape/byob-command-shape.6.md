@@ -44,7 +44,7 @@ Exit-code caveat (learned in the field): the flag-group helpers
 `Execute()` as plain `*errors.errorString` values — not pflag parse
 errors — so the byob-errors.1 runner maps them to exit code 1
 (generic failure) instead of 2 (usage error), silently breaking the
-exit-code contract for exactly the errors that are most obviously
+documented exit codes for exactly the errors that are most obviously
 usage errors. Until cobra types them, classify by message in the
 top-level runner. Field-verified simplification: a single
 `strings.Contains(msg, "flags in the group [")` covers every

@@ -15,6 +15,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Cover every commit type - add a perf group and exclude ci, refactor, style and build so they don't land in Other
+  - version: v0.5.0
+    kind: extension
+    summary: Mark a breaking change with ! and a BREAKING CHANGE footer (old -> new, what to do) in the commit that makes it; upgrade notes are collected from the footers and grouped by user action; breaking is judged against the last tag, and before tagging, unmarked commits touching config, schema or flag files are read by hand
 ---
 
 ## Description
@@ -79,6 +82,39 @@ against no release body at all. Run the exclude and group regexes over
 `git log --format=%s <last-tag>..HEAD` and count what lands where
 (`goreleaser check` only validates the YAML).
 
+**Mark a breaking change in the commit that makes it.** Notes can
+group only what the subjects say, and published history can't be
+re-marked. In the field, a downstream CLI shipped a changed
+default under "Bug fixes". In its next
+release, the table of renamed JSON fields existed only in commit
+bodies. Any commit that renames or removes a config key, a JSON
+field, a flag or an exit code, changes a default, or makes users
+rebuild their database or recompute their results, gets `!` and a
+`BREAKING CHANGE:` footer that names old → new and says what the
+user does. At release, collect the footers into the release's
+upgrade notes. Those live in one owning page (byob-user-docs.6),
+and the release body links to it.
+
+Breaking is judged against the last tag, the same line migrations
+use (byob-storage.3). A key, field, flag or URL parameter added since
+the tag hasn't reached any user, so renaming it again before the
+release is an ordinary commit with no `!` and no footer, and the
+upgrade section never mentions it.
+
+The upgrade section lists what the user does, in the order they do
+it, not one step per breaking commit. Group the footers by action
+(rename these keys; delete and rebuild the database; re-run
+compute) and keep it short. In the field, a release's upgrade page
+grew to thirteen steps, one per commit, and was cut to five before
+the tag.
+
+A commit-msg hook can check a subject's shape but not whether the
+change breaks anything (that CLI had one, and both misses passed
+it). So this is a review question: does the diff change a name a
+user types or a consumer reads? Before tagging, list the commits
+since the last tag that touched config, schema or flag files
+without a `!`, and read each one.
+
 Tradeoffs: loses the human curation that a good CHANGELOG provides —
 grouping related commits, writing narrative about breaking changes.
 The counter: that curation happens anyway in the release body after
@@ -86,7 +122,7 @@ goreleaser emits its draft, as a one-time edit per release. The
 sustained cost of maintaining CHANGELOG.md across every merge goes
 away.
 
-When not to use: projects with a strict regulatory or contractual
+When not to use: projects with a strict regulatory or legal
 obligation to produce a particular CHANGELOG format. Template
 targets typically aren't in that category.
 
@@ -142,6 +178,21 @@ changelog:
       labels: ['bug']
   exclude:
     labels: ['chore', 'docs-only']
+```
+
+A breaking commit, and the pre-tag pass over unmarked ones:
+
+```text
+feat(config)!: rename region to tags
+
+BREAKING CHANGE: region -> tags. Rename the key in your config;
+a config that still sets region is refused with a hint.
+```
+
+```sh
+git log --format=%B "$last_tag"..HEAD | sed -n '/^BREAKING CHANGE:/,/^$/p'
+git log --format='%h %s' "$last_tag"..HEAD -- internal/config schema \
+    internal/*cmd | grep -Ev '^[0-9a-f]+ \w+(\([^)]+\))?!:'
 ```
 
 No `CHANGELOG.md` in the repo root — if a release archive contains

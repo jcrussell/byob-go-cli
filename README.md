@@ -251,9 +251,17 @@ Entries describe what changed between releases, not between commits:
   change added and reverted within one release never shipped and
   gets no entry.
 - While a version is unreleased, revise its existing entry rather
-  than stacking a second one for the same change. Never delete or
-  rewrite an entry that has shipped; targets several releases behind
-  still need it.
+  than stacking a second one for the same change. Never delete an
+  entry that has shipped, or change its version, kind or meaning;
+  targets several releases behind still need it.
+- Rewording shipped text is fine: a decision's body, a memory, or
+  the wording of a shipped entry's summary or check. `upgrade`
+  prints each entry from the release it upgrades to, so a target
+  further behind gets the clearer summary and check to fix its code
+  from, and a target already past the entry sees the decision as
+  wording only. Keep a reworded check as concrete as the one it
+  replaces. `TestUpgradeRewordsShippedText` in `integration/` holds
+  this.
 - One entry per pattern, and each correction gets its own concrete
   check. Don't put the same check in two decisions: every correction
   can become a task bead downstream, so a duplicate becomes a

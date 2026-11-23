@@ -52,7 +52,7 @@ off by default; if opted in, wrap the body reader and redact known
 secret-bearing fields (`password`, `token`, `api_key`).
 
 Tradeoffs: you write the transports yourself. Each is ~30–50 lines.
-Contract: every middleware must clone the request before mutating
+The rule: every middleware must clone the request before mutating
 and must propagate `ctx.Err()` from the inner transport. The
 redaction discipline is easy to forget on a new header — put the
 helper in the same file as the transport and add an allowlist

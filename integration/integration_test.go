@@ -272,3 +272,84 @@ func TestInstall_missingDir(t *testing.T) {
 		t.Errorf("exit %d, stderr %q", code, errOut)
 	}
 }
+
+// A release may reword shipped text: a decision's body, a shipped
+// revision summary, a memory. Upgrade rewrites each in the target as
+// wording only, and a target further behind is shown the reworded
+// summary and check to fix its code from.
+func TestUpgradeRewordsShippedText(t *testing.T) {
+	bin := requireBD(t)
+	entry := func(summary string) string {
+		return "revisions:\n  - version: v0.1.0\n    kind: correction\n    summary: " + summary + "\n    check: grep for the old advice\n"
+	}
+	release := func(body, summary, tip string) *corpus.Corpus {
+		return cmdtest.Corpus(t,
+			map[string]string{
+				"x/byob-x.md":   cmdtest.Decision("byob-x", "", "Root.", ""),
+				"x/byob-x.1.md": cmdtest.Decision("byob-x.1", "byob-x", body, entry(summary)),
+			},
+			map[string]string{"tip.md": cmdtest.Memory("tip", tip)})
+	}
+	v1 := release("Every Store keeps two contracts.", "Store contracts - empty is not an error", "Test those contracts.")
+	v2 := release("Every Store keeps two rules.", "Store rules - empty is not an error", "Test those behaviors.")
+
+	repo := t.TempDir()
+	client := &bd.Exec{Bin: bin, Dir: repo}
+	if code, _, errOut := byob(t, bin, v1, "install", "-C", repo, "--init", "--prefix", "it", "--as-version", "v0.1.0"); code != 0 {
+		t.Fatalf("install: exit %d\n%s", code, errOut)
+	}
+
+	code, _, errOut := byob(t, bin, v2, "upgrade", "-C", repo, "--dry-run", "--as-version", "v0.2.0")
+	if code != 0 {
+		t.Fatalf("dry run: exit %d\n%s", code, errOut)
+	}
+	wording, _, _ := strings.Cut(errOut[strings.Index(errOut, "Wording-only"):], "\n\n")
+	if !strings.Contains(wording, "byob-x.1") {
+		t.Errorf("reworded decision not listed as wording only:\n%s", errOut)
+	}
+	// The v0.1.0 correction shipped in the release the target already
+	// has, so its reworded summary is no new action.
+	for _, unwanted := range []string{"Corrections:", "CHECK:"} {
+		if strings.Contains(errOut, unwanted) {
+			t.Errorf("rewording reported %q:\n%s", unwanted, errOut)
+		}
+	}
+	if i := strings.Index(errOut, "will be overwritten"); i < 0 || !strings.Contains(errOut[i:], "tip") {
+		t.Errorf("reworded memory not reported as overwritten:\n%s", errOut)
+	}
+
+	if code, _, errOut := byob(t, bin, v2, "upgrade", "-C", repo, "--yes", "--as-version", "v0.2.0"); code != 0 {
+		t.Fatalf("upgrade: exit %d\n%s", code, errOut)
+	}
+	got := state(t, client)
+	for _, want := range []string{"byob-x.1 open Every Store keeps two rules.", "memory tip=Test those behaviors."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("after upgrade, state lacks %q:\n%s", want, got)
+		}
+	}
+
+	// A target that predates the correction sees it with the reworded
+	// summary, and its check, as a correction.
+	behind := t.TempDir()
+	v0 := cmdtest.Corpus(t,
+		map[string]string{
+			"x/byob-x.md":   cmdtest.Decision("byob-x", "", "Root.", ""),
+			"x/byob-x.1.md": cmdtest.Decision("byob-x.1", "byob-x", "Old advice.", ""),
+		},
+		map[string]string{"tip.md": cmdtest.Memory("tip", "A tip.")})
+	if code, _, errOut := byob(t, bin, v0, "install", "-C", behind, "--init", "--prefix", "it", "--as-version", "v0.0.1"); code != 0 {
+		t.Fatalf("install v0.0.1: exit %d\n%s", code, errOut)
+	}
+	code, _, errOut = byob(t, bin, v2, "upgrade", "-C", behind, "--dry-run", "--as-version", "v0.2.0")
+	if code != 0 {
+		t.Fatalf("dry run from v0.0.1: exit %d\n%s", code, errOut)
+	}
+	for _, want := range []string{"Corrections:", "Store rules - empty is not an error", "CHECK: grep for the old advice"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("report from v0.0.1 lacks %q:\n%s", want, errOut)
+		}
+	}
+	if strings.Contains(errOut, "Store contracts") {
+		t.Errorf("report from v0.0.1 shows the replaced summary:\n%s", errOut)
+	}
+}

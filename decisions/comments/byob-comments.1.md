@@ -7,6 +7,10 @@ status: open
 parent: byob-comments
 labels:
   - comments
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: Tracker IDs in comments are history too; if review isn't holding the no-history rule, an owner may opt into a check of a diff's added lines for the mechanical markers
 ---
 
 ## Description
@@ -72,11 +76,31 @@ non-obvious. If a comment grows into an essay, it's documentation in
 the wrong place. Move the argument to `docs/` (byob-user-docs.2) and
 leave the claim.
 
+**Tracker IDs are history too.** A bead or issue ID in a comment, a
+test name, CI config or a served file says where the work was
+tracked, and goes stale when the tracker moves on. Put the ID in
+the commit message. The `byob-*` IDs in these decisions' sketches
+are cross-references for you, the reader; don't copy them into
+code.
+
+**If review isn't holding rule 3, a check on added lines can.** In
+the field, two downstream CLIs kept getting diary comments from the
+agents writing their code. One needed eight history-prose and
+tracker-ID sweeps, of 14 to 235 files each, in the run-up to a
+release. The other built a narration linter that scans the whole
+tree for two phrases, and still needed an 87-file sweep after it
+existed. If the owner wants a check, the narrower one works better:
+run over the *added* lines of a diff and fail on the mechanical
+markers ("used to", "previously", "no longer", "found by review", a
+tracker ID pattern). It reads only new lines, so it never asks for a
+sweep of existing code, and a domain use ("the road is no longer
+maintained") gets an inline allow marker. It is the owner's call,
+not something to add on their behalf.
+
 Tradeoffs: a reader sometimes has to jump to a definition instead of
 reading a summary inline. That's the right cost, since the summary
 was the part that went stale. These are review-time preferences for
-new and touched comments. Don't build a linter or CI gate that fails
-on them, and don't sweep existing code just to conform.
+new and touched comments. Don't sweep existing code just to conform.
 
 ## Design
 

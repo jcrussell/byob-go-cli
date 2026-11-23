@@ -18,12 +18,12 @@ revisions:
 
 Problem: a runFunc signature of `func(opts *Options) error` can't be
 cancelled. Every HTTP call, DB query, or subprocess inside it is
-uninterruptible, and Ctrl-C produces an orphaned child process or a stuck
-database connection.
+uninterruptible, and Ctrl-C produces an orphaned child process or a
+stuck database connection.
 
 Idea: follow the Go stdlib convention: every function that might block
-takes a `context.Context` as its first argument, and returns quickly when
-`ctx.Done()` fires. runFuncs are no exception — make them
+takes a `context.Context` as its first argument, and returns quickly
+when `ctx.Done()` fires. runFuncs are no exception — make them
 `func(ctx context.Context, opts *Options) error`.
 
 `main()` constructs the root ctx (see byob-lifecycle.2 for the
@@ -58,10 +58,10 @@ finished one. Three rules keep it honest:
 What the runner does with the resulting error (exit code, whether to
 print "cancelled") is byob-errors.1's job.
 
-Tradeoffs: every blocking call inside a command now has to accept ctx and
-pass it through. That's a one-time audit of your codebase, not ongoing
-friction. The alternative — ignoring cancellation — produces the
-user-hostile behavior described in the Problem.
+Tradeoffs: every blocking call inside a command now has to accept ctx
+and pass it through. That's a one-time audit of your codebase, not
+ongoing friction. The alternative — ignoring cancellation — produces
+the user-hostile behavior described in the Problem.
 
 When not to use: never. Context threading is table stakes in modern Go.
 
@@ -74,7 +74,7 @@ When not to use: never. Context threading is table stakes in modern Go.
 // pkg/cmd/list/list.go
 type Options struct {
     IO    *iostreams.IOStreams
-    Store func() (Store, error)
+    Store func(context.Context) (Store, error)
     Limit int
 }
 
@@ -91,7 +91,7 @@ func NewCmdList(f *Factory, runF func(ctx context.Context, opts *Options) error)
 }
 
 func listRun(ctx context.Context, opts *Options) error {
-    s, err := opts.Store()
+    s, err := opts.Store(ctx)
     if err != nil { return err }
     items, err := s.List(ctx) // cancellable
     ...
@@ -99,7 +99,7 @@ func listRun(ctx context.Context, opts *Options) error {
 
 // pkg/cmd/compute/compute.go — cancellation is a failure.
 func computeRun(ctx context.Context, opts *Options) (retErr error) {
-    s, err := opts.Store()
+    s, err := opts.Store(ctx)
     if err != nil { return err }
     run, err := s.CreateRun(ctx)
     if err != nil { return err }

@@ -8,6 +8,10 @@ parent: byob-testing
 labels:
   - release
   - testing
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: The e2e tier holds no goldens, summary-shaped or not - it asserts what each stage hands the next, and invariants; byte identity only as build twice and cmp (the check lives in byob-testing.8)
 ---
 
 ## Description
@@ -33,15 +37,19 @@ Idea: one top-level `integration/` package (test files plus a few
 helpers, no production code) is the end-to-end tier. It's the only
 place that:
 
-- **wires the whole pipeline**: real commands through the real
-  Factory (`root.NewCmdRoot(f)` or each command's `runF`), and a real
-  store on disk under `t.TempDir()` with migrations, foreign keys and
-  indexes all live, rather than the fakes of byob-testing.5. Assert
-  the *contracts between stages*: compute's rows are what export reads,
-  and the emitted document has the fields its consumer needs.
-- **holds whole-output checks.** Any golden over a full artifact, and
-  any "build twice, `cmp`" byte-identity check (byob-output.4), lives
-  here and nowhere else. Keep goldens summary-shaped (byob-testing.8).
+- **wires the whole pipeline**: real commands through the real Factory
+  (`root.NewCmdRoot(f)` or each command's `runF`), and a real store on
+  disk under `t.TempDir()` with migrations, foreign keys and indexes
+  all live, rather than the fakes of byob-testing.5. Assert *what each
+  stage hands the next*: compute's rows are what export reads, and the
+  emitted document has the fields its consumer needs.
+- **holds whole-output checks, as properties.** Over the full
+  artifact, assert what must hold for any input: every stage's totals
+  reconcile with the next, nothing is truncated or duplicated, every
+  reference resolves, the document validates against its consumer's
+  schema. The one byte-identity check is "build twice, `cmp`"
+  (byob-output.4). Never a committed golden, summary-shaped or not
+  (byob-testing.8).
 - **isolates the host.** `t.Setenv` points `HOME` and every `XDG_*`
   directory at temp dirs, and the test asserts the database actually
   landed there. Any subprocess gets an environment with `GIT_*`
@@ -62,10 +70,11 @@ and run everything else in `integration/`. A 429 or 504 from upstream
 is noted in the test's doc comment as "re-run before investigating".
 
 Tradeoffs: integration tests are slower and fail further from the
-cause. That's why they cover wiring and whole output only, and every
-mechanism keeps its own unit test. A package that imports most of the
-module also recompiles on most changes. Splitting it into its own
-package keeps that cost out of every unit package's test binary.
+cause. That's why they cover wiring and whole-output properties only,
+and every mechanism keeps its own unit test. A package that imports
+most of the module also recompiles on most changes. Splitting it into
+its own package keeps that cost out of every unit package's test
+binary.
 
 ## Design
 

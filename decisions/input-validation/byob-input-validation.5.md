@@ -18,6 +18,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: A refusal the run function finds in the target's state exits 2 like a Validate refusal when the user fixes it by changing the invocation or the target; environment failures stay 1
+  - version: v0.5.0
+    kind: extension
+    summary: A URL flag is parsed once and held to an allowlist of the parts its use needs; refusals never echo a value that could carry a credential
 ---
 
 ## Description
@@ -29,18 +32,18 @@ code discovers `--port` is out of range. Users see "failed to
 connect" when the real problem is "your flag value was never going
 to work."
 
-Idea: the `Options` struct (byob-command-shape.1) is the boundary between
-parsed flags/config and business logic. Put an `Options.Validate()
-error` method on it, and call it as the first line of every runFunc
-(and the first non-no-op step of `PersistentPreRunE` where
-appropriate). Return errors wrapped with `cmdutil.FlagErrorf` so the
-top-level runner maps them to exit code 2 (usage) instead of 1
+Idea: the `Options` struct (byob-command-shape.1) is the boundary
+between parsed flags/config and business logic. Put an
+`Options.Validate() error` method on it, and call it as the first line
+of every runFunc (and the first non-no-op step of `PersistentPreRunE`
+where appropriate). Return errors wrapped with `cmdutil.FlagErrorf` so
+the top-level runner maps them to exit code 2 (usage) instead of 1
 (generic failure).
 
 Declarative flag-group constraints (`MarkFlagsMutuallyExclusive`,
-`MarkFlagsOneRequired`, etc.) from byob-command-shape.6 already run before
-`RunE`, so they don't need an `Options.Validate()` call. This epic
-covers what those helpers can't express: range checks, format
+`MarkFlagsOneRequired`, etc.) from byob-command-shape.6 already run
+before `RunE`, so they don't need an `Options.Validate()` call. This
+epic covers what those helpers can't express: range checks, format
 checks, cross-field invariants.
 
 A field-tested sub-family: **lossy-conversion traps**. Range-check
@@ -89,6 +92,28 @@ the directories finds a "missing data" failure for an item the writer
 deliberately dropped. Hoist the lookup above the `MkdirAll` rather
 than adding a cleanup in the skip branch; ordering can't be forgotten
 by a future early return, and a cleanup can.
+
+**A URL flag is checked against what it is for, using an
+allowlist.** Check it in this order:
+
+1. Refuse any `@` in the raw string. Userinfo can't be written
+   without one, and a parser can disagree with any string cut you
+   make, so this check never parses.
+2. Parse it once with `url.Parse`.
+3. Accept only the parts its use needs. For a base that paths get
+   appended to (a "view source" link, an API root), that means an
+   `https` scheme, a host, no query and no fragment.
+
+A refusal names the rule that failed and never echoes the value,
+because a URL may carry a secret (byob-security.4). If the CLI
+fetches the URL, byob-security.6's SSRF checks apply as well.
+
+Growing a denylist one field case at a time doesn't converge. In
+the field, a downstream CLI's browse-URL flag needed four fixes in
+two days. A query and a fragment broke every published link. Then
+userinfo published a credential on every page, then the refusal
+message echoed the token, then a string cut that disagreed with the
+parser echoed part of a password.
 
 Tradeoffs: duplication when the same field shape appears in multiple
 commands. Extract a helper

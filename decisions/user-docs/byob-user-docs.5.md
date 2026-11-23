@@ -40,7 +40,7 @@ nesting. Each section has:
 No "General troubleshooting" section. Either a failure mode has a
 dedicated entry or it doesn't belong on this page.
 
-Anchor stability is a compatibility contract: once shipped in an
+Anchors are stable: once shipped in an
 `ErrHint`, an anchor outlives the error type. Renaming is a breaking
 change for users on older binaries whose links would 404.
 
@@ -94,7 +94,7 @@ return hint.Withf(errors.New("no credentials configured"),
     "run `mytool auth login` to store credentials (see: %s)", noCredsURL)
 ```
 
-The anchor string (`no-credentials`) is the contract. Renaming the
-heading in markdown is a breaking change for every binary that shipped
-the `ErrHint` pointing at it.
+The anchor string (`no-credentials`) is what users link to. Renaming
+the heading in markdown is a breaking change for every binary that
+shipped the `ErrHint` pointing at it.
 

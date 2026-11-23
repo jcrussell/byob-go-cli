@@ -16,16 +16,20 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Edit a migration only while no DB you care about (your dev DB, any tagged install) has applied it; never repeat a column across migrations
+  - version: v0.5.0
+    kind: extension
+    summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - migrations after the last tag are drafts to edit or squash in place, with no new migration per change; a test pins each released migration's sha256, and the runner refuses a DB built from an earlier draft
 ---
 
 ## Description
 
 Problem: external migration tools (goose, golang-migrate, atlas)
-solve real problems — advisory locks for concurrent runners, checksum
-verification, down-migrations — but the template targets small CLIs
-with stable schemas where those features are unused weight. A
-hand-rolled runner in ~75 lines is auditable, ships zero deps, and
-integrates with `go test` trivially.
+solve real problems — advisory locks for concurrent runners,
+down-migrations, a full migration history — but the template targets
+small CLIs with stable schemas where those features are unused
+weight. A hand-rolled runner of about a hundred lines, with a
+per-file hash check, is auditable, ships zero deps, and integrates
+with `go test` trivially.
 
 Idea: one `migrations/` directory per backend
 (`internal/storage/sqlite/migrations/*.sql`,
@@ -41,26 +45,51 @@ that already has the changes.
 When to graduate: if the CLI runs multi-instance against shared
 postgres (Kubernetes init containers, multiple systemd units), switch
 to pressly/goose — its `pg_advisory_lock` prevents concurrent runners
-from both applying migration 001. If the team ever edits a migration
-file after it's been applied in the field, the missing-checksum gap
-becomes a real bug class; switch to goose then too.
+from both applying migration 001.
 
-When a migration may be edited in place: only while no database you
-care about has applied it. That is narrower than "pre-v1" or "nobody
-else runs it yet". Your own long-lived development DB counts, and so
-does any install of a tagged release, however few users it has. A
-runner that records `schema_version` never re-reads a file it has
-already applied, so a column added to `001_init.sql` reaches only
-fresh databases; every existing one then fails on the first `INSERT`
-that names the column. A migration that no such DB has run yet (the
-unreleased `003` on your branch, applied only to throwaway test DBs)
-is fair game to edit or squash; everything before it is
-append-only. And never repeat a column across migrations, say in
+When a migration may be edited in place: until a tag ships it. The
+release is the line. Every migration a tag has shipped is
+append-only, because installs of that tag have applied it, however
+few users it has. Every migration after the last tag is a draft.
+Edit it, squash the drafts into one, rename a column, with no new
+migration and no version bump for each change. Writing a migration
+per iteration is churn, and it ships a stack of steps that only ever
+ran on the author's machine.
+
+Drafts have one real cost. A runner that records `schema_version`
+never re-reads a file it has already applied, so your dev DB, built
+from yesterday's draft, silently diverges from today's file and
+fails later, on the first `INSERT` that names a new column. Don't
+avoid that by never editing; make it loud. The runner records each
+applied migration's sha256, and when an applied file's hash no
+longer matches, it refuses with a hint: "this database was built
+from an earlier draft of 003_add_tags.sql; delete it and run again".
+If the data is regenerable, a `--reset-db` flag can rebuild it
+instead. An install of a release never sees this refusal, because
+the freeze test below keeps released files unchanged.
+
+And never repeat a column across migrations, say in
 `001` for fresh installs *and* in an `ALTER TABLE` in `003` for old
 ones: `ADD COLUMN` is not idempotent, so one path or the other fails
 with "duplicate column". Each column lives in exactly one migration.
 Pin the upgrade path with a test that builds a DB at the previous
 version, inserts rows, migrates, and reads them back.
+
+**Freeze released migrations with a test.**
+`TestReleasedMigrations_Unchanged` hashes every migration file a tag
+has shipped and compares it against a committed table, so an edit to
+a released file fails the build while drafts stay free to change.
+The table is part of the release (byob-release.5): add a row when a
+tag first ships a migration, and never change one afterwards. A
+squash of *released* migrations is still possible, but only as a
+deliberate act. It updates the table, bumps a schema generation
+constant that `Open` checks and refuses older databases against,
+and lands in a `!` breaking commit. In the field, a downstream CLI
+edited its baseline migration in place about ten times in under two
+weeks in the run-up to a release, with no new migrations, then added
+the freeze test to mark where drafts end. It had no runtime hash
+check. That check is this decision's addition, for the dev DBs that
+drafts leave behind.
 
 The runner has three more traps, all handled in the sketch below:
 
@@ -91,7 +120,10 @@ Tradeoffs: no down-migrations (intentional — they're usually
 write-offs in practice). No advisory locks: the in-tx probe under an
 immediate tx covers two processes opening one fresh sqlite DB, but
 not multi-instance runners against shared postgres (graduate to
-goose). No checksum verification (don't edit applied migrations).
+goose). The runtime hash check exists for drafts. Released files
+are covered by the freeze test at build time, before any database
+can see them. A row from before you adopted the hash column has no
+recorded hash; trust it.
 Scope: a developer's laptop DB, single-instance CLIs writing to a
 shared postgres, and CI pipelines.
 
@@ -109,10 +141,27 @@ type migration struct {
 func migrate(ctx context.Context, db *sql.DB) error {
     if _, err := db.ExecContext(ctx,
         `CREATE TABLE IF NOT EXISTS schema_version (
-            version INTEGER NOT NULL PRIMARY KEY
+            version INTEGER NOT NULL PRIMARY KEY,
+            sha256  TEXT    NOT NULL DEFAULT ''
         )`,
     ); err != nil {
         return fmt.Errorf("create schema_version: %w", err)
+    }
+    // A table created before the hash column existed gains it once.
+    // CREATE TABLE IF NOT EXISTS above leaves such a table as it is.
+    if err := withTx(ctx, db, func(tx *sql.Tx) error {
+        var has bool
+        if err := tx.QueryRowContext(ctx,
+            `SELECT EXISTS(SELECT 1 FROM pragma_table_info('schema_version')
+                WHERE name = 'sha256')`,
+        ).Scan(&has); err != nil || has {
+            return err
+        }
+        _, err := tx.ExecContext(ctx,
+            `ALTER TABLE schema_version ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''`)
+        return err
+    }); err != nil {
+        return fmt.Errorf("add schema_version.sha256: %w", err)
     }
 
     entries, err := fs.ReadDir(migrationsFS, "migrations")
@@ -139,30 +188,65 @@ func migrate(ctx context.Context, db *sql.DB) error {
     for _, m := range ms {
         body, err := migrationsFS.ReadFile("migrations/" + m.name)
         if err != nil { return fmt.Errorf("read %s: %w", m.name, err) }
+        sum := sha256.Sum256(body)
+        hash := hex.EncodeToString(sum[:])
 
         // Probe + body + version-record in one tx: either all land or
         // none. With _txlock=immediate, BEGIN takes the write lock, so a
         // concurrent runner waits here, then sees the version and skips.
         if err := withTx(ctx, db, func(tx *sql.Tx) error {
-            var applied bool
-            if err := tx.QueryRowContext(ctx,
-                `SELECT EXISTS(SELECT 1 FROM schema_version WHERE version = ?)`,
+            var got string
+            err := tx.QueryRowContext(ctx,
+                `SELECT sha256 FROM schema_version WHERE version = ?`,
                 m.version,
-            ).Scan(&applied); err != nil {
+            ).Scan(&got)
+            switch {
+            case err == nil && (got == "" || got == hash):
+                return nil // applied, and the file is what ran
+            case err == nil:
+                return hint.With(
+                    fmt.Errorf("database was built from an earlier draft of %s", m.name),
+                    "delete the database and run again")
+            case !errors.Is(err, sql.ErrNoRows):
                 return fmt.Errorf("check %s: %w", m.name, err)
             }
-            if applied { return nil }
             if _, err := tx.ExecContext(ctx, string(body)); err != nil {
                 return fmt.Errorf("exec %s: %w", m.name, err)
             }
-            _, err := tx.ExecContext(ctx,
-                `INSERT INTO schema_version (version) VALUES (?)`, m.version)
+            _, err = tx.ExecContext(ctx,
+                `INSERT INTO schema_version (version, sha256) VALUES (?, ?)`,
+                m.version, hash)
             return err
         }); err != nil {
             return err
         }
     }
     return nil
+}
+```
+
+The freeze test, with one row per migration a tag has shipped:
+
+```go
+// Released migrations are append-only. A squash edits this table,
+// bumps schemaGeneration and ships in a breaking commit.
+var released = map[string]string{
+    "001_init.sql":      "9f2c…", // v0.5.0
+    "002_add_index.sql": "41ab…", // v0.6.0
+}
+
+func TestReleasedMigrations_Unchanged(t *testing.T) {
+    for name, want := range released {
+        b, err := migrationsFS.ReadFile("migrations/" + name)
+        if err != nil {
+            t.Fatalf("released migration %s is gone: %v", name, err)
+        }
+        sum := sha256.Sum256(b)
+        if got := hex.EncodeToString(sum[:]); got != want {
+            t.Errorf("%s hash = %s, want %s: released migrations are "+
+                "append-only; add a new one", name, got, want)
+        }
+    }
 }
 ```
 

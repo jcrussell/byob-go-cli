@@ -46,11 +46,11 @@ attempts total (default 4 — one initial + 3 retries). Retry rules:
   the previous response body before the next attempt. Each retry
   runs against a fresh `r.Clone(ctx)` of the request so the outer
   middleware's pointer to the original request keeps its original
-  body (the `RoundTripper` contract forbids mutating the caller's
+  body (the `RoundTripper` docs forbid mutating the caller's
   request).
 
 On the terminal (no-retry) return, the caller owns `resp.Body`
-and is responsible for closing it — same contract as any
+and is responsible for closing it — the same rule as for any
 `RoundTripper`.
 
 Tradeoffs: the status/error matrix is longer than "retry 5xx" but
@@ -78,7 +78,7 @@ func (t *retryRT) RoundTrip(r *http.Request) (*http.Response, error) {
     var err error
     for attempt := 0; attempt < t.maxAttempts; attempt++ {
         // Clone per attempt so we don't mutate the caller's request.
-        // Clone is cheap; RoundTrip's contract forbids mutation.
+        // Clone is cheap; RoundTrip must not mutate it.
         req := r.Clone(r.Context())
         if attempt > 0 && r.GetBody != nil {
             body, berr := r.GetBody()

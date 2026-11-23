@@ -22,7 +22,7 @@ state, awkward signatures, hidden side effects — and the eventual test
 backfill either reshapes the production code under pressure or settles
 for the few assertions the existing API happens to permit. Either
 way, the suite becomes a partial witness of the codebase rather than a
-definition of its contract.
+definition of its behaviour.
 
 Idea: every meaningful change ships with its tests in the same commit
 (or in the immediately preceding commit, if the workflow is test-first).

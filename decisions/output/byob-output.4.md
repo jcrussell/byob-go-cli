@@ -60,13 +60,15 @@ Idea: determinism is a handful of mechanisms, each placed once.
   -- go.mod go.sum`, since `make fmt`/`make tidy` rewrite in place and
   exit 0. Mark generated text files `eol=lf` in `.gitattributes`, or a
   Windows checkout is never byte-identical. byob-output.3's generated
-  reference docs are one such file.
+  reference docs are one such file. This is a freshness check, not a
+  test oracle (byob-testing.8).
 
 Testing: unit tests pin each mechanism. Feed a comparator two
 case-differing items in both input orders, insert two same-second
 rows, and run enough iterations that map randomization actually
 shuffles a tie. "Build the whole output twice and compare" belongs
-only to the e2e tier (byob-testing.8, byob-testing.9). Once the sink
+only to the e2e tier (byob-testing.9), and it compares the build
+against itself, never against a committed copy. Once the sink
 sorts, per-builder build-twice tests duplicate it and can be deleted.
 
 Tradeoffs: a sort at the sink costs O(n log n) per emission, which is

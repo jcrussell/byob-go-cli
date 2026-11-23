@@ -8,6 +8,11 @@ parent: byob-config
 labels:
   - config
   - storage
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: A config-only fingerprint keeps results "current" after a compute-logic fix - hash a hand-bumped ComputeEpoch in front of the config blobs, bumped at most once per release
+    check: find the function that fingerprints derived data (Hash, hashBlobs); if it hashes only config bytes and no compute-epoch or algorithm-version constant, a fix to compute logic leaves every stored result looking current
 ---
 
 ## Description
@@ -51,12 +56,42 @@ is limited to display/output knobs that can't affect derived data;
 if an env var can change a compute input, fold the resolved values
 into the fingerprint or the staleness guarantee is silently gone.
 Either way, an env override must face the same guards as the file
-value (route it through `Validate`, or duplicate the guards; the
-field version ignored an out-of-range env value rather than refusing
+value (resolve every layer, then run the one `Validate`, as
+byob-config.2 lays out; the field version ignored an out-of-range env value rather than refusing
 it). The env layer usually wins without going through `Validate()`,
 so a value the file would be refused for (a below-floor knob, `NaN`)
 reaches the compute step and is then fingerprinted as if it were
 legitimate (byob-input-validation.6).
+
+**The fingerprint covers the code as well as the config.** Results
+depend on the compute logic too, and a config hash can't see that
+logic change. In the field, a downstream CLI shipped a run of
+classifier fixes, and every stored result computed before them
+stayed "current" because the config hadn't changed. Export kept
+publishing the old numbers. Its fix was a hand-maintained
+`ComputeEpoch` constant hashed in front of the config blobs.
+Bumping it orphans every stored result. Have export refuse each
+orphaned entity until it is recomputed. That CLI only warned, which
+lets the old numbers keep shipping. Keep it a hand-bumped integer, not
+the build version or a hash of the package source. Those change on
+every docs commit and would make users recompute for nothing,
+which soon teaches them to ignore the error. The constant's doc
+comment lists which changes need a bump (anything that changes a
+stored number) and which must not get one (refactors, logging,
+output formatting). Adding the epoch to an existing fingerprint
+changes every stored hash once, so the commit that adopts it is
+breaking.
+
+The epoch counts releases, the way migrations do (byob-storage.3).
+That CLI bumped it in each compute commit and folded the pre-release
+bumps together afterwards. Counting releases from the start saves
+the fold.
+Users only hold results from released builds, so bump it once per
+release, in the first commit after the tag that changes a stored
+number, and mark that commit breaking. Later compute changes before
+the next tag share that bump. Anyone holding results from an
+unreleased build recomputes, as they rebuild a database built from
+a draft migration.
 
 **Derived rows belong to a run.** Each compute run gets a run row
 stamped with the hash, and every result row carries that run's ID.
@@ -143,11 +178,20 @@ func hashBytes(b []byte) string {
     return fmt.Sprintf("%x", sha256.Sum256(b))[:16] // width is a wire format: never change it
 }
 
-// hashBlobs hashes a config plus its includes, in declaration order.
-// The length prefix keeps blob boundaries unambiguous.
+// ComputeEpoch is bumped, once per release, by the first change
+// since the last tag to compute logic that changes a stored result.
+// Refactors, logging and output formatting never bump it: a bump
+// costs every user a full recompute.
+const ComputeEpoch = 3
+
+// hashBlobs hashes the compute epoch, then a config plus its
+// includes in declaration order. The length prefix keeps blob
+// boundaries unambiguous.
 func hashBlobs(blobs [][]byte) string {
     h := sha256.New()
     var n [8]byte
+    binary.BigEndian.PutUint64(n[:], ComputeEpoch)
+    h.Write(n[:])
     for _, b := range blobs {
         binary.BigEndian.PutUint64(n[:], uint64(len(b)))
         h.Write(n[:])

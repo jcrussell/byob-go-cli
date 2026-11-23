@@ -95,7 +95,7 @@ type live struct { io *iostreams.IOStreams }
 
 func NewLive(io *iostreams.IOStreams) Prompter { return &live{io: io} }
 
-// mapRunErr translates huh's sentinels into the CLI's contract: parent
+// mapRunErr translates huh's sentinels into the CLI's error model: parent
 // cancellation is ctx.Err() (huh reports it as ErrTimeout, so ask the
 // context first), and Ctrl-C is an interrupt, never a decline
 // (byob-errors.1). A declined Confirm returns false, not an error.

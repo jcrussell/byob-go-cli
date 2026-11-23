@@ -105,7 +105,7 @@ for this specific project.
 
 ### Philosophy
 
-- byob beads are preferences, not contracts. They're the template's
+- byob beads are preferences, not requirements. They're the template's
   default answers to "how should this be structured?" — apply them
   in new code you write. Don't build anything — tests, lints, CI
   gates, pre-commit hooks, runtime asserts, custom vet checkers —

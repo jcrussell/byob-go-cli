@@ -81,7 +81,7 @@ DB_DRIVER=pgx
 DB_DSN=postgres://user:pass@cockroach.host:26257/appdb?sslmode=require
 ```
 
-Factory exposes the `Store` via a lazy `sync.OnceValues` closure (see
-byob-factory-di.1) so `mytool --help` doesn't pay the cost of opening a
-connection.
+Factory exposes the `Store` via a lazy, ctx-taking memoized closure
+(see byob-factory-di.1) so `mytool --help` doesn't pay the cost of
+opening a connection.
 

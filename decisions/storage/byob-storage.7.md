@@ -110,14 +110,15 @@ func (s *scopedStore) WithSnapshot(id int64) Store {
 
 ```go
 // Factory wiring — commands depend on the tier they need:
-f.RootDB = sync.OnceValues(func() (*storage.RootStore, error) { ... })
+// Both take the caller's ctx and memoize via onceCtx
+// (byob-factory-di.1), so Ctrl-C interrupts a lock wait.
+f.RootDB = onceCtx(func(ctx context.Context) (*storage.RootStore, error) { ... })
 // Memoized like RootDB: the current entity is fixed for the
 // invocation, so the EnsureEntity upsert runs once, not per call.
-f.EntityDB = sync.OnceValues(func() (storage.Store, error) {
-    ctx := context.Background() // factory closures have no caller ctx
+f.EntityDB = onceCtx(func(ctx context.Context) (storage.Store, error) {
     ent, err := f.CurrentEntity() // flag override or config default
     if err != nil { return nil, err }
-    root, err := f.RootDB()
+    root, err := f.RootDB(ctx)
     if err != nil { return nil, err }
     id, err := root.EnsureEntity(ctx, ent.Slug, ent.Name)
     if err != nil { return nil, err }

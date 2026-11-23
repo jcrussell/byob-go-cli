@@ -15,6 +15,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Emitted JSON consumed by other tools should be validated against an embedded JSON Schema before writing, through one shared helper
+  - version: v0.5.0
+    kind: extension
+    summary: Absent is not zero in data records too - a pointer or explicit state for absent, declared-blank and real zero, never one int spelling all three
 ---
 
 ## Description
@@ -45,6 +48,20 @@ discipline points make this work:
   use pointer types (`Timeout *time.Duration`) so a missing value is
   distinguishable from an explicit zero. `Validate()` dereferences
   and range-checks.
+- **The same goes for the records the CLI produces.** A parsed
+  source row, a fact or a metric that can be missing needs an
+  absence the type can express. In the field, a downstream CLI
+  stored a fund ID as `int`, so `0` meant both "this table has no
+  fund axis" and "this row deliberately names no fund". Its amounts
+  had the same flaw, with a printed dash read as a real `0`. A
+  $13.2M total and a dashed row then landed on one key, which only
+  the absent value could tell apart. Use a pointer (`Fund *int`, which becomes JSON `null`) when
+  there are two states. When the source can also *print* a blank,
+  which is a different claim from omitting the row, use an explicit
+  state type, decide it in one predicate, and have every consumer
+  ask that predicate. The same CLI had blank handling split across
+  mapping, structure and checks, and spent about twenty fixes
+  merging it into one place.
 
 Prefer hand-rolled `Validate()` methods over struct-tag libraries
 (`go-playground/validator`). The tags move validation out of Go and

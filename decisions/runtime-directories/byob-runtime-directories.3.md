@@ -114,7 +114,7 @@ func WithLock(path string, fn func() error) error {
 //go:build windows
 //
 // Use LockFileEx from golang.org/x/sys/windows with
-// LOCKFILE_EXCLUSIVE_LOCK; unlock via UnlockFileEx. Same contract
+// LOCKFILE_EXCLUSIVE_LOCK; unlock via UnlockFileEx. Same behaviour
 // as WithLock above.
 ```
 

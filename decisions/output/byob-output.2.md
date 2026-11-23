@@ -34,9 +34,10 @@ saved. The writer reuses the compiled query or template. For jq that
 means `gojq.Compile`, not just `gojq.Parse`: `Parse` accepts a call to
 an undefined function or variable, which then fails only at run time.
 
-Tradeoffs: maintaining the JSON schema is a contract. Version it if needed.
-Alternative: `--output=json` that emits a fixed shape — simpler but less
-flexible. `--json <fields>` makes the client pick what they want.
+Tradeoffs: the JSON shape is something consumers depend on; change it
+only in a breaking commit. Alternative: `--output=json` that emits a
+fixed shape — simpler but less flexible. `--json <fields>` makes the
+client pick what they want.
 
 ## Design
 

@@ -9,6 +9,10 @@ labels:
   - command-shape
   - errors
   - output
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: Don't pin per-check verdicts over the committed corpus as a golden - CI runs verify --strict over the corpus; tests assert the verdict mechanism on planted subjects (the golden check lives in byob-testing.8)
 ---
 
 ## Description
@@ -77,10 +81,17 @@ test" are different claims.
   `--strict`. 1 when no report could be produced. 2 for bad flags
   (byob-errors.1). Never the failure count (see byob-errors.6).
 - **The report is data.** `--json` emits the full report on Out
-  (byob-output.2). The human summary goes to ErrOut. Pin the
-  per-check verdicts over the committed corpus as a small
-  summary-shaped golden in the e2e tier (byob-testing.8): ID, status
-  and subject count, one line each.
+  (byob-output.2). The human summary goes to ErrOut.
+- **The gate tests the corpus; tests test the gate.** CI runs
+  `verify --strict` over the committed corpus, and that run is the
+  only place real-data verdicts are asserted. Don't also pin them in
+  `go test`. A downstream CLI kept a dozen tests that re-ran verify
+  over its corpus and pinned the summaries; they were a second copy
+  of the gate that every mapping change had to re-edit, and were
+  deleted. Unit-test the mechanism instead, over planted subjects:
+  each status is reachable, findings over zero subjects fail, a stale
+  declaration fails every run, and the exit code follows the worst
+  status (byob-testing.8).
 
 Tradeoffs: five statuses and declarations are more machinery than
 pass/fail, and contributors have to learn the vocabulary. It pays for

@@ -15,11 +15,18 @@ config/byob-config.2.md
 config/byob-config.3.md
 config/byob-config.4.md
 config/byob-config.md
+embedded-site/byob-embedded-site.1.md
+embedded-site/byob-embedded-site.2.md
+embedded-site/byob-embedded-site.3.md
+embedded-site/byob-embedded-site.4.md
+embedded-site/byob-embedded-site.5.md
+embedded-site/byob-embedded-site.md
 errors/byob-errors.1.md
 errors/byob-errors.2.md
 errors/byob-errors.4.md
 errors/byob-errors.5.md
 errors/byob-errors.6.md
+errors/byob-errors.7.md
 errors/byob-errors.md
 factory-di/byob-factory-di.1.md
 factory-di/byob-factory-di.md
@@ -37,6 +44,7 @@ input-validation/byob-input-validation.3.md
 input-validation/byob-input-validation.4.md
 input-validation/byob-input-validation.5.md
 input-validation/byob-input-validation.6.md
+input-validation/byob-input-validation.7.md
 input-validation/byob-input-validation.md
 interfaces/byob-interfaces.1.md
 interfaces/byob-interfaces.2.md
@@ -76,6 +84,7 @@ prompter/byob-prompter.5.md
 prompter/byob-prompter.md
 release/byob-release.1.md
 release/byob-release.10.md
+release/byob-release.11.md
 release/byob-release.2.md
 release/byob-release.3.md
 release/byob-release.4.md
@@ -123,4 +132,7 @@ user-docs/byob-user-docs.2.md
 user-docs/byob-user-docs.3.md
 user-docs/byob-user-docs.4.md
 user-docs/byob-user-docs.5.md
+user-docs/byob-user-docs.6.md
+user-docs/byob-user-docs.7.md
+user-docs/byob-user-docs.8.md
 user-docs/byob-user-docs.md

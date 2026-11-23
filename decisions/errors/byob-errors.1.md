@@ -41,14 +41,14 @@ helpers instead, but note they bypass `SetFlagErrorFunc` and need
 message classification in the runner to reach exit code 2.
 See `byob-command-shape.6`.)
 
-One more member earns its place as soon as the CLI shells out or models
-multi-way outcomes: `ExitCodeError{Code int}` carries a *specific* exit
-code up to the runner — a subcommand that wraps a child process
-(`mytool hook run`) propagates the child's code verbatim, and a domain
-outcome with its own exit-code contract maps to it. The runner checks it
-with `errors.As` after the sentinels and returns the code while printing
-nothing — the child (or the outcome's own reporting) already told the
-user what happened.
+One more member earns its place as soon as the CLI shells out or
+models multi-way outcomes: `ExitCodeError{Code int}` carries a
+*specific* exit code up to the runner — a subcommand that wraps a
+child process (`mytool hook run`) propagates the child's code
+verbatim, and a domain outcome with its own documented exit code maps
+to it. The runner checks it with `errors.As` after the sentinels and
+returns the code while printing nothing — the child (or the outcome's
+own reporting) already told the user what happened.
 
 Cancellation needs its own policy, and it must never share exit 2
 with usage errors: a script that retries on 2 ("fix the flags") or

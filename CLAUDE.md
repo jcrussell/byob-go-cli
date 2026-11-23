@@ -28,7 +28,7 @@ go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> install
 
 # Confirm the decisions and memories landed.
 bd prime                                    # memories auto-inject here
-bd list --type=byob --no-parent             # ~22 category roots
+bd list --type=byob --no-parent             # the category roots
 bd ready --exclude-type=byob                # your own work, byob hidden
 bd show $(bd list -l onboarding --json | jq -r '.[0].id')
 ```

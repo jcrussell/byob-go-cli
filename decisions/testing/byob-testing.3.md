@@ -16,7 +16,7 @@ Problem: tests that assert on internal call counts ("expected
 precise order of collaborator interactions break the moment the
 implementation refactors — even when the user-visible behavior is
 unchanged. The test becomes a snapshot of one specific implementation,
-not a contract about what the code does. Maintenance cost compounds:
+not a claim about what the code does. Maintenance cost compounds:
 every internal refactor triggers test churn that adds no signal, and
 the suite slowly trains its authors to treat test failures as noise.
 
@@ -77,7 +77,7 @@ func TestListCallsStoreGetTwice(t *testing.T) {
 }
 ```
 
-The exception — when the *absence* of a call is the contract:
+The exception — when the *absence* of a call is the behaviour:
 
 ```go
 func TestDryRunDoesNotWrite(t *testing.T) {
@@ -93,7 +93,7 @@ func TestDryRunDoesNotWrite(t *testing.T) {
 }
 ```
 
-Here the no-op behavior *is* the user-visible contract of `--dry-run`,
-so asserting on the absence of the call is the same as asserting on
-behavior. The shape is the exception, not the default.
+Here the no-op behavior *is* the user-visible behaviour of
+`--dry-run`, so asserting on the absence of the call is the same as
+asserting on behavior. The shape is the exception, not the default.
 
