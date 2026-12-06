@@ -14,7 +14,7 @@ revisions:
   - version: v0.5.0
     kind: correction
     summary: A lazy closure that can block (store open, migrate, lock wait, network) takes the caller's ctx - a func() (Store, error) closure forces the open onto context.Background(), so Ctrl-C can't interrupt it
-    check: look for context.Background() or context.TODO() inside any Factory closure body (Store, RootDB, EntityDB, a lock or dialer), usually on a field typed func() (T, error); Ctrl-C during the open, migration, lock wait or upsert it guards is ignored until it finishes
+    check: look for context.Background() or context.TODO() inside any Factory closure body (Store, RootDB, EntityDB, a lock or dialer), usually on a field typed func() (T, error), or for such a closure reading a context.Context stored on the Factory; Ctrl-C during the open, migration, lock wait or upsert it guards is ignored until it finishes
 ---
 
 ## Description
@@ -89,7 +89,7 @@ func New() *Factory {
 }
 
 // Every command takes *Factory:
-func NewCmdList(f *Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdList(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams, Store: f.Store}
     // ...
 }
@@ -130,14 +130,17 @@ func TestHelpTouchesNoLazyDependencies(t *testing.T) {
 Implement `func() (T, error)` closures with `sync.OnceValues`, not a
 hand-rolled `sync.Once`. Its error is sticky, which is almost always
 right for a factory; a dependency that must retry needs its own cache
-(byob-storage.1). Ctx-taking closures can't use `OnceValues`, so use
+(byob-errors.7). Ctx-taking closures can't use `OnceValues`, so use
 a small `onceCtx`: a mutex plus the cached result, never the ctx. It
-must not cache a ctx error, or a Ctrl-C during the first open is
-memoized as `context.Canceled` for the life of the process.
+must not cache an error from a cancelled call, or a Ctrl-C during the
+first open is memoized for the life of the process. Ask the call's
+`ctx.Err()`, not `errors.Is` on the returned error: a driver's
+interrupt error need not wrap `context.Canceled`, which is why
+byob-errors.1's runner decides on `ctx.Err()` too.
 
 ```go
-// onceCtx memoizes f's first successful result, or its first
-// error other than a cancellation. It never keeps a ctx.
+// onceCtx memoizes f's first result, unless the call that produced
+// an error was cancelled. It never keeps a ctx.
 func onceCtx[T any](f func(context.Context) (T, error)) func(context.Context) (T, error) {
     var (
         mu   sync.Mutex
@@ -151,12 +154,11 @@ func onceCtx[T any](f func(context.Context) (T, error)) func(context.Context) (T
         if done {
             return v, err
         }
-        v, err = f(ctx)
-        if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-            var zero T
-            return zero, err // not cached: the next call tries again
+        got, gerr := f(ctx)
+        if gerr != nil && ctx.Err() != nil {
+            return got, gerr // not cached: the next call tries again
         }
-        done = true
+        v, err, done = got, gerr, true
         return v, err
     }
 }

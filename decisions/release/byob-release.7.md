@@ -46,9 +46,8 @@ a background context).
   embedded newlines or tabs either (review only); multi-line
   remediation belongs in a hint (byob-errors.2).
 - **Exclude vendored non-Go trees.** npm packages can ship stray
-  `.go` files. On Go 1.25+, `ignore ./node_modules` in `go.mod`
-  fixes every `./...` tool at once; on older Go, list `node_modules`
-  under `exclusions.paths` for both `linters` and `formatters`.
+  `.go` files. `ignore ./node_modules` in `go.mod` fixes every
+  `./...` tool at once.
 - **Exempt SA5011 in `_test.go`, by text only.** golangci-lint
   doesn't reliably model `t.Fatal` as noreturn: consecutive full
   runs in one field report each flagged a different 2–3 of ~120 nil
@@ -102,10 +101,6 @@ linters:
         - shadow
 
   exclusions:
-    # npm's tree can carry stray .go files. Prefer `ignore ./node_modules`
-    # in go.mod (Go 1.25+); this is the fallback for older Go.
-    paths:
-      - node_modules
     rules:
       # Test helpers legitimately use context.Background() and unkeyed
       # struct literals for fakes — silence those classes in _test.go.

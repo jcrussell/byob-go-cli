@@ -2,7 +2,7 @@
 key: goroutine-exit-path
 ---
 
-Every `go func()` has a known exit path: `select { case
+Every `go func()` has a documented exit path: `select { case
 <-ctx.Done(): return }`, a `sync.WaitGroup` the parent waits on, a
 channel close that ends its loop, or a bounded loop finishing. No
 fire-and-forget: a goroutine blocked on an unbuffered send or receive

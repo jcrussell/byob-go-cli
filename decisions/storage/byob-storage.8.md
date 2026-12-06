@@ -30,8 +30,8 @@ file.
 - **Keyed records fold by newest `written_at`, never file
   position.** A forced refresh appends a second row for a key, and a
   log merged with `merge=union` reorders lines by merge direction.
-  Stamp UTC times in a fixed-width layout: `RFC3339Nano` trims
-  trailing zeros, so its strings don't sort chronologically.
+  Compare parsed times or a fixed-width UTC layout: `RFC3339Nano`
+  trims trailing zeros, so its strings don't sort chronologically.
 - **Data before index.** Append a result before recording it in a
   ledger or index. A crash between leaves an unindexed result that
   `verify` can report (byob-command-shape.8), not an index entry

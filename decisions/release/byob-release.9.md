@@ -23,8 +23,9 @@ the byob beads and before any task bead. CI runs `make lint`
 beside `make test` and breaks on findings.
 
 - **Run `make lint` before every commit** with `make test`
-  (byob-testing.4). In one shell line, use `set -o pipefail`: `make
-  lint | tail -1 && git commit` commits on findings.
+  (byob-testing.4). If the gate and the commit share one shell
+  line, run it under `set -o pipefail`; without it, `make lint |
+  tail -1 && git commit` commits on findings.
 - **New findings are build breakage.** Fix the code or the config;
   never `//nolint` without a comment naming why it's right for that
   line.

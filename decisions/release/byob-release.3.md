@@ -19,7 +19,8 @@ Idea: the Makefile owns every dev entrypoint.
 
 - **Targets:** `build` (`./bin/mytool` with ldflags, byob-release.1,
   and reproducibility flags, byob-release.6), `install`, `test`
-  (`-race`), `lint`, `clean`, `release` (goreleaser,
+  (`-race`), `lint`, `ci` (the one verify target CI and the release
+  both run, byob-release.11), `clean`, `release` (goreleaser,
   byob-release.4), and `snapshot` for a local cross-compile dry-run.
 - **Compute version, commit and date once** from `git describe
   --tags --always --dirty` and export them as `LDFLAGS`.
@@ -54,7 +55,7 @@ LDFLAGS    := -X $(PKG).Version=$(VERSION) \
 GO_BUILD_FLAGS := -trimpath
 export LDFLAGS VERSION COMMIT DATE
 
-.PHONY: build install test lint clean release snapshot
+.PHONY: build install test lint ci clean release snapshot
 build:
 	CGO_ENABLED=0 go build $(GO_BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o bin/$(BIN) ./cmd/$(BIN)
 
@@ -63,6 +64,10 @@ install:
 
 test:
 	go test -race ./...
+
+# The one verify target CI and the release both run (byob-release.11).
+# lint is byob-release.7's target.
+ci: test lint
 
 release:
 	goreleaser release --clean

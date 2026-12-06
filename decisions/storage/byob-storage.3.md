@@ -17,8 +17,9 @@ revisions:
     kind: extension
     summary: Edit a migration only while no DB you care about (your dev DB, any tagged install) has applied it; never repeat a column across migrations
   - version: v0.5.0
-    kind: extension
+    kind: correction
     summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - migrations after the last tag are drafts to edit or squash in place, with no new migration per change; a test pins each released migration's sha256, and the runner refuses a DB built from an earlier draft
+    check: look for several migrations added since the last tag that adjust the same table or column (drafts stacked instead of edited in place); also for a schema_version table with no sha256 column and no test pinning each released migration's hash (TestReleasedMigrations_Unchanged), without which an edit to a released migration ships unnoticed and a dev DB built from an earlier draft is treated as current
 ---
 
 ## Description
@@ -59,10 +60,11 @@ directory per backend, embedded with `go:embed`, numeric prefixes
 - **Freeze released migrations with a test.**
   `TestReleasedMigrations_Unchanged` checks every shipped file's hash
   against a committed table. Add a row when a tag first ships a
-  migration (byob-release.5); never change one. Squashing released
-  migrations is deliberate: update the table, bump a schema
-  generation constant that `Open` refuses older DBs against, and
-  ship a `!` breaking commit.
+  migration; never change one. Squashing released migrations is
+  deliberate: update the table, bump a schema generation constant
+  that `Open` refuses older DBs against, and ship a `!` breaking
+  commit. `Open` checks the generation before the runner compares
+  hashes, so an older DB gets that message, not "earlier draft".
 - **Each column lives in exactly one migration.** Repeating it in
   `001` and an `ALTER TABLE` in `003` fails one path with "duplicate
   column". Test the upgrade path: build a DB at the previous

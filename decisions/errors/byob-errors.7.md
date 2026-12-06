@@ -55,7 +55,7 @@ records the exception.
 ```go
 // WRONG: the guard hides the regressions it exists to catch.
 if lost := 1 - area(stripped)/area(orig); lost > 0.5 {
-    log.Warn("water strip removed too much; using unstripped boundary")
+    slog.Warn("water strip removed too much; using unstripped boundary")
     return orig, nil
 }
 

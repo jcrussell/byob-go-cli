@@ -82,7 +82,8 @@ func truncatesAt(n int, body []byte) http.HandlerFunc { // cut mid-body
 func TestFetchAllRefusesRepeatedPage(t *testing.T) {
     srv := httptest.NewServer(ignoresOffset(pageOneMoreRemain))
     t.Cleanup(srv.Close)
-    _, err := fetchAll(t.Context(), testClient(t, srv.URL))
+    // ourCap matches the planted page's row count (byob-http-client.7).
+    _, err := fetchAll(t.Context(), srv.Client(), srv.URL, pageOneSize)
     if !errors.Is(err, errTruncated) {
         t.Fatalf("fetchAll(server ignoring offset) err = %v, want errTruncated", err)
     }

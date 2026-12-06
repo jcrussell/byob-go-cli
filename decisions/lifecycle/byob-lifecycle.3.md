@@ -69,5 +69,3 @@ func parallelFetch(ctx context.Context, urls []string) ([]Result, error) {
 }
 ```
 
-Loop variables don't need shadowing in Go 1.22+.
-

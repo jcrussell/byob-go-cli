@@ -68,7 +68,8 @@ range, format and cross-field checks.
   order:
   1. Refuse any `@` in the raw string. Userinfo needs one, and a
      parser can disagree with any string cut, so this check never
-     parses.
+     parses. It also refuses an `@` in a path (`/@scope/pkg`); a
+     user who needs one writes `%40`, which passes.
   2. Parse once with `url.Parse`.
   3. Accept only the parts the use needs. For a base that paths are
      appended to (a "view source" link, an API root): `https`, a

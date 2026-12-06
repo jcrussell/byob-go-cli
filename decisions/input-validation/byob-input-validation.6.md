@@ -29,9 +29,11 @@ Idea: check finiteness first, everywhere a float enters.
 - **Every entry point**: config decode, nested slices and maps, env
   overrides, flags, API and file input. Simplest is to resolve env
   and flags into the same struct and run one `Validate` over the
-  resolved values (byob-config.2). If env resolves separately, its
-  resolver carries the same guard, and its "invalid env, ignored"
-  warning moves in step so silence still means the value was honored.
+  resolved values (byob-config.2). Where env must resolve
+  separately (a tool with no config file), its resolver calls the
+  same guard function rather than its own check, and its "invalid
+  env, ignored" warning moves in step so silence still means the
+  value was honored.
 - **Floor knobs whose cost has no upper bound.** Sampling resolution,
   concurrency, page size and retries multiply work, so a typo (`0.01`
   for `10`) becomes an OOM. Set a floor or ceiling with headroom past

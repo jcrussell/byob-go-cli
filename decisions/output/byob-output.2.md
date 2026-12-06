@@ -12,6 +12,9 @@ revisions:
     kind: correction
     summary: Compile --jq and --template in PreRunE with gojq.Compile (Parse alone accepts undefined functions) so syntax errors exit 2 before any work, not 1 after it
     check: grep for gojq.Parse and template.New/Parse in the output writer path; if parsing happens at write time or gojq.Compile is never called, move both into PreRunE returning FlagErrorf and pass the compiled code to the writer
+  - version: v0.5.0
+    kind: extension
+    summary: A change to the exported JSON shape is a breaking change - make it in a ! commit with a BREAKING CHANGE footer (byob-user-docs.4)
 ---
 
 ## Description
@@ -31,8 +34,8 @@ a syntax error is a `FlagError` that exits 2 before any work
 variables, which then fail at run time.
 
 Tradeoffs: consumers depend on the JSON shape; change it only in a
-breaking commit. `--output=json` with a fixed shape is simpler, but
-`--json <fields>` lets the client pick.
+breaking commit (byob-user-docs.4). `--output=json` with a fixed
+shape is simpler, but `--json <fields>` lets the client pick.
 
 ## Design
 

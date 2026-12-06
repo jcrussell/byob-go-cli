@@ -30,8 +30,8 @@ mytool <version>                      # mytool version (long)
   os:     <goos>/<goarch>
 ```
 
-Tradeoffs: two code paths for the same data, kept consistent by one
-accessor.
+Tradeoffs: two code paths for the same data, kept consistent by
+routing both through one formatter over that accessor.
 
 ## Design
 

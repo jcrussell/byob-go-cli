@@ -62,9 +62,9 @@ Go (export, or WASM from the same package)   JS (site/)
 ```
 
 ```go
-// One entry point serves both the exporter and the WASM bridge, so
-// the page and the CLI cannot disagree.
-func Simulate(in forecast.Input) (forecast.Result, error)
+// package forecast: one entry point serves both the exporter and the
+// WASM bridge, so the page and the CLI cannot disagree.
+func Simulate(in Input) (Result, error) { /* ... */ }
 
 // cmd/wasm/<tool>/main.go
 js.Global().Set("simulate", js.FuncOf(func(_ js.Value, a []js.Value) any {
@@ -82,8 +82,10 @@ js.Global().Set("simulate", js.FuncOf(func(_ js.Value, a []js.Value) any {
 
 ```go
 // A caveat quoting a figure is filled from the facts, never typed.
-caveat := fmt.Sprintf("%s of this year's total is one-time grant money.",
-    money.Format(facts.Total(fact.KindGrant, year)))
+func grantCaveat(facts *fact.Set, year int) string {
+    return fmt.Sprintf("%s of this year's total is one-time grant money.",
+        money.Format(facts.Total(fact.KindGrant, year)))
+}
 
 func TestCaveatStatesTheChartFigure(t *testing.T) {
     page := exportPage(t, plantedFacts(grant(year, 250_000)))

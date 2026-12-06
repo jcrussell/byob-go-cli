@@ -38,7 +38,7 @@ certain to reach the user.
 
 ```go
 // pkg/cmd/widgets/list.go
-func NewCmdList(f *Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdList(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams}
     cmd := &cobra.Command{
         Use:   "list",

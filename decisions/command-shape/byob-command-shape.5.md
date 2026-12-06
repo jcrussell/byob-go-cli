@@ -26,7 +26,7 @@ need it, so keep it fast or gate it. Per-subcommand `PreRunE`
 brings the duplication back.
 
 When not to use: a single-command tool whose setup lives in
-`main()`.
+`main()`. It pays off at 3+ subcommands sharing the preamble.
 
 ## Design
 

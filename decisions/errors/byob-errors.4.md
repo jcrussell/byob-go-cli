@@ -96,8 +96,7 @@ var usagePrefixes = []string{
 
 func classifyUsageError(err error) error {
     if err == nil { return nil }
-    var fe *FlagError
-    if errors.As(err, &fe) { return err }
+    if _, ok := errors.AsType[*FlagError](err); ok { return err }
     msg := err.Error()
     if strings.Contains(msg, "flags in the group [") {
         return &FlagError{Err: err}

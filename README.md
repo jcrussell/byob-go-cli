@@ -55,7 +55,7 @@ your beads database through `bd` (>= 1.1.0):
 
 ```bash
 cd ~/repos/mytool
-go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.4.0 install
+go run github.com/jcrussell/byob-go-cli/cmd/byob@v0.5.0 install
 ```
 
 `install` needs a beads workspace. It won't run `bd init` unless you
@@ -106,7 +106,7 @@ _Fill in your project's build and test commands here._
 the JSONL as a release asset. Register the type (append `byob` to
 `bd config get types.custom` if it isn't listed; setting a list
 that names it twice fails), then
-`curl -LO https://github.com/jcrussell/byob-go-cli/releases/download/v0.4.0/issues.jsonl && bd import issues.jsonl`.
+`curl -LO https://github.com/jcrussell/byob-go-cli/releases/download/v0.5.0/issues.jsonl && bd import issues.jsonl`.
 This path records no version and cannot upgrade cleanly; prefer the
 command.
 

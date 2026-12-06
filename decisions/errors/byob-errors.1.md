@@ -15,6 +15,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Vocabulary gains ExitCodeError{Code} to propagate a child process or domain outcome exit code verbatim without printing, and ErrNoResults maps to exit 3
+  - version: v0.5.0
+    kind: extension
+    summary: Extract typed errors with errors.AsType[*T](err) (Go 1.26); modernize's errorsastype analyzer flags the var-plus-errors.As shape
 ---
 
 ## Description
@@ -38,7 +41,7 @@ commands never see a code.
 - **`ExitCodeError{Code}`** once the CLI shells out or has
   multi-way outcomes: it carries a child's exit code verbatim, or a
   domain outcome's documented one. The runner checks it with
-  `errors.As` after the sentinels and prints nothing.
+  `errors.AsType` after the sentinels and prints nothing.
 - **Cancellation never shares exit 2 with usage errors.** Pick one
   policy, write it down where the runner maps codes, and pin it with
   tests:
@@ -136,8 +139,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         printHint(err)
         return 2
     }
-    var exit *ExitCodeError
-    if errors.As(err, &exit) {
+    if exit, ok := errors.AsType[*ExitCodeError](err); ok {
         return exit.Code // child/outcome already reported; print nothing
     }
     // A child ctx's context.Canceled lands here: an ordinary failure.
@@ -149,8 +151,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
 // printHint follows a printed error with its hint (byob-errors.2).
 // Silenced errors never reach it, so no bare "hint:" line appears.
 func printHint(err error) {
-    var h *hint.ErrHint
-    if errors.As(err, &h) && h.Hint != "" {
+    if h, ok := errors.AsType[*hint.ErrHint](err); ok && h.Hint != "" {
         fmt.Fprintln(os.Stderr, "hint:", h.Hint)
     }
 }

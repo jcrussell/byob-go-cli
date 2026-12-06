@@ -31,8 +31,9 @@ Idea: `internal/<bin>cmd/build` exposes `Version`, `Commit` and
 `DateUnknown`), so consumers test against one symbol.
 
 - **ldflags are primary for binaries you ship.** The Makefile and
-  `.goreleaser.yml` inject the same `-X` flags from one shared
-  `LDFLAGS` variable, so dev and release builds can't drift:
+  `.goreleaser.yml` inject the same `-X` keys, so every build path
+  fills the same three vars; the values differ on purpose
+  (byob-release.3):
 
   ```
   -ldflags "-X <pkg>/build.Version=$(VERSION)

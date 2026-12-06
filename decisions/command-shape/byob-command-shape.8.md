@@ -12,7 +12,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: Don't pin per-check verdicts over the committed corpus as a golden - CI runs verify --strict over the corpus; tests assert the verdict mechanism on planted subjects (the golden check lives in byob-testing.8)
+    summary: Don't pin per-check verdicts over the committed corpus as a golden - CI runs verify --strict over the corpus; tests assert the verdict mechanism on planted subjects (byob-testing.8's correction carries the check for an existing golden)
 ---
 
 ## Description
@@ -21,7 +21,9 @@ Problem: scripts and CI trust a verify (or doctor, or check)
 command's exit code, and plain pass/fail hides what a reader needs.
 Downstream, a first verify passed with a quarter of the amounts
 perturbed, because several checks compared two sums of the same
-slice. A gate that stays red until unrelated work lands gets
+slice, and its checks never saw records moved into a neighbouring
+partition, which cut the published total while verify reported
+clean. A gate that stays red until unrelated work lands gets
 commented out.
 
 Idea: five statuses, decided in one place, and an exit code that

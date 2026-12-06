@@ -19,10 +19,10 @@ comes far from the check.
 Idea: functions that can fail return `error`, never a concrete error
 type, including those whose only failure is one sentinel. Concrete
 types (`FlagError`, `ExitCodeError`, byob-errors.1) are still right
-for the value; callers needing their fields use `errors.As`. The Go
+for the value; callers needing their fields use `errors.AsType`. The Go
 Code Review Comments and Google Go Style both say so.
 
-Tradeoffs: callers wanting fields pay a one-line `errors.As`.
+Tradeoffs: callers wanting fields pay a one-line `errors.AsType`.
 
 ## Design
 
@@ -45,8 +45,7 @@ func validate(flags Flags) error {
 
 // Caller unwraps when they need type-specific fields.
 if err := validate(opts.Flags); err != nil {
-    var ferr *FlagError
-    if errors.As(err, &ferr) {
+    if ferr, ok := errors.AsType[*FlagError](err); ok {
         return ferr  // exit code 2 path in byob-errors.1
     }
     return err

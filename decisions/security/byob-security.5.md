@@ -35,10 +35,11 @@ the version readable in review.
 ## Design
 
 ```yaml
-# .github/workflows/ci.yml
-name: ci
+# .github/workflows/checks.yml: every check, called by ci.yml and
+# release.yml (byob-release.11)
+name: checks
 
-on: [push, pull_request]
+on: { workflow_call: }
 
 permissions: {}   # deny-by-default at workflow scope
 
@@ -52,13 +53,11 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with: { go-version-file: go.mod }
       - run: go test ./...
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write  # publish release assets
-      id-token: write  # OIDC for cosign (byob-security.3)
-    # ...
 ```
+
+Publishing lives in `release.yml` (byob-release.5), whose publish
+job opts into `contents: write` and `id-token: write` (OIDC for
+cosign, byob-security.3). Inside a called workflow `github.ref` is
+the caller's tag, so a tag-gated job here would publish from the
+`checks` call too.
 

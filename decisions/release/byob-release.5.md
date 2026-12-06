@@ -12,6 +12,10 @@ revisions:
     kind: correction
     summary: goreleaser-action version latest (or a range) meant a rebuilt old tag ran a newer goreleaser - pin the exact version
     check: 'in release workflows, find goreleaser/goreleaser-action steps whose version: is latest, ~> or another range; pin an exact goreleaser version'
+  - version: v0.5.0
+    kind: correction
+    summary: The tag workflow published without running any check - a checks job calls the reusable checks workflow and the publish job needs it, so a tag on a red commit never publishes
+    check: 'in release.yml, look for a publish job (goreleaser) whose needs: lists no job that calls the CI checks (checks.yml, ci.yml) or runs the same make ci; also for a tag-gated publish job in ci.yml with no needs: on the test jobs; either way a tag on a red commit publishes'
 ---
 
 ## Description
@@ -33,6 +37,12 @@ clean checkout.
   SHAs as CI (byob-security.2).
 - **Secrets:** `GITHUB_TOKEN` is automatic; a Homebrew tap needs a
   `HOMEBREW_TAP_TOKEN`.
+- **Run every CI check first.** A `checks` job calls `checks.yml`,
+  the reusable workflow every PR runs (byob-release.11), and the
+  publish job `needs:` it, so a tag on a red commit never publishes.
+  A called workflow's jobs get at most what the calling job grants,
+  so `checks` grants what `checks.yml`'s jobs request and no more;
+  only the publish job gets write scopes (byob-security.5).
 - **Upload project-specific assets in separate steps** after
   goreleaser, to the same release. Don't make goreleaser manage them.
 
@@ -48,12 +58,19 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml   # the same checks every PR runs
+    permissions:
+      contents: read   # the most any checks.yml job requests
   goreleaser:
+    needs: [checks]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # publish the release
+      # plus id-token: write to sign keyless (byob-security.3)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }

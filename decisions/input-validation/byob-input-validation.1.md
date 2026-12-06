@@ -30,7 +30,7 @@ Idea: at every entry point where a path crosses the trust boundary
 
 Wrap both in one helper (`safejoin.Resolve(base, input)`), use only
 it, and reject with `FlagErrorf` (byob-errors.1) for exit 2. For a
-pure-filesystem sandbox, Go 1.24's `os.Root` is stricter and cleaner.
+pure-filesystem sandbox, `os.Root` is stricter and cleaner.
 
 Tradeoffs: `EvalSymlinks` needs the target to exist. To create a file
 inside base, resolve the parent directory and re-check containment.
@@ -70,7 +70,7 @@ func Resolve(base, input string) (string, error) {
 }
 ```
 
-For Go 1.24+, prefer `os.Root` for the whole traversal:
+For a pure-filesystem sandbox, prefer `os.Root` for the whole traversal:
 
 ```go
 root, err := os.OpenRoot(base)   // refuses to escape

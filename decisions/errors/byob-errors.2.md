@@ -11,7 +11,7 @@ revisions:
   - version: v0.4.0
     kind: correction
     summary: The runner prints a hint only after it printed the error, and only if the hint is non-empty - the v0.3.1 sketch printed "hint:" for any ErrHint, so a silenced error (ErrSilent, ExitCodeError) still emitted a bare hint line
-    check: in the top-level runner, find errors.As(err, &h) on the hint type followed by a "hint:" print; confirm it sits on the path that printed the error (not before the ErrSilent/ExitCodeError checks) and skips an empty Hint
+    check: in the top-level runner, find errors.As or errors.AsType on the hint type followed by a "hint:" print; confirm it sits on the path that printed the error (not before the ErrSilent/ExitCodeError checks) and skips an empty Hint
   - version: v0.4.0
     kind: extension
     summary: New hint.With / hint.Withf constructors return nil for a nil error, so a hint fits a one-line return at the failure site
@@ -78,8 +78,7 @@ if err := openConfig(); err != nil {
 return hint.With(loadState(ctx), "run `mytool doctor` to diagnose")
 
 // in runner, after it has printed the error:
-var h *hint.ErrHint
-if errors.As(err, &h) && h.Hint != "" {
+if h, ok := errors.AsType[*hint.ErrHint](err); ok && h.Hint != "" {
     fmt.Fprintln(os.Stderr, "hint:", h.Hint)
 }
 ```

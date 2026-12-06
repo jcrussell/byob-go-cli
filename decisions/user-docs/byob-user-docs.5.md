@@ -22,9 +22,10 @@ pointing at its anchor:
     error: no credentials configured
     hint: run `mytool auth login` to store credentials (see: https://mytool.dev/troubleshooting#no-credentials)
 
-- **One flat heading per failure mode**, each with Symptom (the
-  error text and context), Cause (one paragraph), Recovery (the
-  commands), and Prevention (if avoidable).
+- **One flat heading per failure mode**, each with Symptom (enough
+  of the error text to search for, and context; byob-user-docs.7),
+  Cause (one paragraph), Recovery (the commands), and Prevention (if
+  avoidable).
 - **No "General troubleshooting" section.** A failure mode gets an
   entry or doesn't belong here.
 - **Anchors are permanent.** Once shipped in an `ErrHint`, an anchor

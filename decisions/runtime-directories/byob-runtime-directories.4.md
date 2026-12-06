@@ -16,8 +16,9 @@ downgrade, or two versions on one machine) silently drops fields it
 doesn't know; reading an older one can fail on a missing field.
 Both corrupt the user's state.
 
-Idea: every persistent JSON/TOML state file carries a top-level
-`schema_version` integer. Writers stamp the current version. Readers:
+Idea: every persistent state file outside a DB (JSON, TOML, any
+format) carries a top-level `schema_version` integer. Writers stamp
+the current version. Readers:
 
 - **`stored > current`**: refuse. The error names both versions and
   says to update the tool. Don't touch the file.

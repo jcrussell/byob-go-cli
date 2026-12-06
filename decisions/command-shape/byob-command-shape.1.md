@@ -19,13 +19,15 @@ Idea: split every subcommand into three pieces.
 
 - **`Options` struct**: dependencies pulled from the Factory, plus
   parsed flag values.
-- **`NewCmdXxx(f *Factory, runF func(*Options) error)`**: binds
-  flags, builds Options, wires `RunE`. Inside `RunE`,
-  `if runF != nil { return runF(opts) }`. Production passes `nil`;
-  flag-parsing tests pass a closure that captures the parsed Options
-  and runs no real work.
-- **Package-private `xxxRun(opts *Options) error`**: the business
-  logic, tested with a handcrafted Options.
+- **`NewCmdXxx(f, runF)`**, where `runF` is
+  `func(context.Context, *Options) error`: binds flags, builds
+  Options, wires `RunE`. Inside `RunE`,
+  `if runF != nil { return runF(c.Context(), opts) }`. Production
+  passes `nil`; flag-parsing tests pass a closure that captures the
+  parsed Options and runs no real work.
+- **Package-private `xxxRun(ctx, opts) error`**: the business
+  logic, tested with a handcrafted Options. It takes the command's
+  ctx first (byob-lifecycle.1).
 
 Tradeoffs: three functions and an extra constructor parameter per
 command, and the run function can't be exported directly.
@@ -40,22 +42,22 @@ type Options struct {
     Force bool
 }
 
-func NewCmdCreate(f *Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdCreate(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams, Store: f.Store}
     cmd := &cobra.Command{
         Use:  "create <name>",
         Args: cobra.ExactArgs(1),
         RunE: func(c *cobra.Command, args []string) error {
             opts.Name = args[0]
-            if runF != nil { return runF(opts) }
-            return createRun(opts)
+            if runF != nil { return runF(c.Context(), opts) }
+            return createRun(c.Context(), opts)
         },
     }
     cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "overwrite existing")
     return cmd
 }
 
-func createRun(opts *Options) error { /* pure business logic */ }
+func createRun(ctx context.Context, opts *Options) error { /* pure business logic */ }
 ```
 
 Production wiring vs. test wiring:
@@ -66,7 +68,7 @@ cmd := NewCmdCreate(f, nil)
 
 // test:
 var got *Options
-cmd := NewCmdCreate(f, func(o *Options) error { got = o; return nil })
+cmd := NewCmdCreate(f, func(_ context.Context, o *Options) error { got = o; return nil })
 cmd.SetArgs([]string{"myname", "--force"})
 err := cmd.Execute()
 

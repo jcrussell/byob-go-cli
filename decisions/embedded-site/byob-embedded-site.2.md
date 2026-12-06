@@ -44,8 +44,10 @@ re-checks the other at runtime.
   marshalled with `encoding/json` (as byob-output.2), never
   `map[string]any`.
 - **`additionalProperties: false`**, so a field added to the struct
-  without a schema change fails Go's tests, and a field the client
-  reads that the schema doesn't name fails JS's.
+  without a schema change fails Go's tests, and a JS fixture that
+  plants a field the schema doesn't name fails JS's. A client read
+  of an unnamed field just yields `undefined`, so only a planted
+  fixture catches it.
 
 Tradeoffs: a third artifact to keep in step, and a validator
 dependency on each side (dev-only for JS). Drift then fails in a

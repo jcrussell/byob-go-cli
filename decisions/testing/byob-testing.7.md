@@ -36,7 +36,8 @@ Idea: every fix and every new guard proves its test can go red.
 - **Assert the specific failure.** An earlier gate (a decoder, a
   validator, a wrong-shaped fixture) can reject the input before it
   reaches the code under test, and `err != nil` can't tell. Use
-  `errors.Is`/`errors.As` on the guard's error, or match its message.
+  `errors.Is`/`errors.AsType` on the guard's error, or match its
+  message.
 - **A guard equal to the default proves nothing.** If a cap, timeout
   or fallback equals what the library does anyway, no test can tell
   it from a deleted line. Tighten it below the default, or delete it

@@ -16,7 +16,7 @@ the order of collaborator calls break on every refactor that leaves
 behavior unchanged, and teach authors that failures are noise.
 
 Idea: assert what the caller can observe: return values, errors
-(`errors.Is`/`errors.As`), and the side effects the code owns. For a
+(`errors.Is`/`errors.AsType`), and the side effects the code owns. For a
 command, that is the stdout/stderr buffers (byob-testing.1), the exit
 error and persisted state. Not the call sequence on a fake, a
 paginator's cursor, or whether `Store.Get` ran before `Store.List`.

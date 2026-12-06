@@ -10,7 +10,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: Resolve every layer (includes, file, env) into one struct, then validate that struct once - no layer reaches the program unvalidated
+    summary: Resolve every layer (includes, file, env) into one struct, then validate that struct once - no layer reaches the program unvalidated; unset is not zero in any layer (pointer or optional fields), and includes merge per field, not by replacing sections
 ---
 
 ## Description

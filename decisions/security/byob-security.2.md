@@ -12,6 +12,9 @@ revisions:
     kind: correction
     summary: govulncheck scanned whatever Go a floating go-version resolved to, not the Go the build used - pin one exact version for every job (go.mod toolchain line for shipped binaries, workflow go-version for go install/go run tools)
     check: 'in the govulncheck job''s setup-go step, look for a floating go-version (''1.24'', ''1.x'', check-latest: true) or one that differs from the build and release jobs; either way the scan uses a different Go than CI builds with'
+  - version: v0.5.0
+    kind: extension
+    summary: The go.mod language floor is Go 1.26 (errors.AsType, byob-errors.1); the pre-1.26 fallbacks are gone
 ---
 
 ## Description
@@ -71,12 +74,12 @@ backlog; after that it's quiet. Adds ~10s to CI.
 
 ```
 // go.mod of a shipped binary (goreleaser builds it)
-go 1.25.0           // language floor
+go 1.26.0           // language floor
 toolchain go1.26.4  // the toolchain CI builds and scans; bump on a stdlib finding
 
 // go.mod of a go install / go run tool: the floor only, no toolchain
-// line, so users on Go 1.25 build with their own Go
-go 1.25.0
+// line, so users on Go 1.26 build with their own Go
+go 1.26.0
 ```
 
 For a local pre-commit / Makefile target:

@@ -69,7 +69,7 @@ combinations.
 ## Design
 
 ```go
-func NewCmdExport(f *Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdExport(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams}
     cmd := &cobra.Command{
         Use: "export",
@@ -78,9 +78,9 @@ func NewCmdExport(f *Factory, runF func(*Options) error) *cobra.Command {
                 return cmdutil.FlagErrorf("--port must be 1-65535, got %d", opts.Port)
             }
             if runF != nil {
-                return runF(opts)
+                return runF(c.Context(), opts)
             }
-            return exportRun(opts)
+            return exportRun(c.Context(), opts)
         },
     }
     cmd.Flags().BoolVar(&opts.JSON, "json", false, "emit JSON")

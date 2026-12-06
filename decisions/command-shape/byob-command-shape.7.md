@@ -48,7 +48,7 @@ func (f *Format) Set(s string) error {
     return fmt.Errorf("must be one of json|yaml|text")
 }
 
-func NewCmdGet(f *Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdGet(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{Format: FormatText}
     cmd := &cobra.Command{Use: "get"}
     cmd.Flags().Var(&opts.Format, "format", "output format (json|yaml|text)")

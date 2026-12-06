@@ -22,10 +22,10 @@ state, awkward signatures, hidden side effects.
 Idea: every meaningful change ships with its tests in the same commit,
 or in the commit just before it.
 
-- **Start from `runF`** (byob-command-shape.1). Sketch the Options
-  struct and `runF`, test `runF` directly, implement until it passes,
-  then add the `NewCmdXxx` wrapper and one `cmd.Execute()`
-  integration test. Testing and implementing may swap order; the diff
+- **Start from `xxxRun`** (byob-command-shape.1). Sketch the
+  Options struct and `xxxRun`, test `xxxRun` directly, implement
+  until it passes, then add the `NewCmdXxx` wrapper and one
+  `cmd.Execute()` integration test. Testing and implementing may swap order; the diff
   always holds both.
 - **Gate every commit** on `make test` and `make lint`
   (byob-release.9).
@@ -34,7 +34,7 @@ or in the commit just before it.
   `tail`'s, so a red suite commits. Use `set -o pipefail`, or don't
   pipe a gate.
 
-Tradeoffs: naming Options and `runF` before the implementation can
+Tradeoffs: naming Options and `xxxRun` before the implementation can
 feel premature, and the API may change after the test exists. That
 friction surfaces shape problems at design time.
 
@@ -46,17 +46,16 @@ merged.
 The mechanical cadence on a new subcommand:
 
 ```go
-// 1. Options + runF sketch (no real implementation yet).
+// 1. Options + listRun sketch (no real implementation yet).
 type ListOptions struct {
     IO    *iostreams.IOStreams
     Store Store
 
     Format string
-
-    runF func(*ListOptions) error
 }
 
-func listRun(opts *ListOptions) error { return nil } // placeholder
+// Placeholder until step 3.
+func listRun(ctx context.Context, opts *ListOptions) error { return nil }
 
 // 2. First test — fails until listRun is real.
 func TestListRunTSV(t *testing.T) {
@@ -66,7 +65,7 @@ func TestListRunTSV(t *testing.T) {
         Store:  fakeStoreWithItems("alpha", "beta"),
         Format: "tsv",
     }
-    if err := listRun(opts); err != nil {
+    if err := listRun(t.Context(), opts); err != nil {
         t.Fatalf("listRun() error = %v, want nil", err)
     }
     if got, want := stdout.String(), "alpha\tbeta\n"; got != want {
@@ -79,8 +78,8 @@ func TestListRunTSV(t *testing.T) {
 // 5. make test before commit.
 ```
 
-The `runF` field keeps step 2 off cobra; `cmd.Execute()` is for
-step 4's one integration test.
+Calling `listRun` with a handcrafted Options keeps step 2 off
+cobra; `cmd.Execute()` is for step 4's one integration test.
 
 Step 5 as a one-liner:
 

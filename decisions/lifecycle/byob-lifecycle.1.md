@@ -20,8 +20,9 @@ Problem: a runFunc of `func(opts *Options) error` can't be
 cancelled, so Ctrl-C orphans child processes and leaves database
 connections stuck.
 
-Idea: every runFunc takes `ctx context.Context` first. `main()`
-builds the root ctx (byob-lifecycle.2) and calls
+Idea: every function that might block, runFuncs included, takes
+`ctx context.Context` first and returns promptly once `ctx.Done()`
+fires. `main()` builds the root ctx (byob-lifecycle.2) and calls
 `root.ExecuteContext(ctx)`; each `RunE` passes `cmd.Context()` to
 its runFunc. Cancellation is a failure, never a finished run:
 
