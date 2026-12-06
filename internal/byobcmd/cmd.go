@@ -87,8 +87,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string, ios *iostreams
 // printErr prints err and, if it carries one, its hint (byob-errors.2).
 func printErr(w io.Writer, err error) {
 	fmt.Fprintln(w, "error:", err)
-	var h *hint.ErrHint
-	if errors.As(err, &h) && h.Hint != "" {
+	if h, ok := errors.AsType[*hint.ErrHint](err); ok && h.Hint != "" {
 		fmt.Fprintln(w, "hint:", h.Hint)
 	}
 }
@@ -124,7 +123,7 @@ func classify(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.As(err, new(*cmdutil.FlagError)) {
+	if _, ok := errors.AsType[*cmdutil.FlagError](err); ok {
 		return err
 	}
 	msg := err.Error()

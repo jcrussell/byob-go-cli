@@ -27,8 +27,7 @@ func TestClassify(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := classify(tc.in)
-		var fe *cmdutil.FlagError
-		isFE := got != nil && errors.As(got, &fe)
+		_, isFE := errors.AsType[*cmdutil.FlagError](got)
 		if isFE != tc.wantFlagErr {
 			t.Errorf("%s: classify→FlagError? got=%v, want=%v (err=%v)", tc.name, isFE, tc.wantFlagErr, got)
 		}

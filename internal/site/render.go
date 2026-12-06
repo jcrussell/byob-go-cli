@@ -295,8 +295,8 @@ func uniqueSorted(xs []string) []string {
 // including) the first `## Quickstart` heading.
 func readmeIntro(text string) string {
 	const marker = "## Quickstart"
-	if idx := strings.Index(text, "\n"+marker); idx >= 0 {
-		return text[:idx]
+	if before, _, ok := strings.Cut(text, "\n"+marker); ok {
+		return before
 	}
 	return text
 }

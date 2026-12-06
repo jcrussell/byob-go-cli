@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -121,7 +122,7 @@ func (f *Fake) ConfigSet(ctx context.Context, key, value string) error {
 	}
 	if key == bd.KeyTypesCustom {
 		seen := map[string]bool{}
-		for _, t := range strings.Split(value, ",") {
+		for t := range strings.SplitSeq(value, ",") {
 			if seen[t] {
 				return fmt.Errorf("duplicate primary key given: [%s]", t)
 			}
@@ -160,9 +161,7 @@ func (f *Fake) ListAll(context.Context) ([]bd.Record, error) {
 
 func (f *Fake) Memories(context.Context) (map[string]string, error) {
 	out := map[string]string{}
-	for k, v := range f.Mems {
-		out[k] = v
-	}
+	maps.Copy(out, f.Mems)
 	return out, f.fail("memories")
 }
 
@@ -219,9 +218,7 @@ func (f *Fake) Import(ctx context.Context, path string) error {
 		}
 		f.Records[id] = r
 	}
-	for k, v := range mems {
-		f.Mems[k] = v
-	}
+	maps.Copy(f.Mems, mems)
 	f.log("import")
 	f.done("import")
 	return nil

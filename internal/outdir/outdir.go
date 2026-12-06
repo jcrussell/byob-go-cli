@@ -273,7 +273,7 @@ func RemoveFiles(root string, rels []string) error {
 
 func throughRealDirs(root, rel string) bool {
 	p := root
-	for _, part := range strings.Split(path.Dir(rel), "/") {
+	for part := range strings.SplitSeq(path.Dir(rel), "/") {
 		if part == "." {
 			break
 		}

@@ -199,7 +199,7 @@ func TestSite_refusesForeignOutDir(t *testing.T) {
 
 	// Control: a fresh directory builds, and a rebuild over it works.
 	fresh := filepath.Join(tmp, "fresh")
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if err := render(t, dec, mem, fresh); err != nil {
 			t.Fatalf("build %d: %v", i, err)
 		}
@@ -289,8 +289,8 @@ func TestSite_refusalHints(t *testing.T) {
 		foreign: "remove " + foreign,
 	} {
 		err := (&Options{OutDir: dir}).Validate()
-		var h *hint.ErrHint
-		if !errors.As(err, &h) || !strings.Contains(h.Hint, want) {
+		h, ok := errors.AsType[*hint.ErrHint](err)
+		if !ok || !strings.Contains(h.Hint, want) {
 			t.Errorf("%s: err = %v, want hint containing %q", dir, err, want)
 			continue
 		}

@@ -68,8 +68,11 @@ func checkRun(opts *Options) error {
 	}
 	var errs []error
 	if err := c.Check(opts.Release); err != nil {
-		var multi interface{ Unwrap() []error }
-		if !errors.As(err, &multi) {
+		multi, ok := errors.AsType[interface {
+			error
+			Unwrap() []error
+		}](err)
+		if !ok {
 			return err
 		}
 		errs = multi.Unwrap()

@@ -290,7 +290,7 @@ func CheckVersion(v string) error {
 
 // HasType reports whether a comma-separated types.custom value lists t.
 func HasType(custom, t string) bool {
-	for _, s := range strings.Split(custom, ",") {
+	for s := range strings.SplitSeq(custom, ",") {
 		if strings.TrimSpace(s) == t {
 			return true
 		}

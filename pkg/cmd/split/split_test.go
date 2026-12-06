@@ -544,8 +544,8 @@ func TestSplit_refusalHints(t *testing.T) {
 		foreign: "a tree split wrote carries",
 	} {
 		err := (&Options{DecisionsDir: dir, MemoriesDir: filepath.Join(t.TempDir(), "m")}).Validate()
-		var h *hint.ErrHint
-		if !errors.As(err, &h) || !strings.Contains(h.Hint, want) {
+		h, ok := errors.AsType[*hint.ErrHint](err)
+		if !ok || !strings.Contains(h.Hint, want) {
 			t.Errorf("%s: err = %v, want hint containing %q", dir, err, want)
 			continue
 		}

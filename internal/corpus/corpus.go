@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,12 +58,7 @@ type RetiredMemory struct {
 // forgetting it removes byob's memory and nothing of the target's.
 func (r RetiredMemory) Shipped(value string) bool {
 	h := ValueHash(value)
-	for _, x := range r.Hashes {
-		if x == h {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.Hashes, h)
 }
 
 // ValueHash is the hex sha256 of a memory value as join emits it.

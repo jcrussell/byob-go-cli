@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -245,11 +246,8 @@ func refsTo(id string, all []bd.Record) []Ref {
 			}
 		}
 		if how == "" {
-			for _, m := range refRE.FindAllString(r.Title+"\n"+r.Description+"\n"+r.Design+"\n"+r.Notes, -1) {
-				if m == id {
-					how = "mentions"
-					break
-				}
+			if slices.Contains(refRE.FindAllString(r.Title+"\n"+r.Description+"\n"+r.Design+"\n"+r.Notes, -1), id) {
+				how = "mentions"
 			}
 		}
 		if how != "" {
