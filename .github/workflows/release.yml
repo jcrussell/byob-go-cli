@@ -50,12 +50,14 @@ jobs:
           tar -xzf "$archive" -C "$HOME/.local/bin" bd
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Vet and test
-        # A tag must pass what main's CI runs before anything is
-        # published, integration tests included (bd is on PATH now).
+      - name: Vet, test and scan
+        # A tag must pass everything main's CI runs before anything is
+        # published (byob-release.11), integration tests included (bd
+        # is on PATH now) and ci.yml's govulncheck job.
         run: |
           go vet ./...
           make test
+          make vuln
 
       - name: Initialize an empty beads database
         run: |
