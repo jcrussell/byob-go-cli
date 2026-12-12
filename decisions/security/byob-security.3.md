@@ -15,7 +15,7 @@ revisions:
   - version: v0.5.0
     kind: correction
     summary: The verify command pinned the certificate identity with a regexp matching any workflow on any ref of the repo; pin the exact release workflow at the tag
-    check: grep README and docs for --certificate-identity-regexp ending in '/.+'
+    check: if releases are signed, grep README and docs for --certificate-identity-regexp ending in '/.+'
   - version: v0.5.0
     kind: extension
     summary: Verify SHA256SUMS once and check downloads against it with sha256sum; the README carries the verify command next to the install steps

@@ -350,7 +350,7 @@ func (r *Report) WriteText(w io.Writer) {
 	if section("New memories", len(r.NewMemories)) {
 		fmt.Fprintf(w, "  %s\n", strings.Join(r.NewMemories, ", "))
 	}
-	if section("Memories that will be overwritten (your value differs from this release's)", len(r.OverwrittenMemories)) {
+	if section("Memories that will be overwritten (byob reworded them or you edited them; the report can't tell which, so diff any you edited first)", len(r.OverwrittenMemories)) {
 		fmt.Fprintf(w, "  %s\n", strings.Join(r.OverwrittenMemories, ", "))
 	}
 }

@@ -59,7 +59,9 @@ go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> upgrade --yes
 Read the dry-run report first. If upgrade says the repo has no
 recorded version, it was seeded by hand or before v0.4.0: pass
 `--since` with the release it was seeded from (ask the owner, or
-look for the tag in the repo's history). Never edit, close or
+work it out from the repo: the seeding commit's date and its count
+of decisions against byob's tags, or the bead that recorded the
+import). Never edit, close or
 delete `byob-*` records yourself: live ones stay open forever, and
 only `upgrade` closes a retired one (closing, not deleting, keeps
 the target's own beads' links to it). If the report lists target
@@ -77,9 +79,24 @@ beads second, implement third.**
   code follows the old advice, file a task bead under the target's
   prefix citing the byob ID and the release (e.g. "byob-lifecycle.2
   (v0.4.0): stop() only deferred, second Ctrl-C can't force-exit").
-  No match, no bead.
+  No match, no bead. A check aimed at machinery the target lacks
+  (no release workflow, no database) is no match. If an open bead
+  already covers a match, comment on it with the byob ID instead of
+  filing a second one. File a match the code can't reach yet at low
+  priority and say so.
 - **Extensions and new decisions**: case by case, as at seeding.
+  File a bead only for a gap you can cite at `file:line`; don't
+  audit the code against every new decision.
 - **Wording only**: nothing to do.
+- **Memories to be overwritten**: the report can't tell byob's own
+  rewording from the target's edit. If the target's history shows it
+  edited a byob memory, tell the owner before `--yes`.
+- **The target's own beads**: mention ones the upgrade makes stale;
+  don't close or rewrite them.
+
+The report's section counts are decisions, not entries: one decision
+can carry several corrections, and its extensions are listed under
+it.
 
 ### Anti-patterns
 

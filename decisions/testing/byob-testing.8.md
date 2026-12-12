@@ -12,7 +12,7 @@ revisions:
   - version: v0.5.0
     kind: correction
     summary: No test in any tier compares against captured output, not even a summary-shaped golden; assert invariants, schema and bindings on planted fixtures
-    check: grep -rniE 'golden|"update"' over every *_test.go and testdata/, integration/ included - a hit is a committed file a test reads as its expected output, an -update flag that rewrites one, or an assertGolden / goldentest helper
+    check: find a committed file that a test compares its own output or verdicts against (under testdata/ or integration/; often named *.golden, expected-* or committed-*, and often beside an -update flag or a failure message that prints a cp to regenerate it); a helper merely named golden* that builds its input in memory is not one
   - version: v0.5.0
     kind: extension
     summary: Our own wording is captured output too - assert the state, structure or value a sentence stands for; pin only interface text and doc-quoted messages, once, in the owning package

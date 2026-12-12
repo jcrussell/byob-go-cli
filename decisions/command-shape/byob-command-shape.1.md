@@ -12,6 +12,9 @@ revisions:
     kind: correction
     summary: One runF capture test per command pins the defaults the tool chose; a test that passes a flag and asserts the matching Options field tests pflag, not the command
     check: find tests that call SetArgs with a flag and only assert the Options field that flag is bound to (for example "--draft" then got.Draft is true)
+  - version: v0.5.0
+    kind: extension
+    summary: runF and the run function take the command's ctx first - func(context.Context, *Options) error - as byob-lifecycle.1 already required of every runFunc
 ---
 
 ## Description
