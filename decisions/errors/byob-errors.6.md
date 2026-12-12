@@ -11,17 +11,17 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A panic in one item's work is that item's failure, with its stack on ErrOut, and the items after it still run; a keep-going loop also needs stop rules - a failure budget, and a breaker for consecutive failures that point at the shared dependency
+    summary: A panic in one item's work is that item's failure, with its stack on ErrOut, and later items still run; a keep-going loop gets a failure budget and a breaker for consecutive shared-dependency failures
 ---
 
 ## Description
 
 Problem: commands that fan out over items (`mytool all ingest`, a
-sync over projects, a check over files) are where exit codes go to
-die: a dropped error exits 0 when every item failed, a lookup folds
-a locked DB into "nothing here", or a joined "all empty" sentinel
-swallows a real failure. Downstream, `ingest && compute && export`
-published an empty site this way.
+sync over projects, a check over files) lose their exit code: a
+dropped error exits 0 when every item failed, a lookup folds a
+locked DB into "nothing here", or a joined "all empty" sentinel
+swallows a real failure. Then `ingest && compute && export`
+publishes an empty site.
 
 Idea: each item has exactly three outcomes, aggregated in one place.
 
@@ -57,18 +57,16 @@ Rules that keep it honest:
   carried to the item's goroutine first (byob-lifecycle.3). An owner
   of a half-written result (a transaction, a draft run) discards it
   as the panic passes and lets the panic continue (byob-storage.4).
-  Downstream, only one of six per-item passes had such a guard; a
-  panic in the others would have crashed the run and left draft rows
-  behind.
-- **Keep-going needs a stop rule when failures are systemic.** An
-  outage turns every remaining item into a recorded failure. Give the
-  loop a failure budget: past it, cancel with
-  `context.WithCancelCause` so the reason survives the cancel. And
-  count consecutive failures that point at the shared dependency (no
-  answer, 5xx) apart from failures of the item itself (a bad record);
-  after N in a row, stop with a sentinel whose hint says to run again
-  later. Any answer from the dependency resets the count, even when
-  the item then fails on its own.
+- **Keep-going needs stop rules**, or an outage turns every
+  remaining item into a recorded failure.
+  - **Budget:** past a set number of failures, cancel with
+    `context.WithCancelCause` so the reason survives the cancel.
+  - **Breaker:** count consecutive failures that point at the shared
+    dependency (no answer, 5xx) apart from failures of the item
+    itself (a bad record). After N in a row, stop with a sentinel
+    whose hint says to run again later. Any answer from the
+    dependency resets the count, even when the item then fails on
+    its own.
 - **Warn and continue only for cosmetic failures**, like a query
   feeding only a status line. Anything a prompt quotes or anything
   saved stays fatal.

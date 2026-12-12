@@ -13,8 +13,7 @@ labels:
 
 Problem: the agent guide (AGENTS.md, CLAUDE.md) loads into every
 session and every agent edits it, so it grows fast, gets copied, and
-absorbs whatever has no other home. Downstream, two CLIs rebuilt
-theirs four times each.
+absorbs whatever has no other home.
 
 Idea: one file, holding what only agents need.
 

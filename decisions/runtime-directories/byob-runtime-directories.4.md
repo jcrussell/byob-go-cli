@@ -78,6 +78,3 @@ var migrations = map[int]func([]byte) ([]byte, error){
 }
 ```
 
-Writers always write `CurrentSchemaVersion`. Next save reconciles
-the on-disk version with what's in memory.
-

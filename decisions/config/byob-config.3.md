@@ -16,7 +16,9 @@ Problem: if `main()` always loads config, `mytool --version` and
 need.
 
 Idea: load config in a lazy Factory closure, once per process
-(`sync.Once`), triggered only by commands that call `f.Config()`.
+(`sync.OnceValues`, byob-factory-di.1), triggered only by commands
+that call `f.Config()`. Only a missing file means defaults; any
+other error is returned.
 
 Tradeoffs: you call `f.Config()` instead of reading a field. Eager
 loading is simpler but turns "broken config file" into "can't see
@@ -25,20 +27,18 @@ loading is simpler but turns "broken config file" into "can't see
 ## Design
 
 ```go
-func (f *Factory) configProvider() func() (*Config, error) {
-    var (
-        once sync.Once
-        cfg  *Config
-        err  error
-    )
-    return func() (*Config, error) {
-        once.Do(func() {
-            path, e := FindConfigUp("mytool.toml")
-            if e != nil { cfg, err = defaultConfig(), nil; return }
-            cfg, err = loadAndValidate(path)
-        })
-        return cfg, err
-    }
+// Wired as Factory.Config in the constructor (byob-factory-di.1).
+func lazyConfig() func() (*config.Config, error) {
+    return sync.OnceValues(func() (*config.Config, error) {
+        path, err := config.FindConfigUp("mytool.toml") // byob-config.1
+        if errors.Is(err, fs.ErrNotExist) {
+            return config.Default(), nil // no file: defaults
+        }
+        if err != nil {
+            return nil, err // an unreadable cwd is not "no config"
+        }
+        return config.Load(path) // resolve, validate once (byob-config.2)
+    })
 }
 
 // main() never reads config; 'mytool --help' is filesystem-free.

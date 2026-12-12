@@ -66,20 +66,15 @@ func Withf(err error, format string, args ...any) error {
     return With(err, fmt.Sprintf(format, args...))
 }
 
-// at failure site, in a domain package:
-if err := openConfig(); err != nil {
-    return &hint.ErrHint{
-        Err:  err,
-        Hint: "create ~/.config/mytool/config.toml or set MYTOOL_CONFIG",
-    }
+// at a failure site, in a domain package:
+// path is under os.UserConfigDir() (byob-runtime-directories.1).
+if err := openConfig(path); err != nil {
+    return hint.Withf(err, "create %s or set MYTOOL_CONFIG", path)
 }
 
 // or, wrapping a call directly:
 return hint.With(loadState(ctx), "run `mytool doctor` to diagnose")
 
-// in runner, after it has printed the error:
-if h, ok := errors.AsType[*hint.ErrHint](err); ok && h.Hint != "" {
-    fmt.Fprintln(os.Stderr, "hint:", h.Hint)
-}
+// The runner prints it after the error: printHint in byob-errors.1.
 ```
 

@@ -61,7 +61,7 @@ func main() {
         stop()
     }()
 
-    root := pkgcmd.NewCmdRoot(factory.New())
+    root := pkgcmd.NewCmdRoot(mytoolcmd.NewFactory())
     os.Exit(cmdutil.Run(ctx, root, os.Args[1:])) // byob-errors.1
 }
 ```

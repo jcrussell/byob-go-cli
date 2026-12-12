@@ -14,7 +14,6 @@ labels:
 Problem: narrative docs restate each other and restate code that
 isn't reference: an export's shape, the model behind a figure, the
 size of the tree. Every copy drifts when its source changes.
-Downstream, one page stated 280 facts where the export made 382.
 
 Idea: one home per topic, and a page holds only what its source
 can't say.
@@ -60,7 +59,7 @@ When not to use: docs that are only the README and `--help`.
 
 | Topic                          | Owner                       |
 |--------------------------------|-----------------------------|
-| Flags, commands, config keys   | `--help` (cobra strings)    |
+| Flags, commands, config keys   | cobra strings → reference   |
 | Output file shapes             | schema/*.schema.json        |
 | How each figure is computed    | docs/methodology.md         |
 | An error and how to recover    | the hint → troubleshooting  |

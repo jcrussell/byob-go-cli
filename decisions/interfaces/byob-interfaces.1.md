@@ -40,6 +40,15 @@ type Options struct {
     Store func(context.Context) (listStore, error) // narrow!
 }
 
+func NewCmdList(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
+    opts := &Options{
+        IO: f.IOStreams,
+        // f.Store returns store.Store (byob-factory-di.1); adapt it.
+        Store: func(ctx context.Context) (listStore, error) { return f.Store(ctx) },
+    }
+    // ...
+}
+
 // pkg/cmd/list/list_test.go
 type fakeStore struct{ items []Item }
 func (f *fakeStore) ListItems(context.Context) ([]Item, error) {

@@ -18,7 +18,7 @@ revisions:
     check: grep README and docs for --certificate-identity-regexp ending in '/.+'
   - version: v0.5.0
     kind: extension
-    summary: Verify checksums.txt once and check downloads against it with sha256sum; the README carries the verify command next to the install steps
+    summary: Verify SHA256SUMS once and check downloads against it with sha256sum; the README carries the verify command next to the install steps
 ---
 
 ## Description
@@ -43,7 +43,7 @@ Idea: emit attestations from the goreleaser release (byob-release).
   the exact certificate identity: the release workflow's path at the
   tag's ref. A regexp over the whole repo accepts a signature from
   any workflow on any branch.
-- **Verify `checksums.txt` once, then `sha256sum --check`** the
+- **Verify `SHA256SUMS` once, then `sha256sum --check`** the
   downloads against it. One cosign call covers every file.
 - **The README carries the command**, next to the install steps.
   Signing protects nobody until a user can copy the verification.
@@ -58,7 +58,7 @@ When not to use: projects that never cut releases.
 ## Design
 
 ```yaml
-# .goreleaser.yaml
+# .goreleaser.yml
 sboms:
   - artifacts: archive   # one SBOM per uploaded archive
     documents:
@@ -85,12 +85,12 @@ permissions:
 User-side verification, as the README shows it:
 
 ```bash
-cosign verify-blob checksums.txt --bundle checksums.txt.cosign.bundle \
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.cosign.bundle \
   --certificate-identity "https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/tags/v1.2.3" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-sha256sum --check --ignore-missing checksums.txt
+sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-The first command proves `checksums.txt` came from this repository's
+The first command proves `SHA256SUMS` came from this repository's
 release of that tag; the second, that the download matches it.
 

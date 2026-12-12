@@ -43,7 +43,7 @@ import (
 )
 
 func TestList(t *testing.T) {
-    got, err := List(ctx, store, ListOpts{Limit: 10})
+    got, err := List(t.Context(), store, ListOpts{Limit: 10})
     if err != nil {
         t.Fatalf("List(...) error = %v, want nil", err)
     }
@@ -55,7 +55,4 @@ func TestList(t *testing.T) {
     }
 }
 ```
-
-Pair with table-driven tests: the diff lands inside `t.Run(tc.name, ...)`
-and identifies the failing case by name.
 

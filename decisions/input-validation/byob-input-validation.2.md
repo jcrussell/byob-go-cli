@@ -32,36 +32,34 @@ the Factory hands the config out.
 
 - **Reject unknown fields at decode time** (`KnownFields(true)`,
   `DisallowUnknownFields()`), so typos fail loudly.
-- **One document, and not zero.** A YAML decoder reads the first
-  document and ignores the rest, so a stray `---` discards everything
-  after it: decode again and refuse unless it returns `io.EOF`. An
-  empty file is a bare `io.EOF` from the first decode (and no error
-  from `yaml.Unmarshal`, which leaves every field zero); a file of
-  only `---` or `~` is a null document that decodes cleanly, so
-  decode into a pointer and treat nil as empty. Refuse both with
-  their own error, not as "EOF" or "every field unset".
+- **Exactly one document.** A YAML decoder reads the first document
+  and ignores the rest, so a stray `---` discards everything after
+  it: decode again until `io.EOF` and refuse a second document.
+  Refuse empty input too, with its own error: an empty file is a bare
+  `io.EOF` from the first decode (`yaml.Unmarshal` returns no error
+  and leaves every field zero), and a file of only `---` or `~`
+  decodes cleanly as null, so decode into a pointer and treat nil as
+  empty.
 - **Required fields are pointers** (`Timeout *time.Duration`), so
   missing differs from an explicit zero. `Validate()` dereferences
   and range-checks.
-- **Absent is not zero in produced records either.** A source row,
-  fact or metric that can be missing needs a type that can say so.
-  Downstream, an `int` fund ID meant both "no fund axis" and "names
-  no fund", so a $13.2M total and a dashed row landed on one key. Use
-  a pointer (`Fund *int`, JSON `null`) for two states. When the source
-  can also *print* a blank, a different claim from omitting the row,
-  use an explicit state type decided in one predicate that every
-  consumer asks.
+- **Absent is not zero in produced records either.** A row, fact or
+  metric that can be missing gets a type that can say so: a pointer
+  (`Fund *int`, JSON `null`), or, when the source can also *print* a
+  blank (a different claim from omitting the row), an explicit state
+  type decided in one predicate that every consumer asks. Downstream,
+  one `int` fund ID meant both "no fund axis" and "names no fund", so
+  a $13.2M total and a dashed row landed on one key.
 - **Hand-rolled `Validate()` methods, not struct tags**
-  (`go-playground/validator`). Methods keep the logic in Go beside the
-  struct, show in godoc, and compose through substruct calls.
+  (`go-playground/validator`). The logic stays in Go beside the
+  struct, shows in godoc, and composes through substruct calls.
 - **Validate emitted JSON too.** For JSON another tool consumes,
   embed a JSON Schema and check the marshaled bytes before writing
   (marshal, unmarshal into `any`, validate), through one helper for
   every emitter. It catches a missing or misspelled JSON tag no type
   check sees; the error names the artifact and the schema.
 
-Tradeoffs: a few lines per config struct, repaid the first time a
-deployment fails at startup instead of corrupting state.
+Tradeoffs: a few lines per config struct.
 
 When not to use: config structs with one scalar field; it earns its
 keep at three or more.
@@ -72,25 +70,22 @@ keep at three or more.
 // internal/config/http.go
 type HTTP struct {
     Endpoint string         `yaml:"endpoint"`
-    Timeout  *time.Duration `yaml:"timeout"`    // pointer: "unset" vs "0" distinguishable
+    Timeout  *time.Duration `yaml:"timeout"` // pointer: unset differs from 0
     Retries  int            `yaml:"retries"`
 }
 
 func (h *HTTP) Validate() error {
     if h.Endpoint == "" {
-        return errors.New("http.endpoint is required")
-    }
-    if _, err := url.Parse(h.Endpoint); err != nil {
-        return fmt.Errorf("http.endpoint: %w", err)
+        return errors.New("endpoint is required")
     }
     if h.Timeout == nil {
-        return errors.New("http.timeout is required")
+        return errors.New("timeout is required")
     }
     if *h.Timeout <= 0 {
-        return errors.New("http.timeout must be positive")
+        return errors.New("timeout must be positive")
     }
     if h.Retries < 0 || h.Retries > 10 {
-        return fmt.Errorf("http.retries out of range: %d (0-10)", h.Retries)
+        return fmt.Errorf("retries out of range: %d (0-10)", h.Retries)
     }
     return nil
 }

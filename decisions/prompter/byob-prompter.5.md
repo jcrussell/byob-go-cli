@@ -55,7 +55,7 @@ func deleteRun(ctx context.Context, opts *DeleteOptions) error {
     if !opts.Yes {
         ok, err := opts.Prompter.Confirm(ctx, "Delete permanently?", false)
         if errors.Is(err, prompt.ErrNotTTY) {
-            return fmt.Errorf("refusing to delete without --yes in non-interactive mode")
+            return cmdutil.FlagErrorf("refusing to delete without --yes in non-interactive mode")
         }
         if err != nil { return err }
         if !ok { return ErrCancel }

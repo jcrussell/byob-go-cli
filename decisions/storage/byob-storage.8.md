@@ -82,8 +82,7 @@ func dropTornTail(f *os.File) error {
     end := fi.Size()
     buf := make([]byte, 4096)
     for off := end; off > 0; {
-        n := int64(len(buf))
-        if off < n { n = off }
+        n := min(int64(len(buf)), off)
         off -= n
         if _, err := f.ReadAt(buf[:n], off); err != nil { return err }
         if i := bytes.LastIndexByte(buf[:n], '\n'); i >= 0 {
@@ -142,7 +141,7 @@ func Create(root string, now time.Time) (string, error) {
     runs := filepath.Join(root, "runs")
     if err := os.MkdirAll(runs, 0o750); err != nil { return "", err }
     base := now.UTC().Format(idLayout)
-    for n := 0; n < 100; n++ {
+    for n := range 100 {
         id := base
         if n > 0 { id = fmt.Sprintf("%s-%02d", base, n) }
         err := os.Mkdir(filepath.Join(runs, id), 0o750)
@@ -158,7 +157,7 @@ func List(root string) ([]Meta, error) {
     ents, err := os.ReadDir(filepath.Join(root, "runs"))
     if err != nil { ... }
     // run IDs sort lexicographically == chronologically
-    sort.Slice(metas, func(i, j int) bool { return metas[i].ID < metas[j].ID })
+    slices.SortFunc(metas, func(a, b Meta) int { return cmp.Compare(a.ID, b.ID) })
     return metas, nil
 }
 ```

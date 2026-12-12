@@ -12,15 +12,14 @@ labels:
 
 ## Description
 
-Problem: a site that is exported as static files and also served
-live by the CLI reaches the reader by two paths, and each grows its
-own shortcuts. Downstream, in one release cycle: the static rollup
-left out the "no data" field its per-item files carry, so every item
-missing a layer was ranked at zero while `serve` was right; `serve`
-had no rollup, so the page fired 1,628 fetches at once and the
-browser refused them; and `serve` typed every asset as JavaScript,
-so under `nosniff` the browser dropped the stylesheet a static host
-served correctly.
+Problem: a site exported as static files and also served live by
+the CLI reaches the reader by two paths, and each grows its own
+shortcuts. Downstream, in one release cycle: the static rollup left
+out the "no data" field its per-item files carry, so every item
+missing a layer ranked at zero; `serve`, with no rollup, fired 1,628
+fetches at once and the browser refused them; and `serve` typed every
+asset as JavaScript, so under `nosniff` the browser dropped the
+stylesheet.
 
 Idea: one page, two deliveries, held together by tests.
 
@@ -122,8 +121,10 @@ func assetContentType(name string) string {
         return "text/css; charset=utf-8"
     case ".txt":
         return "text/plain; charset=utf-8"
-    default:
+    case ".js":
         return "application/javascript"
+    default: // an unlisted kind fails loudly under nosniff
+        return "application/octet-stream"
     }
 }
 

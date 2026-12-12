@@ -18,9 +18,9 @@ is 200 lines of drifting shell.
 Idea: `.goreleaser.yml` owns the release matrix: linux, darwin and
 windows on amd64 and arm64; tar.gz archives (zip on windows); one
 `SHA256SUMS`; optional `brews` and `nfpms`; and `-X` ldflags on the
-same build package as the Makefile (byob-release.1). `make release`
-runs it from the tag workflow (byob-release.5); `make snapshot` is
-the local dry-run.
+same build package as the Makefile (byob-release.1). The tag
+workflow runs it (byob-release.5); `make snapshot` is the local
+dry-run.
 
 Tradeoffs: one more YAML schema to learn and one more tool in the CI
 runner.
@@ -62,9 +62,6 @@ brews:
     license: BSD-3-Clause
 ```
 
-The Makefile and goreleaser deliberately produce different
-`build.Version` strings — see byob-release.3 for the split. What they
-share is the invariant that every binary's `version` output comes
-from `-X` ldflags on the `internal/<bin>cmd/build` package, not
-from runtime guesswork. That is the invariant worth preserving.
+The Makefile stamps a different `build.Version` string on purpose
+(byob-release.3); both write it through `-X` on the same package.
 

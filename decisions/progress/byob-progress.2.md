@@ -33,10 +33,7 @@ for scrolling CI logs.
 
 ## Design
 
-The TTY spinner impl lives in byob-progress.3 (library-backed via
-`charmbracelet/bubbles/spinner`). This decision owns only the
-off-TTY `loggingImpl` — the template's own code for the no-TTY
-chatter path.
+The TTY spinner is byob-progress.3. The off-TTY impl:
 
 ```go
 type loggingImpl struct {
@@ -46,11 +43,8 @@ type loggingImpl struct {
     minGap   time.Duration // default 2s
 }
 
-// Update is best-effort under concurrency: two goroutines hitting
-// the rate-limit window simultaneously will see both CAS attempts
-// and only one will succeed. The loser silently drops, which is
-// the intended dedup behavior — progress is advisory, never
-// load-bearing.
+// Update is best-effort: when two goroutines race the rate-limit
+// window, one CAS wins and the other message is dropped.
 func (l *loggingImpl) Update(msg string) {
     now := time.Now().UnixNano()
     last := l.lastEmit.Load()

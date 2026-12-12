@@ -10,8 +10,8 @@ labels:
 revisions:
   - version: v0.5.0
     kind: correction
-    summary: The README's reference link pointed at docs/reference/, which byob-user-docs.2 keeps out of git, so it 404s in the repository's web view; point at `<tool> help <command>` and the published reference instead
-    check: find README or docs links to a path .gitignore excludes (docs/reference/, docs/man/)
+    summary: The README's reference link pointed at docs/reference/, which is gitignored (byob-user-docs.2) and 404s in the repository's web view; point at `<tool> help <command>` and the published reference
+    check: grep README and docs/ for links to docs/reference/ or docs/man/ (paths .gitignore excludes)
   - version: v0.5.0
     kind: extension
     summary: Link the repo's own files with relative paths, never absolute blob/main URLs; signed releases put the verify command beside Install (byob-security.3)
@@ -38,10 +38,10 @@ it once", then hands off. Four sections, in order:
 
 Link only to what a reader can open. The generated reference is
 gitignored (byob-user-docs.2), so a link to `docs/reference/` 404s on
-the repository's web view: name the command (`mytool help <command>`) or link
-to the published site. Link the repo's own files with relative paths,
-never an absolute `blob/main` URL, so a doc read at a tag points at
-that tag's copy.
+the repository's web view: name the command (`mytool help
+<command>`) or link to the published site. Link the repo's own files
+with relative paths, never an absolute `blob/main` URL, so a doc read
+at a tag points at that tag's copy.
 
 Not in the README: flag lists, subcommand catalogs, config-key
 reference, exit-code tables, API signatures. Those come from
@@ -80,7 +80,4 @@ Other install methods: [releases page](…/releases) and `go install`.
 - [docs/troubleshooting.md](docs/troubleshooting.md) — failure modes
   and recovery (byob-user-docs.5).
 ```
-
-Anything a returning user might need — config schema, exit codes, API
-surface — lives behind one of those links, not in this file.
 

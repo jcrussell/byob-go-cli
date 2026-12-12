@@ -14,15 +14,16 @@ labels:
 Problem: `hashicorp/go-retryablehttp`, `go-resty/resty` and similar
 wrappers bundle retry, logging, auth and ergonomics into one opaque
 surface that fights you when one layer needs customizing. It's also
-a dep byob-release.8's stdlib-first posture can replace with 60
+a dep byob-release.10's stdlib-first posture can replace with 60
 lines.
 
 Idea: compose `http.RoundTripper` middlewares over
-`http.DefaultTransport`, one per concern, each wrapping the next.
+byob-http-client.2's tuned `*http.Transport`, one per concern, each
+wrapping the next.
 Outer → inner:
 
 ```
-UserAgent → Retry → Logging → http.DefaultTransport
+UserAgent → Retry → Logging → *http.Transport (byob-http-client.2)
 ```
 
 - **UserAgent outermost**, so every retry inherits the header.
@@ -103,8 +104,8 @@ func (t *loggingRT) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func buildTransport(ua string, inner http.RoundTripper) http.RoundTripper {
     return &userAgentRT{ua: ua, next:
-        &retryRT{next:
-            &loggingRT{next: inner}}}
+        &retryRT{maxAttempts: 4, base: 500 * time.Millisecond, next:
+            &loggingRT{next: inner}}} // retryRT: byob-http-client.3
 }
 ```
 

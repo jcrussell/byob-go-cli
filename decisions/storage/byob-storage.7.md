@@ -47,21 +47,26 @@ When not to use: single-tenant CLIs, which most are.
 ## Design
 
 ```go
-// internal/storage/store.go
+// internal/store/store.go
 type RootStore struct{ db *sql.DB }
 
 // If entities are defined by a config file, widen the unique key to
 // (slug, config_id) and reject an empty config ID — two configs that
 // define the same slug must not share a row (see byob-config.4).
 func (r *RootStore) EnsureEntity(ctx context.Context, slug, name string) (int64, error) {
-    _, err := r.db.ExecContext(ctx,
-        `INSERT INTO entities (slug, name) VALUES (?, ?)
-         ON CONFLICT(slug) DO UPDATE SET name = excluded.name`, slug, name)
-    if err != nil { return 0, fmt.Errorf("ensure entity: %w", err) }
     var id int64
-    err = r.db.QueryRowContext(ctx,
-        `SELECT id FROM entities WHERE slug = ?`, slug).Scan(&id)
-    return id, err
+    err := withTx(ctx, r.db, func(tx *sql.Tx) error { // byob-storage.4
+        if _, err := tx.ExecContext(ctx,
+            `INSERT INTO entities (slug, name) VALUES (?, ?)
+             ON CONFLICT(slug) DO UPDATE SET name = excluded.name`, slug, name,
+        ); err != nil {
+            return err
+        }
+        return tx.QueryRowContext(ctx,
+            `SELECT id FROM entities WHERE slug = ?`, slug).Scan(&id)
+    })
+    if err != nil { return 0, fmt.Errorf("ensure entity: %w", err) }
+    return id, nil
 }
 
 // ForEntity returns an entity-scoped Store sharing the pool.
@@ -93,10 +98,10 @@ func (s *scopedStore) WithSnapshot(id int64) Store {
 // Factory wiring — commands depend on the tier they need:
 // Both take the caller's ctx and memoize via onceCtx
 // (byob-factory-di.1), so Ctrl-C interrupts a lock wait.
-f.RootDB = onceCtx(func(ctx context.Context) (*storage.RootStore, error) { ... })
+f.RootDB = onceCtx(func(ctx context.Context) (*store.RootStore, error) { ... })
 // Memoized like RootDB: the current entity is fixed for the
 // invocation, so the EnsureEntity upsert runs once, not per call.
-f.EntityDB = onceCtx(func(ctx context.Context) (storage.Store, error) {
+f.EntityDB = onceCtx(func(ctx context.Context) (store.Store, error) {
     ent, err := f.CurrentEntity() // flag override or config default
     if err != nil { return nil, err }
     root, err := f.RootDB(ctx)

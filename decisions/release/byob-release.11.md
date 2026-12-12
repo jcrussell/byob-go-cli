@@ -12,10 +12,9 @@ labels:
 ## Description
 
 Problem: steps that run only on a tag or deploy are untested until
-they matter, and a gate that lists its checks by hand drifts.
-Downstream, a stale tag-only smoke config made a release's first tag
-fail to publish, and a deploy job missing one check from `needs:`
-could publish on red.
+they matter: a stale tag-only smoke config fails the release's first
+tag. A gate that lists its checks by hand drifts: a deploy job
+missing one check from `needs:` publishes on red.
 
 Idea: everything a release or deploy runs is exercised on every PR,
 and the gate is checked, not trusted.
@@ -37,10 +36,10 @@ and the gate is checked, not trusted.
   `-short`, no skipped integration tier).
 - **The gate needs every check, and a test says so.** Every check
   lives in one reusable `checks.yml`, which `ci.yml` and the release
-  call; their publish or deploy job `needs:` that call. Keep deploy
-  out of `checks.yml`: a caller must grant every scope its called
-  jobs request. A test fails when a gate misses a job or a `checks`
-  job calls anything else.
+  call in a `checks` job; their publish or deploy job `needs:` it.
+  Keep deploy out of `checks.yml`: a caller must grant every scope
+  its called jobs request. A test fails when a gate misses a job or
+  a `checks` job calls anything else.
 
 Tradeoffs: minutes on every PR, plus a YAML parser in the test
 build, a new dependency that lands with this decision cited
@@ -57,16 +56,20 @@ deploy.
 # ci.yml and release.yml. Pin every action by SHA and goreleaser to
 # an exact version, as byob-release.5 does.
 on: { workflow_call: }
+permissions: {}
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@<sha>
       - uses: actions/setup-go@<sha>
         with: { go-version-file: go.mod }
+      # ...install golangci-lint at its pin (byob-release.7)
       - run: make ci
   release-dry:
     runs-on: ubuntu-latest
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@<sha>
         with: { fetch-depth: 0 }   # goreleaser and the changelog check read tags

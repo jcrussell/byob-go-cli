@@ -14,8 +14,7 @@ labels:
 
 Problem: docs name things the code owns: commands, paths, anchors,
 hint text, sections other files cite. A rename falsifies them without
-failing anything. Downstream, a pre-release sweep fixed fifteen files
-at once, and drift stopped only for what a test checked.
+failing anything.
 
 Idea: when a doc names something a program can resolve, a test
 resolves it.
@@ -40,8 +39,8 @@ resolves it.
 Check references, not prose: wording, tone and length are review.
 
 Tradeoffs: a docs test package that parses Markdown. A deliberate
-mention of a removed command (an upgrade step) needs an allowlist
-entry; keep the list short or the check is worthless.
+mention of a removed command needs an allowlist entry; keep the list
+short or the check is worthless.
 
 When not to use: a README-only tool with no `docs/` and no Examples.
 

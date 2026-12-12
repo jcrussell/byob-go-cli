@@ -26,11 +26,11 @@ on every redirect hop.
 - **Scheme**: `http` or `https` only.
 - **Address**: check an IP literal directly; otherwise resolve the
   host and check **every** returned address. Reject loopback,
-  link-local unicast and multicast (which covers the metadata
-  endpoint), private, unspecified and multicast; `net/netip` has a
-  predicate for each. Those don't exhaust special-purpose space: add
-  CGNAT (`100.64.0.0/10`) and benchmarking (`198.18.0.0/15`) if
-  your threat model includes them.
+  link-local (which covers the metadata endpoint), private,
+  unspecified and multicast; `net/netip` has a predicate for each.
+  Those don't exhaust special-purpose space: add CGNAT
+  (`100.64.0.0/10`) and benchmarking (`198.18.0.0/15`) if your
+  threat model includes them.
 - **Redirects**: a 302 to `127.0.0.1` defeats the initial check.
   Set `client.CheckRedirect` to re-run the validation on each hop's
   `req.URL`. A custom hook replaces the stdlib default, so restore

@@ -34,35 +34,33 @@ need an explicit `SetStdoutTTY(true)`, which keeps them deliberate.
 ## Design
 
 ```go
-// iostreams.Test() returns buffers for output assertions.
-func Test() (*IOStreams, *bytes.Buffer, *bytes.Buffer, *bytes.Buffer) {
-    in, out, errOut := &bytes.Buffer{}, &bytes.Buffer{}, &bytes.Buffer{}
-    return &IOStreams{
-        In: in, Out: out, ErrOut: errOut,
-    }, in, out, errOut
-}
-
-// Interface fakes record calls and script replies.
-type fakePrompter struct {
-    confirmReply bool
-    confirmCalls []string
-}
-func (f *fakePrompter) Confirm(msg string) (bool, error) {
-    f.confirmCalls = append(f.confirmCalls, msg)
-    return f.confirmReply, nil
+// iostreams.Test() returns the streams and their three buffers.
+func Test() (ios *IOStreams, stdin, stdout, stderr *bytes.Buffer) {
+    stdin, stdout, stderr = &bytes.Buffer{}, &bytes.Buffer{}, &bytes.Buffer{}
+    return &IOStreams{In: stdin, Out: stdout, ErrOut: stderr}, stdin, stdout, stderr
 }
 
 // A whole test:
-func TestListDefault(t *testing.T) {
-    io, _, stdout, stderr := iostreams.Test()
-    p := &fakePrompter{confirmReply: true}
-    f := &Factory{IOStreams: io, Prompter: p, Store: fakeStore}
+func TestListTSV(t *testing.T) {
+    ios, _, stdout, stderr := iostreams.Test()
+    f := &Factory{
+        IOStreams: ios,
+        Prompter:  &prompt.Stub{Confirms: []bool{true}}, // byob-prompter.4
+        // Lazy fields are closures (byob-factory-di.1).
+        Store: func(context.Context) (Store, error) { return fakeStore, nil },
+    }
 
     cmd := NewCmdList(f, nil)
-    cmd.SetArgs([]string{"--format", "tsv"})
-    require.NoError(t, cmd.Execute())
-    require.Contains(t, stdout.String(), "item-1\titem-2")
-    require.Empty(t, stderr.String())
+    cmd.SetArgs([]string{"--limit", "2"}) // a buffer is not a TTY: TSV (byob-output.1)
+    if err := cmd.Execute(); err != nil {
+        t.Fatalf("list --limit 2: %v", err)
+    }
+    if got, want := stdout.String(), "item-1\titem-2"; !strings.Contains(got, want) {
+        t.Errorf("stdout = %q, want it to contain %q", got, want)
+    }
+    if got := stderr.String(); got != "" {
+        t.Errorf("stderr = %q, want empty", got)
+    }
 }
 ```
 

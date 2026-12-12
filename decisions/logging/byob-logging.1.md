@@ -28,12 +28,15 @@ You'll occasionally write one, but `Handler` is four methods.
 ```go
 import "log/slog"
 
-// Root handler, wired to IOStreams.ErrOut (see byob-iostreams.3).
-h := slog.NewTextHandler(f.IOStreams.ErrOut, &slog.HandlerOptions{
-    Level: slog.LevelWarn, // quiet by default; -v/-vv raises it
-})
-logger := slog.New(h)
-slog.SetDefault(logger)
+// In the Factory constructor (byob-factory-di.1): one text handler
+// over ErrOut (byob-iostreams.3). The LevelVar is shared, so
+// -v/-vv changes the level later without a rebuild (byob-logging.3).
+lvl := new(slog.LevelVar)
+lvl.Set(slog.LevelWarn) // quiet by default
+f.LogLevel = lvl
+f.Logger = slog.New(slog.NewTextHandler(f.IOStreams.ErrOut,
+    &slog.HandlerOptions{Level: lvl}))
+slog.SetDefault(f.Logger)
 
 // In command code:
 slog.InfoContext(ctx, "fetching items", "count", len(ids), "host", cfg.Host)

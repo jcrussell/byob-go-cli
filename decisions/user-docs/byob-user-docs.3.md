@@ -49,9 +49,9 @@ By default, only widgets you own are shown. Pass --all to include
 widgets shared with you, or --workspace to scope to a specific one.
 
 Results are paginated; use --limit to change the page size (default
-30). For scripting, --json emits the full result as a newline-delimited
-stream — see mytool widgets --help for filter/template flags shared
-across widget subcommands.`,
+30). For scripting, --json emits the listed fields as a JSON array;
+see mytool widgets --help for filter/template flags shared across
+widget subcommands.`,
         Example: heredoc.Doc(`
             # list your widgets
             $ mytool widgets list
@@ -60,7 +60,7 @@ across widget subcommands.`,
             $ mytool widgets list --all
 
             # scripting: emit JSON
-            $ mytool widgets list --json | jq '.[] | .id'
+            $ mytool widgets list --json id,name | jq '.[].id'
         `),
         RunE: func(c *cobra.Command, args []string) error {
             // ...

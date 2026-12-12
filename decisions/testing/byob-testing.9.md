@@ -11,7 +11,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: The e2e tier holds no goldens, summary-shaped or not - it asserts what each stage hands the next, and invariants; byte identity only as build twice and cmp (the check lives in byob-testing.8)
+    summary: The e2e tier holds no goldens, summary-shaped or not - it asserts what each stage hands the next, and whole-output properties; byte identity only as build twice and cmp (byob-testing.8 carries the check)
   - version: v0.5.0
     kind: extension
     summary: Every test that skips without a prerequisite has a CI job that provides it and whose -run filter selects the test; an optional build input makes two products and both are tested; fixtures hold one of every file kind the real build ships
@@ -34,8 +34,8 @@ production code) is the e2e tier, and the only place that:
 - **checks whole output as properties**: totals reconcile across
   stages, nothing is truncated or duplicated, references resolve, the
   document validates against its consumer's schema. Byte identity
-  only as "build twice, `cmp`" (byob-output.4); never a committed
-  golden, summary-shaped or not (byob-testing.8).
+  only as "build twice, `cmp`" (byob-output.4). No goldens
+  (byob-testing.8).
 - **isolates the host**: `t.Setenv` points `HOME` and every `XDG_*`
   directory at temp dirs, and the test asserts the database landed
   there. Subprocesses get an environment with `GIT_*` removed: a
@@ -54,15 +54,14 @@ CI job stay hermetic and run the rest of `integration/`. Note in the
 test's doc comment that an upstream 429 or 504 means "re-run before
 investigating".
 
-A skipped test is a check nobody ran. Three rules follow, for this
-tier and for any test that skips:
+A check nobody ran proves nothing. Three rules, for this tier and
+for any test:
 
 - **Every skip-unless-X test runs in some CI job that has X**, and
   that job's `-run` filter selects it. Downstream, a hash check
-  skipped without `node_modules`; the one job that installed them
-  ran `-run TestJS`, so stale hashes passed CI. Network tests are
-  the one tier that may stay manual, and the release checklist says
-  so.
+  skipped without `node_modules` and the one job that installed them
+  filtered it out, so stale hashes passed CI. Network tests are the
+  one tier that may stay manual, and the release checklist says so.
 - **An optional build input makes two products.** If the binary
   embeds assets when they are present and falls back when they are
   not, CI builds and tests both. An assertion like "no warnings" must
@@ -81,19 +80,18 @@ recompile-on-most-changes cost out of every unit test binary.
 
 ```go
 // Package integration holds end-to-end tests that wire several
-// commands together against a real store. They catch connectedness
-// regressions: code that compiles and passes every package's tests
-// but breaks the chain between stages.
+// commands together against a real store. They catch code that
+// passes every package's tests but breaks the chain between stages.
 package integration
 
-func isolate(t *testing.T) (data string) {
+func isolate(t *testing.T) (state string) {
     t.Helper()
     home := t.TempDir()
     t.Setenv("HOME", home)
     for _, k := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
         t.Setenv(k, filepath.Join(home, k))
     }
-    return filepath.Join(home, "XDG_DATA_HOME")
+    return filepath.Join(home, "XDG_STATE_HOME") // byob-runtime-directories.1
 }
 
 // gitCmd never inherits a hook's GIT_DIR / GIT_INDEX_FILE.
@@ -131,11 +129,10 @@ func TestE2ENetwork(t *testing.T) {
 ```
 
 ```make
-# Go tests that need node_modules (they run the site's JS suite and
-# check the page libraries' hashes) SKIP under `go test ./...`, so
-# they get their own target and CI job. The filter names every test
-# that skips: with 'TestJS' alone, TestLibs ran nowhere.
-test-node:
+# Go tests that need node_modules SKIP under `go test ./...`, so they
+# get their own target and CI job. The filter names every test that
+# skips: with 'TestJS' alone, TestLibs ran nowhere.
+test-js:
 	@test -d node_modules || npm ci
 	go test -count=1 -run 'TestJS|TestLibs' ./internal/export/
 ```

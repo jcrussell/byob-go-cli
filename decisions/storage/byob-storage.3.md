@@ -18,8 +18,8 @@ revisions:
     summary: Edit a migration only while no DB you care about (your dev DB, any tagged install) has applied it; never repeat a column across migrations
   - version: v0.5.0
     kind: correction
-    summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - migrations after the last tag are drafts to edit or squash in place, with no new migration per change; a test pins each released migration's sha256, and the runner refuses a DB built from an earlier draft
-    check: look for several migrations added since the last tag that adjust the same table or column (drafts stacked instead of edited in place); also for a schema_version table with no sha256 column and no test pinning each released migration's hash (TestReleasedMigrations_Unchanged), without which an edit to a released migration ships unnoticed and a dev DB built from an earlier draft is treated as current
+    summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - edit or squash later migrations in place; a test pins each released migration's sha256 and the runner refuses a DB from an earlier draft
+    check: list the migrations added since the last tag (git diff --name-only --diff-filter=A <last-tag> -- '*migrations/*.sql') and flag two or more that adjust the same table or column, then grep for sha256 in the schema_version DDL and for TestReleasedMigrations_Unchanged and flag either one missing
 ---
 
 ## Description
@@ -43,14 +43,12 @@ directory per backend, embedded with `go:embed`, numeric prefixes
   both apply `001`. sqlite's deferred `BEGIN` lets both read, then
   the loser fails with `SQLITE_BUSY`, which `busy_timeout` can't
   retry. Open with `_txlock=immediate` (byob-storage.1) so the loser
-  waits, probes, and no-ops.
+  waits at `BEGIN` (byob-storage.4), probes, and no-ops.
 - **Reject two files that share a version prefix.** With the in-tx
   skip, the second would silently never run.
 - **The release tag is the line.** Migrations a tag has shipped are
   append-only. Migrations after the last tag are drafts: edit or
   squash them in place, with no new migration per change.
-  Downstream, one CLI edited its baseline in place about ten times
-  in under two weeks before a release.
 - **Make stale dev DBs loud.** The runner records each migration's
   sha256 and, when an applied file's hash changes, refuses with
   "built from an earlier draft of 003_add_tags.sql; delete it and
@@ -70,9 +68,9 @@ directory per backend, embedded with `go:embed`, numeric prefixes
   column". Test the upgrade path: build a DB at the previous
   version, insert rows, migrate, read them back.
 
-Tradeoffs: no down-migrations. No advisory locks, so it covers two
+Tradeoffs: no down-migrations and no advisory locks. It covers two
 processes on one sqlite file and single-instance CLIs on shared
-postgres, not multi-instance runners.
+postgres.
 
 When not to use: multi-instance runners against shared postgres
 (Kubernetes init containers, several units); use goose and its
@@ -90,17 +88,19 @@ type migration struct {
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
-    if _, err := db.ExecContext(ctx,
-        `CREATE TABLE IF NOT EXISTS schema_version (
-            version INTEGER NOT NULL PRIMARY KEY,
-            sha256  TEXT    NOT NULL DEFAULT ''
-        )`,
-    ); err != nil {
-        return fmt.Errorf("create schema_version: %w", err)
-    }
-    // A table created before the hash column existed gains it once.
-    // CREATE TABLE IF NOT EXISTS above leaves such a table as it is.
+    // In withTx like every write, so a process racing a first open
+    // waits (byob-storage.4).
     if err := withTx(ctx, db, func(tx *sql.Tx) error {
+        if _, err := tx.ExecContext(ctx,
+            `CREATE TABLE IF NOT EXISTS schema_version (
+                version INTEGER NOT NULL PRIMARY KEY,
+                sha256  TEXT    NOT NULL DEFAULT ''
+            )`,
+        ); err != nil {
+            return err
+        }
+        // A table created before the hash column existed gains it
+        // once; CREATE TABLE IF NOT EXISTS leaves it as it was.
         var has bool
         if err := tx.QueryRowContext(ctx,
             `SELECT EXISTS(SELECT 1 FROM pragma_table_info('schema_version')
@@ -112,7 +112,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
             `ALTER TABLE schema_version ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''`)
         return err
     }); err != nil {
-        return fmt.Errorf("add schema_version.sha256: %w", err)
+        return fmt.Errorf("prepare schema_version: %w", err)
     }
 
     entries, err := fs.ReadDir(migrationsFS, "migrations")
@@ -201,8 +201,7 @@ func TestReleasedMigrations_Unchanged(t *testing.T) {
 }
 ```
 
-Placeholder note: the `INSERT INTO schema_version` uses `?` here for
-sqlite. The postgres migration runner lives in
-`internal/storage/postgres/migrations.go` and uses `$1`. Each backend
-owns its runner; they do not share.
+This is the sqlite runner. The postgres one lives in
+`internal/store/postgres/migrations.go` with `$1` placeholders and
+its own catalog query; each backend owns its runner.
 

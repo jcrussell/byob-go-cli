@@ -17,27 +17,22 @@ gets `\r`-animated ANSI in its input and fails, or silently parses
 garbage.
 
 Idea: progress writes only to `IO.ErrOut`, beside chatter
-(byob-iostreams.3). If removing a print would change what a pipe
-consumer sees, it belongs on Out; progress never qualifies.
+(byob-iostreams.3). It is never data a pipe consumer reads.
 
 Tradeoffs: none; this is a corollary of byob-iostreams.3.
 
 ## Design
 
 ```go
-// Factory method always wires to ErrOut:
-func (f *Factory) Progress(ctx context.Context, label string) progress.Progress {
-    if f.IOStreams.IsStderrTTY() {
-        return progress.NewSpinner(ctx, f.IOStreams.ErrOut, label) // NOT Out
-    }
-    return progress.NewLogging(ctx, f.IOStreams.ErrOut, label)
-}
+// The Factory method (byob-progress.1) hands every impl ErrOut:
+progress.NewSpinner(ctx, f.IOStreams.ErrOut, label) // never Out
 
-// Consumer code stays pipe-safe:
+// so consumer code stays pipe-safe:
 p := f.Progress(ctx, "fetching")
 p.Start()
-items := fetch()
+items, err := fetch(ctx)
 p.Stop()
+if err != nil { return err }
 for _, item := range items {
     fmt.Fprintln(f.IOStreams.Out, item.Name) // data to Out
 }

@@ -14,7 +14,7 @@ revisions:
   - version: v0.5.0
     kind: correction
     summary: A lazy closure that can block (store open, migrate, lock wait, network) takes the caller's ctx - a func() (Store, error) closure forces the open onto context.Background(), so Ctrl-C can't interrupt it
-    check: look for context.Background() or context.TODO() inside any Factory closure body (Store, RootDB, EntityDB, a lock or dialer), usually on a field typed func() (T, error), or for such a closure reading a context.Context stored on the Factory; Ctrl-C during the open, migration, lock wait or upsert it guards is ignored until it finishes
+    check: grep Factory closure bodies (Store, RootDB, EntityDB, a lock or dialer) for context.Background() or context.TODO(), or for a context.Context read from a Factory field; a hit means Ctrl-C is ignored until that open, migration or lock wait finishes
 ---
 
 ## Description
@@ -36,11 +36,9 @@ every command constructor. No command touches a global.
   waits on a lock, network or migration (byob-storage.4) is
   `func(context.Context) (T, error)` from the start; a
   `func() (T, error)` closure forces the open onto
-  `context.Background()`, so Ctrl-C can't interrupt it. Downstream, a
-  locked-database retry ignored Ctrl-C for its full budget, and
-  threading a context in later touched 29 files. Closures that read
-  memory or a small local file like `Config` keep `func() (T,
-  error)`. The first call's ctx opens the dependency and later calls
+  `context.Background()`, so Ctrl-C can't interrupt it, and threading
+  a context in later touches every caller. Closures that read memory
+  or a small local file like `Config` keep `func() (T, error)`. The first call's ctx opens the dependency and later calls
   reuse the result, which is fine with one root context per process
   (byob-lifecycle.2). The closure takes ctx as an argument and never
   stores it (see the context-first memory).
@@ -51,7 +49,8 @@ every command constructor. No command touches a global.
   snapshot them.
 - **The logger is eager but mutable.** It must exist before any lazy
   closure runs so factory errors have somewhere to go; its level
-  stays adjustable via the shared `LevelVar`.
+  stays adjustable via the shared `LevelVar` (byob-logging.1,
+  byob-logging.3).
 - **Pin laziness with a tripwire test.** One `PersistentPreRunE` that
   resolves config "to be safe" silently reopens the database on
   `--help`. Root tests build a Factory whose every lazy field calls
@@ -68,20 +67,29 @@ literal in `main()` is enough.
 ## Design
 
 ```go
+// pkg/cmdutil/factory.go
 type Factory struct {
     IOStreams *iostreams.IOStreams          // eager, cheap
     Prompter  prompt.Prompter                // eager, cheap, interface
+    Logger    *slog.Logger                   // eager; reads LogLevel
+    LogLevel  *slog.LevelVar                 // set in root's PersistentPreRunE
 
     Config     func() (*config.Config, error)  // lazy
     Store      func(context.Context) (store.Store, error) // lazy; open can block
     HTTPClient func() (*http.Client, error)     // lazy
 }
 
-func New() *Factory {
+// internal/mytoolcmd/cmd.go (byob-layout.1)
+func NewFactory() *cmdutil.Factory {
     ios := iostreams.System()
-    return &Factory{
+    lvl := new(slog.LevelVar)
+    lvl.Set(slog.LevelWarn)
+    return &cmdutil.Factory{
         IOStreams: ios,
         Prompter:  prompt.NewLive(ios),
+        Logger: slog.New(slog.NewTextHandler(ios.ErrOut,
+            &slog.HandlerOptions{Level: lvl})),
+        LogLevel:  lvl,
         Config:    lazyConfig(),
         Store:     lazyStore(),
         HTTPClient: lazyHTTPClient(),

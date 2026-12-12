@@ -34,9 +34,9 @@ a background context).
   `serveHTTP`, `URLParser`, matching the stdlib. Violations usually
   come from JS/Java-shaped code. Add project initialisms to
   staticcheck's `initialisms` list rather than disabling the check.
-- **Receiver names (revive `receiver-naming`).** One per type, never
-  `this`/`self`. Length is by review (`maxLength` is off): a 1–2
-  letter abbreviation (`func (s *Store)`).
+- **Receiver names (revive `receiver-naming`, ST1006, ST1016).** One
+  per type, never `this`/`self`. Length is by review (`maxLength` is
+  off): a 1–2 letter abbreviation (`func (s *Store)`).
 - **Doc comments (ST1020–ST1022, revive `exported`)** start with the
   identifier's name and are full sentences, since godoc and hovers
   show them alone. `// Package store ...` is review-only: ST1000 is
@@ -49,16 +49,17 @@ a background context).
   `.go` files. `ignore ./node_modules` in `go.mod` fixes every
   `./...` tool at once.
 - **Exempt SA5011 in `_test.go`, by text only.** golangci-lint
-  doesn't reliably model `t.Fatal` as noreturn: consecutive full
-  runs in one field report each flagged a different 2–3 of ~120 nil
-  guards, where staticcheck alone flagged none. Exclude only `text:
-  "SA5011"` for `staticcheck` on `_test\.go$`. The catch: it also
-  hides a real nil dereference after `t.Errorf`, so guard nils with
-  `t.Fatal`. On each linter bump, retry without the exclusion over
-  at least three consecutive full runs.
+  doesn't reliably model `t.Fatal` as noreturn: each full run flags
+  a different few `if x == nil { t.Fatal() }` guards, where
+  staticcheck alone flags none. Exclude only `text: "SA5011"` for
+  `staticcheck` on `_test\.go$`. The catch: it also hides a real nil
+  dereference after `t.Errorf`, so guard nils with `t.Fatal`. On
+  each linter bump, retry without the exclusion over at least three
+  consecutive full runs.
 - **One version pin, read everywhere.** `.golangci-version` feeds
-  CI's lint action and `make lint`, which warns when the installed
-  binary differs. Two hard-coded versions drift.
+  CI's install step and `make lint`, which warns when the installed
+  binary differs. Two hard-coded versions drift. CI installs the
+  linter only; `make ci` runs it (byob-release.11).
 
 Tradeoffs: friction when porting legacy code, small at
 template-instantiation time. Removing the floor means removing
@@ -133,13 +134,10 @@ v2.11.4
 ```
 
 ```yaml
-# .github/workflows/ci.yml
-      - name: Read golangci-lint version
-        id: lint-version
-        run: echo "version=$(cat .golangci-version)" >> "$GITHUB_OUTPUT"
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: ${{ steps.lint-version.outputs.version }}
+# .github/workflows/checks.yml, test job (byob-release.11)
+      - name: Install golangci-lint at the pin
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$(cat .golangci-version)"
+      - run: make ci   # runs the lint
 ```
 
 ```make
@@ -152,7 +150,6 @@ lint:
 	golangci-lint run
 ```
 
-Replace `<your-org>/<bin>` at template-instantiation time so the
-project-local import group lands in the third position
-(stdlib / third-party / project).
+Replace `<your-org>/<bin>` with the module path so project imports
+form the third group.
 

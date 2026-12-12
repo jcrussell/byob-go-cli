@@ -20,9 +20,7 @@ entries that failed them, so a node whose key went missing just
 vanished, with no banner and nothing in the console.
 
 Idea: every file the site reads, and the config blob embedded in the
-page, has one JSON Schema, the single statement of its shape. Go and
-JS each prove their own code against it in their own tests; neither
-re-checks the other at runtime.
+page, has one JSON Schema, the single statement of its shape.
 
 - **One schema per artifact**, under `schema/`, embedded with
   `go:embed`. Its enums are generated from, or tested against, the Go
@@ -41,8 +39,7 @@ re-checks the other at runtime.
   mismatch is a test-suite bug. The client handles only what the
   schema can't rule out: a failed fetch, a file the host never served.
 - **The emitted types are the Go types.** One struct per document,
-  marshalled with `encoding/json` (as byob-output.2), never
-  `map[string]any`.
+  marshalled with `encoding/json`, never `map[string]any`.
 - **`additionalProperties: false`**, so a field added to the struct
   without a schema change fails Go's tests, and a JS fixture that
   plants a field the schema doesn't name fails JS's. A client read
@@ -63,8 +60,8 @@ script.
 var schemas embed.FS
 
 type Column struct {
-    Nodes []Node `json:"nodes"`
-    Links []Link `json:"links"`
+    Nodes      []Node `json:"nodes"`
+    Links      []Link `json:"links"`
     Total      int64  `json:"total"`       // cents: for sorting and scaling, never shown
     TotalLabel string `json:"total_label"` // money.Format(Total): the page shows it as given
 }

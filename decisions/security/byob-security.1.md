@@ -10,7 +10,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: Dependabot watches every ecosystem that has a lockfile, dev tooling included, with commit-message prefixes that match the changelog excludes; a version or hash mirrored in code gets a test that fails until it is synced
+    summary: Dependabot watches every ecosystem that has a lockfile, dev tooling included, with commit prefixes the changelog excludes; a version or hash mirrored in code gets a test that fails until synced
 ---
 
 ## Description
@@ -37,8 +37,8 @@ you.
   (`chore(deps):`, `ci(deps):`; byob-user-docs.4), and one the
   commit-msg hook accepts.
 - **A version or hash copied into code** (a page library's CDN URL
-  or integrity hash) **has a test** that compares it
-  with the lockfile and fails until a sync script updates it.
+  or integrity hash) **has a test** that compares it with the
+  lockfile and fails until a sync script updates it.
 
 Tradeoffs: pins need periodic refreshing, which Dependabot or
 Renovate does.

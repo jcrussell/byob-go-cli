@@ -89,7 +89,3 @@ return hint.Withf(errors.New("no credentials configured"),
     "run `mytool auth login` to store credentials (see: %s)", noCredsURL)
 ```
 
-The anchor string (`no-credentials-configured`) is what users link
-to. Rewording that heading is a breaking change for every binary that
-shipped the `ErrHint` pointing at it.
-

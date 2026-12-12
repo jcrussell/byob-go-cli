@@ -11,7 +11,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A file whose presence a later run trusts (cache entry, per-item output, "known empty" marker) is state and is written atomically; a resumable batch skips items whose output exists, writes the status row before renaming the output into place, and records nothing for an item cut off by cancellation
+    summary: A file whose presence a later run trusts is state, written atomically; a resumable batch skips items whose output exists, writes the status row before renaming the output into place, and records nothing for a cancelled item
 ---
 
 ## Description
@@ -32,14 +32,13 @@ Idea:
 - **A file whose presence means "done" is a state file.** A cache
   entry, a per-item output, a "known empty" marker: when a later run
   decides by `os.Stat` alone, a torn write is read as success
-  forever. Downstream, an interrupted `os.WriteFile` could leave a
-  truncated image in a tile cache that no later run fetched again.
+  forever.
 - **A resumable batch is built on those files.** Skip an item whose
   output exists. Write the output under a pending name, record the
   item's status row, then rename the output into place: a run killed
   between the two redoes the item, where the other order loses its
   row. Record nothing for an item cut off by cancellation; what it
-  has is part of a result.
+  has is a partial result.
 - **Lock for read-modify-write.** Hold an advisory lock
   (`unix.Flock` on POSIX, `LockFileEx` on Windows) on a sibling
   `state.json.lock` for the whole read-compute-write cycle. Where you
@@ -87,8 +86,7 @@ func Write(path string, data []byte, perm os.FileMode) error {
 
     // fsync parent dir for durability. POSIX-only — on Windows a
     // directory-handle Sync() isn't the same durability barrier and
-    // some filesystems return errors for it. Matches the scope in
-    // the atomic-rename-samedir memory.
+    // some filesystems return errors for it.
     if runtime.GOOS != "windows" {
         d, err := os.Open(dir)
         if err != nil { return err }

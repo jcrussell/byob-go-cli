@@ -53,8 +53,9 @@ func (s *Stub) Confirm(_ context.Context, msg string, def bool) (bool, error) {
 Used in tests:
 
 ```go
+ios, _, _, _ := iostreams.Test()
 f := &Factory{
-    IOStreams: iostreams.Test(),
+    IOStreams: ios,
     Prompter:  &prompt.Stub{Confirms: []bool{true}, Inputs: []string{"foo"}},
 }
 ```

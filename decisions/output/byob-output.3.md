@@ -27,11 +27,10 @@ writing them well improves both `--help` and the published docs.
 
 The generator owns its output directories and empties each one before
 writing. `MkdirAll` alone leaves the pages of a renamed or removed
-command on disk, and the next local package ships them: downstream,
-a local release build packaged man pages for two removed
-subcommands. Generated directories hold generated files only, and
-the generator names them itself: never `RemoveAll` a path taken from
-the command line.
+command on disk, and the next local release build packages them.
+Generated directories hold generated files only, and the generator
+names them itself: never `RemoveAll` a path taken from the command
+line.
 
 Tradeoffs: no free-form structure in the reference. Write any
 narrative tutorial as a separate hand-maintained page and keep the
@@ -50,12 +49,12 @@ import (
     "fmt"
     "os"
     "github.com/spf13/cobra/doc"
+    "mytool/internal/mytoolcmd"
     pkgcmd "mytool/pkg/cmd/root"
-    "mytool/pkg/cmdutil/factory"
 )
 
 func main() {
-    root := pkgcmd.NewCmdRoot(factory.New())
+    root := pkgcmd.NewCmdRoot(mytoolcmd.NewFactory())
     root.DisableAutoGenTag = true // skip "Auto generated..." footer
 
     const out = "docs/reference" // fixed: freshDir deletes it

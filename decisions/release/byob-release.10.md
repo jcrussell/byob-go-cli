@@ -24,8 +24,11 @@ stdlib is genuinely insufficient *and* the dep is pure-Go
 - **Blessed exceptions**, each with its own decision:
   `spf13/cobra` (subcommand trees, byob-command-shape),
   `google/go-cmp` (test diffs, byob-testing.2), `modernc.org/sqlite`
-  (byob-release.8), and goreleaser (build-time only,
-  byob-release.4).
+  (byob-release.8), `charm.land/huh` (prompts, byob-prompter.2),
+  `bubbles/spinner` and `schollz/progressbar` (byob-progress.3),
+  `golang.org/x/sync/errgroup` (byob-lifecycle.3),
+  `zalando/go-keyring` (byob-security.4), and goreleaser (build-time
+  only, byob-release.4).
 - **Vet a new dep:** could a small stdlib helper do it? Is it
   pure-Go (else stop)? Is it stdlib-first itself? Which decision
   justifies it?
@@ -39,50 +42,10 @@ prototype becomes the real thing.
 
 ## Design
 
-A worked example. The HTTP client (byob-http-client) is `net/http.Client`
-with a configured `Transport` — not `resty`, not `req`, not
-`gentleman`. The stdlib gives you:
-
-```go
-client := &http.Client{
-    Timeout: 30 * time.Second,
-    Transport: &http.Transport{
-        MaxIdleConns:        100,
-        IdleConnTimeout:     90 * time.Second,
-        TLSHandshakeTimeout: 10 * time.Second,
-    },
-}
-
-req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-if err != nil {
-    return fmt.Errorf("building request: %w", err)
-}
-req.Header.Set("User-Agent", userAgent)
-
-resp, err := client.Do(req)
-if err != nil {
-    return fmt.Errorf("requesting %s %s: %w", req.Method, req.URL, err)
-}
-defer resp.Body.Close()
-```
-
-That's the entire HTTP layer for a typical CLI. Wrappers add: a fluent
-builder, automatic retries (which you usually want explicit anyway),
-automatic JSON marshalling (one line of `json.NewEncoder`), and an
-API surface to learn. None of that meets the "stdlib genuinely
-insufficient" bar.
-
-Test for a proposed new dep:
-
-1. Could the stdlib do it in a small helper file? If yes, write the
-   helper.
-2. Is the dep pure-Go (byob-release.8)? If no, hard stop.
-3. Does the dep itself follow a similar stdlib-first discipline?
-   Transitive bloat compounds.
-4. Can you name the existing decision that justifies it — or do you
-   need to file a new decision capturing the rationale?
-
-If steps 1–4 all clear, add the dep and the corresponding decision
-bead in the same PR. A new dep without a decision is the shape that
-accretes into an unmaintainable `go.sum` over time.
+The HTTP layer is the worked example: `net/http` composed as
+byob-http-client.1 and byob-http-client.2 describe, not `resty`,
+`req` or `gentleman`. A wrapper adds a fluent builder, automatic
+retries (which you usually want explicit, byob-http-client.3), JSON
+marshalling (one line of `json.NewEncoder`) and an API to learn.
+None of it clears the "stdlib genuinely insufficient" bar.
 

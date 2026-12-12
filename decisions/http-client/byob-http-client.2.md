@@ -15,7 +15,7 @@ revisions:
     check: grep for io.ReadAll(io.LimitReader( on HTTP response bodies; each such site returns a truncated body as success and must read limit+1 and error on overflow
   - version: v0.5.0
     kind: extension
-    summary: A cap on the bytes read does not bound what a decoder allocates - for an image, read the header (image.DecodeConfig) and refuse a declared size above the largest legitimate one before decoding; copy a decompressed stream through a limit
+    summary: A cap on the bytes read does not bound what a decoder allocates - check image.DecodeConfig and refuse a declared size above the largest legitimate one before decoding; copy a decompressed stream through a limit
 ---
 
 ## Description
@@ -46,7 +46,6 @@ Idea:
   `io.ReadAll(io.LimitReader(r, max))`: it truncates with a nil
   error, so the body fails to parse far from the cause or gets
   cached as a good entry. Pick the ceiling per call site.
-
 - **Cap the decoded size too.** An image declares its dimensions in
   a header, and the decoder allocates that much before reading the
   data: a few kilobytes under your byte cap can claim gigabytes.

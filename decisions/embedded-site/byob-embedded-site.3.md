@@ -30,7 +30,7 @@ standard tools.
   shipped by `go:embed`.
 - **`node:test` + `node:assert`; jsdom and a JSON Schema validator
   are the only dev dependencies**, pinned by `package-lock.json` and
-  run by `make js`. The validator holds planted fixtures to the
+  run by `make test-js`. The validator holds planted fixtures to the
   schema. Node is a dev tool; `make build` and the CLI never need it.
 - **Test behaviour, not output.** Unit-test pure functions on small
   planted inputs. A page test boots under jsdom over a small
@@ -48,11 +48,10 @@ standard tools.
 - **Keep rendered things under a key, never a position.** When some
   items are drawn only on a condition, store each chart, panel or
   color under its name, and put that name on the element as a data
-  attribute so tests find it the same way. Downstream, four charts
-  were kept as `charts[0..3]`; when the third was not drawn, the
-  fourth was stored in its slot and another chart's lines were drawn
-  into it. Colors follow the same rule: by the item's identity, so
-  hiding one item recolors nothing.
+  attribute so tests find it the same way. Downstream, charts kept
+  as `charts[0..3]` shifted a slot when one wasn't drawn, and another
+  chart's lines were drawn into it. Colors follow the same rule: by
+  the item's identity, so hiding one item recolors nothing.
 - **Prove each test can fail** (byob-testing.7). A stub page missing
   the element the code fills (a `<tbody>`) passes on any bug.
 - **`textContent` by default.** Build DOM with `createElement` and

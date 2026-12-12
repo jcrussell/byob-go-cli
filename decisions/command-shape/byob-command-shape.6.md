@@ -28,8 +28,9 @@ Idea: declare flag relationships, and make every usage error exit 2.
   `MarkFlagsOneRequired` (at least one). They validate before
   `RunE`, word errors consistently, and hide conflicting flags from
   completion.
-- **Value checks stay in runFunc** (`--port` must be 1-65535),
-  wrapped with `cmdutil.FlagErrorf` so the runner exits 2, not 1.
+- **Value checks go in `Options.Validate`**
+  (byob-input-validation.5): `--port` must be 1-65535, returned as
+  `cmdutil.FlagErrorf` so the runner exits 2, not 1.
 - **Classify helper errors by message.** The group helpers and
   `MarkFlagRequired` bypass `SetFlagErrorFunc` and return plain
   errors, so byob-errors.1's runner exits 1 for them. Until cobra
@@ -63,8 +64,8 @@ Idea: declare flag relationships, and make every usage error exit 2.
   wrapper must turn the test red.
 
 Tradeoffs: rarer relationships ("A and B require C, but not D")
-still need runFunc checks; don't contort them into helper
-combinations.
+still need hand-written checks in `Validate`; don't contort them
+into helper combinations.
 
 ## Design
 
@@ -74,25 +75,30 @@ func NewCmdExport(f *Factory, runF func(context.Context, *Options) error) *cobra
     cmd := &cobra.Command{
         Use: "export",
         RunE: func(c *cobra.Command, args []string) error {
-            if opts.Port < 1 || opts.Port > 65535 {
-                return cmdutil.FlagErrorf("--port must be 1-65535, got %d", opts.Port)
-            }
             if runF != nil {
                 return runF(c.Context(), opts)
             }
             return exportRun(c.Context(), opts)
         },
     }
-    cmd.Flags().BoolVar(&opts.JSON, "json", false, "emit JSON")
-    cmd.Flags().BoolVar(&opts.YAML, "yaml", false, "emit YAML")
-    cmd.Flags().StringVar(&opts.Template, "template", "", "custom template")
+    cmd.Flags().BoolVar(&opts.Stdout, "stdout", false, "write to stdout")
+    cmd.Flags().StringVar(&opts.File, "file", "", "write one archive")
+    cmd.Flags().StringVar(&opts.Dir, "dir", "", "write a directory tree")
     cmd.Flags().IntVar(&opts.Port, "port", 8080, "listen port")
 
     // declarative flag relationships — validated before RunE
-    cmd.MarkFlagsMutuallyExclusive("json", "yaml", "template")
-    cmd.MarkFlagsOneRequired("json", "yaml", "template")
+    cmd.MarkFlagsMutuallyExclusive("stdout", "file", "dir")
+    cmd.MarkFlagsOneRequired("stdout", "file", "dir")
 
     return cmd
+}
+
+// Value checks: exportRun calls this first (byob-input-validation.5).
+func (o *Options) Validate() error {
+    if o.Port < 1 || o.Port > 65535 {
+        return cmdutil.FlagErrorf("--port must be 1-65535, got %d", o.Port)
+    }
+    return nil
 }
 
 // pkg/cmd/root/root.go — no typo exits 0.

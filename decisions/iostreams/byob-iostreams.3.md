@@ -22,7 +22,6 @@ removing a print would change the meaning of piped output, it goes to
 usually the pipe.
 
 Tradeoffs: authors must decide which stream each message belongs on.
-That decision is the point.
 
 ## Design
 

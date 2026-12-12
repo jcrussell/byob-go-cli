@@ -10,8 +10,8 @@ labels:
 revisions:
   - version: v0.5.0
     kind: correction
-    summary: The runF capture test pins the defaults the tool chose, once per command; a test that passes a flag and asserts the matching Options field tests pflag, not the command
-    check: find tests that call SetArgs with a flag and only assert the Options field that flag is bound to (for example "--force" then got.Force is true)
+    summary: One runF capture test per command pins the defaults the tool chose; a test that passes a flag and asserts the matching Options field tests pflag, not the command
+    check: find tests that call SetArgs with a flag and only assert the Options field that flag is bound to (for example "--draft" then got.Draft is true)
 ---
 
 ## Description
@@ -37,10 +37,8 @@ Idea: split every subcommand into three pieces.
 One capture test per command pins what the tool decided: the defaults
 a bare invocation hands `runF`, and anything `RunE` derives (an arg
 mapped to a field, a flag that changes another's default). Don't
-write one test per flag: "`--force` sets `opts.Force`" passes for as
-long as pflag works (byob-testing.3). Downstream, one command's six
-flag tests became one defaults test, and about two dozen such tests
-went in one cleanup.
+write one test per flag: "`--draft` sets `opts.Draft`" passes for as
+long as pflag works (byob-testing.3).
 
 Tradeoffs: three functions and an extra constructor parameter per
 command, and the run function can't be exported directly.
@@ -52,7 +50,7 @@ type Options struct {
     IO    *iostreams.IOStreams
     Store func(context.Context) (Store, error)
     Name  string
-    Force bool
+    Draft bool
 }
 
 func NewCmdCreate(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
@@ -66,7 +64,7 @@ func NewCmdCreate(f *Factory, runF func(context.Context, *Options) error) *cobra
             return createRun(c.Context(), opts)
         },
     }
-    cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "overwrite existing")
+    cmd.Flags().BoolVar(&opts.Draft, "draft", false, "create as a draft")
     return cmd
 }
 
@@ -83,12 +81,18 @@ cmd := NewCmdCreate(f, nil)
 var got *Options
 cmd := NewCmdCreate(f, func(_ context.Context, o *Options) error { got = o; return nil })
 cmd.SetArgs([]string{"myname"})
-err := cmd.Execute()
-
-require.NoError(t, err)
-require.Same(t, f.IOStreams, got.IO)
-require.Equal(t, "myname", got.Name) // RunE maps the arg
-require.False(t, got.Force)          // the default the tool chose
+if err := cmd.Execute(); err != nil {
+    t.Fatalf("Execute: %v", err)
+}
+if got.IO != f.IOStreams {
+    t.Errorf("IO = %p, want the Factory's %p", got.IO, f.IOStreams)
+}
+if got.Name != "myname" { // RunE maps the arg
+    t.Errorf("Name = %q, want %q", got.Name, "myname")
+}
+if got.Draft { // the default the tool chose
+    t.Error("Draft = true, want false")
+}
 ```
 
 With more than a few commands, move the capture into a shared generic

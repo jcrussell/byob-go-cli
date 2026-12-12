@@ -71,14 +71,15 @@ func (f *Fake) Now() time.Time { return f.T }
 // audit timestamps (created_at, updated_at) are left to the DB default.
 func (s *Store) CreateItem(ctx context.Context, name string, ttl time.Duration) error {
     expires := s.clock.Now().Add(ttl)
-    _, err := s.db.ExecContext(ctx,
-        `INSERT INTO items (name, expires_at) VALUES (?, ?)`, name, expires)
-    return err
+    return withTx(ctx, s.db, func(tx *sql.Tx) error { // byob-storage.4
+        _, err := tx.ExecContext(ctx,
+            `INSERT INTO items (name, expires_at) VALUES (?, ?)`, name, expires)
+        return err
+    })
 }
 ```
 
-`updated_at` semantics: if you want it to track modifications, either
-bump it explicitly on every `UPDATE` (`SET ..., updated_at = CURRENT_TIMESTAMP`)
-or add a trigger per backend. Don't try to share triggers across
-dialects — sqlite and postgres syntax differ and the gain is small.
+For `updated_at` to track modifications, bump it on every `UPDATE`
+(`SET ..., updated_at = CURRENT_TIMESTAMP`) or add a trigger per
+backend. Don't share triggers across dialects: the syntax differs.
 

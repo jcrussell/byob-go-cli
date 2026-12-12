@@ -1,6 +1,6 @@
 ---
 id: byob-storage.4
-title: withTx(ctx, fn) helper with explicit commit/rollback branching
+title: withTx(ctx, db, fn) helper with explicit commit/rollback and one busy-retry policy
 type: byob
 priority: 2
 status: open
@@ -33,14 +33,15 @@ semantics:
 - **No nesting.** Compose writes by passing `*sql.Tx` down. A nested
   `withTx` takes a second pooled connection and loses atomicity.
 - **One busy policy, in the helper.** On sqlite, CLI processes
-  contend for one write lock and `busy_timeout` covers short waits
-  only. Retry the `BEGIN IMMEDIATE` with backoff up to a budget
+  contend for one write lock. `_txlock=immediate` (byob-storage.1)
+  makes `BEGIN` take it, and `busy_timeout` covers short waits
+  there. Past that, retry the `BEGIN` with backoff up to a budget
   (byob-http-client.3's cancellable sleep), never the body, which
-  may have side effects. Living in `withTx`, it covers every write.
-  Downstream, a CLI that retried only its commit paths threw away
-  computes that ran beside a long ingest. When the budget runs out,
-  hint that another process holds the database (byob-errors.2), not
-  a bare `SQLITE_BUSY`.
+  may have side effects. Every write goes through `withTx`, so the
+  policy covers them all: a CLI that retried only its commit paths
+  threw away computes that ran beside a long ingest. When the budget
+  runs out, hint that another process holds the database
+  (byob-errors.2), not a bare `SQLITE_BUSY`.
 - **Open is a write too.** Stamping a schema generation, switching to
   WAL and migrating take the lock. A second process opening a file
   still being created waits under the same policy and must not call
@@ -54,7 +55,7 @@ boundary visible.
 ## Design
 
 ```go
-// internal/storage/sqlite/tx.go  (postgres/tx.go is the same shape)
+// internal/store/sqlite/tx.go  (postgres/tx.go is the same shape)
 
 func withTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error) {
     tx, err := beginWithRetry(ctx, db) // the only place busy is retried
@@ -103,6 +104,13 @@ func beginWithRetry(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
         case <-t.C:
         }
     }
+}
+
+// isBusy reports SQLITE_BUSY, extended codes included.
+// sqlite3 is "modernc.org/sqlite/lib".
+func isBusy(err error) bool {
+    e, ok := errors.AsType[*sqlite.Error](err)
+    return ok && e.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 ```
 

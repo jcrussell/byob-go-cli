@@ -12,7 +12,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A panic in a worker goroutine kills the process, and a recover on the waiting goroutine never sees it; recover inside each worker, keep the first panic with the worker's stack, start no further work, and re-panic on the goroutine that waits
+    summary: A worker goroutine's panic kills the process and a recover on the waiting goroutine never sees it; recover inside each worker, keep the first panic with its stack, start no further work, re-panic on the waiter
 ---
 
 ## Description
@@ -33,8 +33,6 @@ goroutines return. It is byob's implementation of the
 A panic in a worker is not an error, and errgroup does not turn it
 into one: it kills the process. `recover` only sees a panic on its
 own goroutine, so a guard around the whole fan-out never fires.
-Downstream, the per-item guard around a parallel loop could never
-fire: the work ran on worker goroutines that had no recover.
 
 - **Recover inside each worker.** Keep the first panic with the
   worker's stack (`debug.Stack()` at the recover; the waiter's stack

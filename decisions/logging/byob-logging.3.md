@@ -41,11 +41,8 @@ root.PersistentFlags().CountVarP(&verbose, "verbose", "v",
 root.PersistentFlags().StringVar(&logLevel, "log-level", "",
     "explicit log level (warn|info|debug); overrides -v")
 
-// In PersistentPreRunE.
-// Note: cobra's CountVarP starts at 0 and has no way to express
-// "explicit -v0", so verbose == 0 and "no -v passed" are the same
-// state. That means env-var MYTOOL_LOG wins when no -v/-vv flag is
-// present — which is the intended precedence.
+// In PersistentPreRunE. verbose == 0 means no -v was passed, so
+// MYTOOL_LOG applies.
 lvl := slog.LevelWarn
 switch {
 case logLevel != "":
@@ -57,5 +54,6 @@ case verbose == 1:
 case os.Getenv("MYTOOL_LOG") != "":
     lvl = parseLevel(os.Getenv("MYTOOL_LOG"))
 }
+f.LogLevel.Set(lvl) // the LevelVar f.Logger's handler reads (byob-logging.1)
 ```
 

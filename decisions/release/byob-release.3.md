@@ -29,7 +29,8 @@ Idea: the Makefile owns every dev entrypoint.
   goreleaser on the tag stamps `1.0.0`. What holds is that every
   binary stamps its own provenance via ldflags on
   `internal/<bin>cmd/build`.
-- **The cross-compile matrix is goreleaser's**, not the Makefile's.
+- **The cross-compile matrix is goreleaser's** (byob-release.4),
+  not the Makefile's.
 
 Tradeoffs: Makefile syntax is finicky (tabs, recursive expansion,
 `.PHONY`), but every Go developer already types `make`;
@@ -75,8 +76,4 @@ release:
 snapshot:
 	goreleaser build --snapshot --clean
 ```
-
-Cross-compile matrix does **not** live in the Makefile — that's
-goreleaser's job (byob-release.4). The Makefile orchestrates; goreleaser
-does the matrix.
 

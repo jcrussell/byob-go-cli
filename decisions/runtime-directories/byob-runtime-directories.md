@@ -10,5 +10,5 @@ labels:
 
 ## Description
 
-Per-OS directories for cache, state, and data (config is covered in byob-config), plus the atomic-write discipline that keeps them consistent under concurrent invocations.
+Per-OS directories for config, cache and state (byob-config covers config discovery), plus the atomic-write discipline that keeps them consistent under concurrent invocations.
 

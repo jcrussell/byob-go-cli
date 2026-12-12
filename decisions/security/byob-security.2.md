@@ -62,9 +62,9 @@ backlog; after that it's quiet. Adds ~10s to CI.
 ## Design
 
 ```yaml
-# .github/workflows/ci.yml — added as a job alongside the existing
-# drift-check job. Actions pinned by SHA (byob-security.5); the
-# trailing comment is the human-readable tag.
+# .github/workflows/checks.yml: one more job (byob-release.11).
+# Actions pinned by SHA (byob-security.5); the trailing comment is
+# the human-readable tag.
   vuln:
     runs-on: ubuntu-latest
     steps:

@@ -51,17 +51,18 @@ docs/
 Generation step (wired into `make docs` and the release workflow):
 
 ```go
-// internal/gendocs/main.go
+// tools/gendocs/main.go
 package main
 
 import (
     "log"
     "github.com/spf13/cobra/doc"
+    "mytool/internal/mytoolcmd"
     "mytool/pkg/cmd/root"
 )
 
 func main() {
-    root := root.NewCmdRoot(factory.New())
+    root := root.NewCmdRoot(mytoolcmd.NewFactory())
     // Empty the directory first (byob-output.3's freshDir), or pages
     // for removed commands survive.
     if err := freshDir("docs/reference"); err != nil {
@@ -75,10 +76,8 @@ func main() {
 
 ```make
 docs:
-	go run ./internal/gendocs
+	go run ./tools/gendocs
 ```
 
-Rendering integration depends on the docs site (MkDocs, Hugo, etc.) —
-the generated Markdown lives under `docs/reference/` and is included
-verbatim.
+A docs site (MkDocs, Hugo) includes `docs/reference/` verbatim.
 

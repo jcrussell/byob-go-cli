@@ -17,15 +17,15 @@ revisions:
     summary: Cover every commit type - add a perf group and exclude ci, refactor, style and build so they don't land in Other
   - version: v0.5.0
     kind: extension
-    summary: Use Conventional Commits; mark a breaking change with ! in the subject of the commit that makes it, with old -> new in the subject and what to do in the body; the notes' Breaking changes group is the only record of what a release breaks, with no separate upgrade page; breaking is judged against the last tag, and before tagging, unmarked commits touching config, schema or flag files are read by hand
+    summary: Use Conventional Commits; a breaking change gets ! and old -> new in the subject of the commit that makes it; the Breaking changes group replaces any upgrade page; judge breaking against the last tag and read unmarked config, schema and flag commits before tagging
   - version: v0.5.0
     kind: correction
     summary: An exclude with an optional bang ('^refactor(\([^)]+\))?!?:') drops a breaking commit of that type from the notes entirely; excludes take the optional scope but no bang
-    check: in .goreleaser.yml changelog.filters.exclude, find entries containing '!?'; run git log --format=%s <last-tag>..HEAD and look for docs!/test!/chore!/ci!/refactor!/style!/build! subjects missing from the notes
+    check: in .goreleaser.yml, grep the changelog.filters.exclude entries for '!?' (group regexps keep theirs)
   - version: v0.5.0
     kind: correction
-    summary: 'changelog.use: github looks up each commit''s author through the GitHub API and stalls in rate-limit sleeps on a release with hundreds of commits; use git, which reads the same subjects from local history'
-    check: 'in .goreleaser.yml, find changelog.use: github'
+    summary: 'changelog.use: github calls the GitHub API for each commit''s author and stalls in rate-limit sleeps on a release with hundreds of commits; use git, which reads local history'
+    check: 'in .goreleaser.yml, grep the changelog block for use: github'
 ---
 
 ## Description
@@ -47,9 +47,8 @@ notes come from the subjects.
   linter.
 - **Read local git, not the GitHub API.** `changelog.use: git`.
   `github` asks the API for each commit's author, and a release with
-  hundreds of commits sits in rate-limit sleeps; only the `@login` is
-  lost. This step runs only on a real tag (see "Verify offline"), so
-  it must not depend on a rate-limited service.
+  hundreds of commits sits in rate-limit sleeps. With `git` only the
+  `@login` is lost.
 - **Excludes allow a scope but never a bang.** `'^test:'` misses
   `test(export):`; use `'^test(\([^)]+\))?:'`. Use `[^)]+`, not `.+`
   (runs past the paren) or `[[:word:]]+` (drops scopes like
@@ -68,23 +67,20 @@ notes come from the subjects.
   changelog pipe and `goreleaser check` only validates YAML. Run the
   regexes over `git log --format=%s <last-tag>..HEAD` and count what
   lands where.
-- **Mark breaking changes in the commit that makes them.** Published
-  history can't be re-marked. A commit that renames or removes a
-  config key, JSON field, flag or exit code, changes a default, or
-  makes users rebuild or recompute gets `!` in its subject. The
-  notes show subjects only, so the subject itself says old → new
-  ("rename region to tags"); the body, one click away through the
-  linked hash, says what the user does. goreleaser matches subjects
-  only, so a `BREAKING CHANGE:`
-  footer without the `!` is invisible to it. Downstream, a changed
-  default shipped under "Bug fixes".
+- **Mark breaking changes in the commit that makes them**;
+  published history can't be re-marked. A commit that renames or
+  removes a config key, JSON field, flag or exit code, changes a
+  default, or makes users rebuild or recompute gets `!` in its
+  subject. The notes show subjects only, so the subject says old →
+  new ("rename region to tags") and the body, one click away through
+  the linked hash, says what the user does. goreleaser never reads a
+  `BREAKING CHANGE:` footer: without the `!`, a changed default
+  ships under "Bug fixes".
 - **The Breaking changes group is the only record of what a release
-  breaks.** Keep no upgrade page beside it. A hand-written one is a
-  second record: downstream it missed a flag removed in a plain
-  `refactor:` commit, carried a false statement, and was deleted
-  after its third repair in three weeks. A change that needs several
-  ordered steps puts them in the commit body; curate the release body
-  once if the release needs a narrative.
+  breaks.** Keep no upgrade page beside it: a hand-written second
+  record misses what a plain `refactor:` commit removed and goes
+  stale. A change that needs several ordered steps puts them in the
+  commit body.
 - **One breaking commit per user-facing change.** When a cleanup
   removes several things users can see, land the removals in one `!`
   commit whose subject lists them, so they show once under Breaking
@@ -105,7 +101,7 @@ particular CHANGELOG format.
 ## Design
 
 ```yaml
-# .goreleaser.yaml
+# .goreleaser.yml
 changelog:
   use: git                # local history; "github" calls the API per commit
   sort: asc
@@ -172,8 +168,4 @@ git log --format='%h %s' "$last_tag"..HEAD | grep -E '^[0-9a-f]+ \w+(\([^)]+\))?
 git log --format='%h %s' "$last_tag"..HEAD -- internal/config schema \
     internal/*cmd | grep -Ev '^[0-9a-f]+ \w+(\([^)]+\))?!:'
 ```
-
-No `CHANGELOG.md` in the repo root — if a release archive contains
-one (goreleaser emits it), that's fine; it's a build artifact, not
-source.
 

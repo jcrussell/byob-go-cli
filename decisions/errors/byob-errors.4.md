@@ -112,7 +112,8 @@ func classifyUsageError(err error) error {
 // main.go: cmdutil.Run (byob-errors.1) passes ExecuteContext's error
 // through classifyUsageError before its switch.
 func main() {
-    root := pkgcmd.NewCmdRoot(factory.New())
+    // ctx is the root ctx from signal.NotifyContext (byob-lifecycle.2).
+    root := pkgcmd.NewCmdRoot(mytoolcmd.NewFactory())
     os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))
 }
 ```

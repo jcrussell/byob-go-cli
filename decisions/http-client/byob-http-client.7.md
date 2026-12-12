@@ -13,9 +13,9 @@ labels:
 
 Problem: "if fewer than N rows came back, that was the last page"
 silently drops data, because servers clamp every response to their
-own page cap whatever you request. Downstream, a 2000-row cap
-answering a 5000-row request stopped the loop after page one and
-dropped 3780 of 5780 rows with no error.
+own page cap whatever you request. A 2000-row cap answering a
+5000-row request stops the loop after page one and drops the rest
+with no error.
 
 Idea: loop on the server's explicit continuation signal (a flag like
 `exceededTransferLimit`, a cursor token, `Link: rel="next"`). Never
@@ -69,8 +69,7 @@ that omit the signal.
 Tradeoffs: parsing the signal is per-API work. The repeat rule needs
 stable row IDs; IDs synthesized from the offset always look new, and
 only the page cap catches the loop. Failing closed refuses some
-complete results from odd servers until someone looks, which keeps
-the stored data where a false success would destroy it.
+complete results from odd servers until someone looks.
 
 ## Design
 

@@ -73,14 +73,14 @@ commands never see a code.
   before the root ctx. byob-lifecycle.1 makes a cancelled run's error
   trustworthy.
 
-Tradeoffs: one more tiny package (`cmdutil/errors.go`), and
-`os.Exit` appears only in `main()`. `FlagErrorf`'s whole value is
-its type; without a type-aware runner, use plain `fmt.Errorf`.
+Tradeoffs: one more tiny file (`pkg/cmdutil/errors.go`), and
+`os.Exit` appears only in `main()`. Without this runner
+`FlagErrorf` buys nothing; use plain `fmt.Errorf`.
 
 ## Design
 
 ```go
-// cmdutil/errors.go
+// pkg/cmdutil/errors.go
 type FlagError struct{ Err error }
 func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
@@ -99,9 +99,9 @@ type ExitCodeError struct{ Code int }
 
 func (e *ExitCodeError) Error() string { return fmt.Sprintf("exit %d", e.Code) }
 
-// Inside a runFunc:
-//   if opts.Port < 1 || opts.Port > 65535 {
-//       return cmdutil.FlagErrorf("--port must be 1-65535, got %d", opts.Port)
+// Inside Options.Validate (byob-input-validation.5):
+//   if o.Port < 1 || o.Port > 65535 {
+//       return cmdutil.FlagErrorf("--port must be 1-65535, got %d", o.Port)
 //   }
 
 const (
@@ -110,6 +110,7 @@ const (
 )
 
 // Run uses Policy A. ctx is the root ctx from signal.NotifyContext.
+// Policy B drops the ctx.Err() block and returns 0 for ErrCancel.
 func Run(ctx context.Context, root *cobra.Command, args []string) int {
     root.SetArgs(args)
     err := classifyUsageError(root.ExecuteContext(ctx)) // byob-errors.4
@@ -119,8 +120,8 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
     if ctx.Err() != nil {
         // The user interrupted. Print a raced real failure, but let
         // cancellation decide the code.
-        if !onlyCancel(err) && !errors.Is(err, ErrSilent) &&
-            !errors.As(err, new(*ExitCodeError)) {
+        _, coded := errors.AsType[*ExitCodeError](err)
+        if !onlyCancel(err) && !errors.Is(err, ErrSilent) && !coded {
             fmt.Fprintln(os.Stderr, "error:", err)
             printHint(err)
         }
@@ -134,7 +135,8 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         return 1
     case errors.Is(err, ErrNoResults):
         return exitNoResults // the command already said what it found
-    case errors.As(err, new(*FlagError)):
+    }
+    if _, ok := errors.AsType[*FlagError](err); ok {
         fmt.Fprintln(os.Stderr, err)
         printHint(err)
         return 2

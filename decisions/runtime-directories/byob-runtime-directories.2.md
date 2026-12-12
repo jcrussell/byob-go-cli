@@ -33,7 +33,7 @@ type Factory struct {
     // ...other lazy fields
 }
 
-func New() *Factory {
+func NewFactory() *Factory {
     return &Factory{
         // ...
         Paths: sync.OnceValues(func() (*paths.Paths, error) {
@@ -46,7 +46,7 @@ func New() *Factory {
 p, err := f.Paths()
 if err != nil { return err }
 if err := paths.EnsureDir(p.Cache); err != nil { return err }
-f := filepath.Join(p.Cache, "latest.json")
+latest := filepath.Join(p.Cache, "latest.json")
 ```
 
 Tests:

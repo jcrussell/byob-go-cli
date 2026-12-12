@@ -40,7 +40,7 @@ func (p *live) Confirm(ctx context.Context, msg string, def bool) (bool, error) 
 yes, err := f.Prompter.Confirm(ctx, "Delete all?", false)
 switch {
 case errors.Is(err, prompt.ErrNotTTY):
-    return fmt.Errorf("not a TTY; pass --yes to confirm non-interactively")
+    return cmdutil.FlagErrorf("not a TTY; pass --yes to confirm non-interactively")
 case err != nil:
     return err
 case !yes:

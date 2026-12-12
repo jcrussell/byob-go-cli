@@ -50,6 +50,7 @@ func System() *IOStreams {
         stdinIsTTY:  isatty.IsTerminal(os.Stdin.Fd()),
         stdoutIsTTY: isatty.IsTerminal(os.Stdout.Fd()),
         stderrIsTTY: isatty.IsTerminal(os.Stderr.Fd()),
+        colorScheme: NewColorScheme(isatty.IsTerminal(os.Stdout.Fd())), // byob-iostreams.2
     }
 }
 ```

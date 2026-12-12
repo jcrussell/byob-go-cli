@@ -14,8 +14,8 @@ revisions:
     check: 'in release workflows, find goreleaser/goreleaser-action steps whose version: is latest, ~> or another range; pin an exact goreleaser version'
   - version: v0.5.0
     kind: correction
-    summary: The tag workflow published without running any check - a checks job calls the reusable checks workflow and the publish job needs it, so a tag on a red commit never publishes
-    check: 'in release.yml, look for a publish job (goreleaser) whose needs: lists no job that calls the CI checks (checks.yml, ci.yml) or runs the same make ci; also for a tag-gated publish job in ci.yml with no needs: on the test jobs; either way a tag on a red commit publishes'
+    summary: The tag workflow published without running any check - a checks job calls checks.yml and the goreleaser job needs it, so a tag on a red commit never publishes
+    check: 'in the workflow that runs goreleaser on a tag (release.yml, or a tag-gated job in ci.yml), check that needs: on the publishing job lists a job running the PR checks (uses: checks.yml, or the same make ci); if it does not, a tag on a red commit publishes'
 ---
 
 ## Description
@@ -29,8 +29,9 @@ clean checkout.
 
 - **Checkout with `fetch-depth: 0`**, since goreleaser needs full
   history.
-- **`setup-go` with `go-version-file: go.mod`**, so the release uses
-  the toolchain the tagged module declares.
+- **`setup-go` with `go-version-file: go.mod`**, so the release
+  builds with the `toolchain` line the tagged module pins
+  (byob-security.2).
 - **Pin goreleaser to an exact `version:`.** `latest` or `~> v2`
   rebuilds an old tag with whatever shipped since.
 - **Pin all three actions by commit SHA** (byob-security.5), the same
@@ -39,10 +40,11 @@ clean checkout.
   `HOMEBREW_TAP_TOKEN`.
 - **Run every CI check first.** A `checks` job calls `checks.yml`,
   the reusable workflow every PR runs (byob-release.11), and the
-  publish job `needs:` it, so a tag on a red commit never publishes.
-  A called workflow's jobs get at most what the calling job grants,
-  so `checks` grants what `checks.yml`'s jobs request and no more;
-  only the publish job gets write scopes (byob-security.5).
+  `goreleaser` job `needs:` it, so a tag on a red commit never
+  publishes. A called workflow's jobs get at most what the calling
+  job grants, so `checks` grants what `checks.yml`'s jobs request
+  and no more; only `goreleaser` gets write scopes
+  (byob-security.5).
 - **Upload project-specific assets in separate steps** after
   goreleaser, to the same release. Don't make goreleaser manage them.
 
@@ -83,8 +85,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Byob-only: publish the decision/memory export as a release asset.
-      # Projects that aren't byob-shaped can delete this step.
+      # A project-specific asset, in its own step (here byob's own
+      # decision export). Delete it if you have none.
       - name: upload byob issues.jsonl
         run: make export && gh release upload ${{ github.ref_name }} .beads/issues.jsonl
         env:

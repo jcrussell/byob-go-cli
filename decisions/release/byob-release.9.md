@@ -19,8 +19,8 @@ lands.
 Idea: the lint config (byob-release.7) and `make lint`
 (byob-release.3) land in the first commit with the cobra scaffold,
 or, in a brown-field adoption, in the first commit after importing
-the byob beads and before any task bead. CI runs `make lint`
-beside `make test` and breaks on findings.
+the byob beads and before any task bead. CI runs it beside `make
+test` through `make ci` (byob-release.11) and breaks on findings.
 
 - **Run `make lint` before every commit** with `make test`
   (byob-testing.4). If the gate and the commit share one shell
@@ -41,30 +41,20 @@ findings are ignored.
 
 ## Design
 
-Wire `make lint` into CI alongside `make test`:
-
 ```yaml
-# .github/workflows/ci.yml — relevant steps.
-- name: Test
-  run: make test
-- name: Lint
-  run: make lint
+# .github/workflows/checks.yml, test job (byob-release.11)
+- run: make ci   # test + lint (byob-release.3)
 ```
 
-For a brown-field adoption with an existing codebase, the only honest
-sequencing is:
+Brown-field sequencing:
 
 1. Land `.golangci.yml` and `make lint`.
-2. In the *same* commit (or the immediately following one), fix or
-   carefully `//nolint` every finding from the first run. Each
-   `//nolint` carries a comment naming why the finding is the wrong
-   call for that line. None of: "TODO clean this up later."
+2. In the same commit or the next, fix every finding from the first
+   run, or `//nolint` it with a comment naming why the finding is
+   wrong for that line. No "TODO clean this up later".
 3. Land CI enforcement.
 
-If step 2 produces a diff that's too large to land at once, the lint
-floor is the wrong shape for the codebase as it stands — narrow it
-(drop a linter, add an exclusion in `.golangci.yml`) until step 2 fits
-in one PR. A change that splits into "land the config, land the
-cleanup" with weeks in between is exactly the deferred-cleanup failure
-mode this decision exists to prevent.
+If step 2 is too large for one PR, narrow the floor (drop a linter,
+add an exclusion in `.golangci.yml`) until it fits. Never split into
+"land the config" and "land the cleanup" weeks apart.
 

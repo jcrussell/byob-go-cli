@@ -52,7 +52,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with: { go-version-file: go.mod }
-      - run: go test ./...
+      # ...install golangci-lint at its pin (byob-release.7)
+      - run: make ci
 ```
 
 Publishing lives in `release.yml` (byob-release.5), whose publish

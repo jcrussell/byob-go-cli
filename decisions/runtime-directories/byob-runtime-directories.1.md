@@ -1,6 +1,6 @@
 ---
 id: byob-runtime-directories.1
-title: 'Four-directory model: config / cache / state / data'
+title: 'Three-directory model: config / cache / state'
 type: byob
 priority: 2
 status: open
@@ -127,12 +127,9 @@ func stateDir() (string, error) {
     return filepath.Join(home, ".local", "state"), nil
 }
 
-// First-use mkdir lives in the helper that writes to the dir,
-// not in Resolve(). Keeps --version free of filesystem writes.
-// Callers that are about to write call EnsureDir(p) first — e.g.
-// a command that persists auth state runs
-// `paths.EnsureDir(p.State)` then `atomicfile.Write(...)`
-// (byob-runtime-directories.3).
+// Resolve creates nothing, so --version writes nothing. A caller
+// about to write runs paths.EnsureDir(p.State), then
+// atomicfile.Write(...) (byob-runtime-directories.3).
 func EnsureDir(p string) error { return os.MkdirAll(p, 0o755) }
 ```
 

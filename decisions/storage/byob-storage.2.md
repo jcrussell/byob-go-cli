@@ -41,8 +41,10 @@ type DB struct {
     DSN    string `toml:"dsn"`    // driver-specific
 }
 
-// internal/storage/open.go
-type Store interface { /* ... consumer-narrow methods ... */ }
+// internal/store/open.go
+// Store is what every backend implements (byob-storage.6); commands
+// declare their own narrow views of it (byob-interfaces.1).
+type Store interface { /* ... */ }
 
 func Open(ctx context.Context, cfg config.DB) (Store, error) {
     switch cfg.Driver {

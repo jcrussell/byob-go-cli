@@ -98,10 +98,9 @@ type BuildInfo struct {
     VCSKnown bool // any vcs.* setting present; false under -buildvcs=false
 }
 
-// Info returns the version/commit/date resolved from either ldflags
-// (authoritative) or debug.ReadBuildInfo() (fallback for go install /
-// go run). Safe for concurrent calls. sync.OnceValue (single-return —
-// the closure never errors) so the BuildInfo scan runs at most once.
+// Info resolves version, commit and date from ldflags first, then
+// debug.ReadBuildInfo (go install / go run). The scan runs once and
+// concurrent calls are safe.
 var Info = sync.OnceValue(func() BuildInfo {
     bi := BuildInfo{Version: Version, Commit: Commit, Date: Date}
     if info, ok := debug.ReadBuildInfo(); ok {
@@ -135,9 +134,9 @@ func fromSettings(bi BuildInfo, settings []debug.BuildSetting) BuildInfo {
     return bi
 }
 
-// String renders the --version line. The marker goes on after the
-// hash is shortened, so truncation can never cut it off.
-func (bi BuildInfo) String() string {
+// ShortCommit is the display form of the commit. The marker goes on
+// after the hash is shortened, so truncation can never cut it off.
+func (bi BuildInfo) ShortCommit() string {
     c := bi.Commit
     if len(c) > 12 { c = c[:12] }
     switch {
@@ -146,17 +145,17 @@ func (bi BuildInfo) String() string {
     case !bi.VCSKnown && bi.Commit != CommitNone:
         c += "+unknown"
     }
-    return fmt.Sprintf("%s (%s) built %s", bi.Version, c, bi.Date)
+    return c
+}
+
+// String renders the --version line.
+func (bi BuildInfo) String() string {
+    return fmt.Sprintf("%s (%s) built %s", bi.Version, bi.ShortCommit(), bi.Date)
 }
 ```
 
-Callers read `info := build.Info()` and use `info.String()` for
-display, or `info.Version`, `info.Commit`, `info.Modified` directly —
-no destructure helper needed.
-
-Makefile exports `LDFLAGS` once and both `build` and `release`
-targets consume it; `.goreleaser.yml` uses `{{ .Env.LDFLAGS }}` or
-its own template to produce the same `-X` entries. No init() in this
-package — keep `go test -run -short` hermetic and avoid ordering
-surprises.
+Callers read `build.Info()` and display through `info.String()` and
+`info.ShortCommit()`, never the raw `Commit`. The Makefile's `LDFLAGS` (byob-release.3) and
+`.goreleaser.yml`'s template (byob-release.4) write the same three
+`-X` keys. No `init()` in this package.
 

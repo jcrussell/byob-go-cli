@@ -19,8 +19,8 @@ missed edge case is fatal.
 
 Idea: **never pass a shell to `exec.Command`.** Invoke the binary
 directly with a fixed argv: in
-`exec.CommandContext(ctx, "grep", pattern, "log.txt")`, `pattern` is
-one argument, metacharacters and all. Environment goes through
+`exec.CommandContext(ctx, "grep", "--", pattern, "log.txt")`,
+`pattern` is one argument, metacharacters and all. Environment goes through
 `cmd.Env`; pipelines connect `cmd1.Stdout` to `cmd2.Stdin`, never
 `sh -c "a | b"`.
 

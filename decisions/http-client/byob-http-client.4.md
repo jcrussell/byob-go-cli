@@ -33,12 +33,11 @@ Idea:
   requests with an atomic.
 - **Script each way the real upstream misbehaves as a handler**:
   ignored offsets that repeat page one, rows capped below the page
-  size, bodies cut mid-response, stalls. Downstream, one CLI fixed
-  pagination about a dozen times in five months against live
-  servers. Keep them as few-line handlers in a shared helper and
-  assert what the client does: refuse a repeated page while the
-  server says more rows remain (byob-http-client.7), split an
-  oversized request, time out and retry.
+  size, bodies cut mid-response, stalls. Keep them as few-line
+  handlers in a shared helper and assert what the client does:
+  refuse a repeated page while the server says more rows remain
+  (byob-http-client.7), split an oversized request, time out and
+  retry.
 - **Never compare client output to a recorded live response.** That
   pins one day's data, not a mechanism (byob-testing.8).
 

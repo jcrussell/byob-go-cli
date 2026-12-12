@@ -49,8 +49,7 @@ Cache → UserAgent → Retry → Logging → transport
   `writeCache`; a bare `io.LimitReader` caches a truncated body as
   valid. Cache writes are best-effort and never fail the request.
 - **Ship `mytool cache prune`**, since nothing evicts and the
-  directory only grows (one downstream hit 8.4 GiB across under two
-  thousand entries). Three sweeps:
+  directory only grows. Three sweeps:
   - **age** (`--max-age`), where an entry's age is the newer of its
     two mtimes, because a 304 rewrites only meta;
   - **size** (`--max-size`), evicting whole entries oldest-first;

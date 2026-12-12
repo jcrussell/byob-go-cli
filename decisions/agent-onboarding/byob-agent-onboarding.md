@@ -15,25 +15,25 @@ revisions:
 
 ## Description
 
-You are working inside a forked copy of **byob-go-cli**, a personal
-template for Go CLI tools. Its beads database holds the template's
-architectural decisions alongside this project's own tasks.
+This project's beads database holds **byob-go-cli**'s architectural
+decisions for Go CLI tools alongside the project's own tasks. Read
+the decision before you build the thing it covers.
 
 ## Design
 
 ### What's in the workspace
 
-- **byob library beads** (`bd list --type=byob`): every decision the
-  template ships, under a custom `byob` type, as parentless category
+- **byob library beads** (`bd list --type=byob`): every decision
+  byob ships, under a custom `byob` type, as parentless category
   roots with child decisions. They are design references, not work.
   Never `bd update --claim` or `bd close` a `byob-*` bead, however
   "done" it looks: closed beads drop out of default listings, which
   hides that decision from every future session. The only beads you
   close are your project's own.
-- **Memories** (`bd memories`): one-paragraph tips ("never bare
-  time.Sleep on a cancellable path", "wrap errors with %w").
-  `bd prime` injects them, so they should already be in your
-  context.
+- **Memories** (`bd memories`, or `bd memories <keyword>` to
+  search): one-paragraph tips ("never bare time.Sleep on a
+  cancellable path", "wrap errors with %w"). `bd prime` injects
+  them, so they should already be in your context.
 - **Task beads** (`bd ready --exclude-type=byob`,
   `bd list --type=task`): this tool's actual work. Claim, implement
   and close these.
@@ -41,10 +41,12 @@ architectural decisions alongside this project's own tasks.
 ### How to work
 
 1. Each session starts with `bd prime`: workflow context plus
-   memories.
+   memories. It runs automatically at session start; run it again to
+   re-inject them.
 2. Find ready work with `bd ready --exclude-type=byob` and claim it
    with `bd update <id> --claim`. Without the filter, byob beads
-   flood the ready list.
+   flood the ready list. Add a task with
+   `bd create "<title>" -t task`.
 3. Before implementing, consult the relevant byob beads:
      - `bd list --type=byob --no-parent` for the category roots
      - `bd list --type=byob -l errors` (or any category label) by
@@ -54,19 +56,7 @@ architectural decisions alongside this project's own tasks.
 5. `bd close <task-id>` and move to the next ready task.
 6. If the decisions don't answer an architectural question, add a
    decision bead for this tool, or, if the insight is generally
-   reusable, surface it so the template can be updated.
-
-### Key commands
-
-- `bd list --type=byob --no-parent`: browse the category roots
-- `bd list --type=byob -l errors`: drill into one category
-- `bd memories`: list the tips
-- `bd memories error`: search memories by keyword
-- `bd show <id>`: full bead contents
-- `bd ready --exclude-type=byob`: tasks ready to work on
-- `bd create "<title>" -t task`: add a task
-- `bd prime`: re-inject workflow context (runs automatically at
-  session start)
+   reusable, surface it so byob can be updated.
 
 ### Hazards that have cost real work
 
@@ -95,18 +85,19 @@ architectural decisions alongside this project's own tasks.
 
 ### Philosophy
 
-- byob beads are preferences, not requirements: the template's
-  default answers to "how should this be structured?", applied in
-  new code you write. Don't build anything (tests, lints, CI gates,
+- byob beads are preferences, not requirements: byob's default
+  answers to "how should this be structured?", applied in
+  new code you write. Beyond the tests and lints a decision itself
+  prescribes, don't build anything (tests, lints, CI gates,
   pre-commit hooks, runtime asserts, vet checkers) that *fails* when
   a byob decision is violated; the gap between idiom and invariant
   is the point. Existing code that diverges may or may not be a bug;
   assess it case by case rather than migrating by reflex.
-- The template is opinionated about cobra, pure Go
+- byob is opinionated about cobra, pure Go
   (`CGO_ENABLED=0`), and the gh-CLI lineage of factory, command and
   IO idioms. Don't fight those.
 - Tasks are what's unique to this project; byob beads are what's
-  shared across every project built from the template.
+  shared across every project that installs byob.
 
 `CREDITS.md` gives the upstream lineage (gh CLI, Go stdlib, Effective
 Go, cobra) for the provenance of these ideas.

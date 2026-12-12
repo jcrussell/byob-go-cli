@@ -20,16 +20,16 @@ exercise one, and mockery/counterfeiter push tests toward asserting
 call sequences (byob-testing.3).
 
 Idea: keep the wide interface and make its fake cheap. One shared
-fake in a sibling test package (`internal/storage/storagetest/`) is a
+fake in a sibling test package (`internal/store/storetest/`) is a
 struct with one exported func field per method. Each method delegates
 to its field if set, else returns zero-value success. Tests set only
 the fields they need.
 
 - **Get-one lookups default to not-found**
-  (`nil, storage.ErrNotFound`), not `(nil, nil)`, which hands batched
+  (`nil, store.ErrNotFound`), not `(nil, nil)`, which hands batched
   fallbacks and not-found branches a nil pointer.
 - **Assert it implements the interface** with
-  `var _ storage.Store = (*FakeStore)(nil)` (the `blank-ident-assert`
+  `var _ store.Store = (*FakeStore)(nil)` (the `blank-ident-assert`
   memory). A new method then breaks the build at the fake alone, and
   existing tests keep compiling.
 - **List methods return non-nil empty slices** when unmocked, so
@@ -52,52 +52,49 @@ local slice.
 ## Design
 
 ```go
-// internal/storage/storagetest/fake.go
-package storagetest
+// internal/store/storetest/fake.go
+package storetest
 
-var _ storage.Store = (*FakeStore)(nil)
+var _ store.Store = (*FakeStore)(nil)
 
-// FakeStore is a func-field fake for storage.Store. Unset fields
+// FakeStore is a func-field fake for store.Store. Unset fields
 // return zero-value success; List* methods return non-nil empty
-// slices (production returns nil for zero rows — tests asserting
+// slices (production returns nil for zero rows, so tests asserting
 // that encoding must use a real in-memory store).
 type FakeStore struct {
-    SaveItemFunc  func(context.Context, storage.Item) error
-    ListItemsFunc func(context.Context) ([]storage.Item, error)
-    GetItemFunc   func(context.Context, string) (*storage.Item, error)
-    GetItemsFunc  func(context.Context, []string) (map[string]*storage.Item, error)
+    SaveItemFunc  func(context.Context, store.Item) error
+    ListItemsFunc func(context.Context) ([]store.Item, error)
+    GetItemFunc   func(context.Context, string) (*store.Item, error)
+    GetItemsFunc  func(context.Context, []string) (map[string]*store.Item, error)
     CloseFunc     func() error
     // ... one field per method
 }
 
-func (f *FakeStore) SaveItem(ctx context.Context, it storage.Item) error {
+func (f *FakeStore) SaveItem(ctx context.Context, it store.Item) error {
     if f.SaveItemFunc != nil { return f.SaveItemFunc(ctx, it) }
     return nil
 }
 
-func (f *FakeStore) ListItems(ctx context.Context) ([]storage.Item, error) {
+func (f *FakeStore) ListItems(ctx context.Context) ([]store.Item, error) {
     if f.ListItemsFunc != nil { return f.ListItemsFunc(ctx) }
-    return []storage.Item{}, nil // non-nil: "not mocked" ≠ "no rows"
+    return []store.Item{}, nil // non-nil: "not mocked" ≠ "no rows"
 }
 
-// Get-one lookups default to the not-found sentinel, not (nil, nil):
-// zero-value "success" here would poison every batched fallback and
-// not-found branch with a nil *Item.
-func (f *FakeStore) GetItem(ctx context.Context, id string) (*storage.Item, error) {
+// Get-one lookups default to not-found, never (nil, nil).
+func (f *FakeStore) GetItem(ctx context.Context, id string) (*store.Item, error) {
     if f.GetItemFunc != nil { return f.GetItemFunc(ctx, id) }
-    return nil, storage.ErrNotFound
+    return nil, store.ErrNotFound
 }
 
-// GetItems routes through GetItemFunc when the batched field is
-// unset, so tests written against the singular method survive the
-// batching refactor. Not-found means "absent from the map"; the nil
-// guard keeps a sloppy stub from planting nil values.
-func (f *FakeStore) GetItems(ctx context.Context, ids []string) (map[string]*storage.Item, error) {
+// GetItems falls back to GetItem when its own field is unset.
+// Not-found means "absent from the map"; the nil guard keeps a
+// sloppy stub from planting nil values.
+func (f *FakeStore) GetItems(ctx context.Context, ids []string) (map[string]*store.Item, error) {
     if f.GetItemsFunc != nil { return f.GetItemsFunc(ctx, ids) }
-    out := make(map[string]*storage.Item, len(ids))
+    out := make(map[string]*store.Item, len(ids))
     for _, id := range ids {
         it, err := f.GetItem(ctx, id)
-        if errors.Is(err, storage.ErrNotFound) { continue }
+        if errors.Is(err, store.ErrNotFound) { continue }
         if err != nil { return nil, err }
         if it != nil { out[id] = it }
     }
@@ -107,14 +104,14 @@ func (f *FakeStore) GetItems(ctx context.Context, ids []string) (map[string]*sto
 
 ```go
 // A test sets exactly what it needs:
-st := &storagetest.FakeStore{
-    ListItemsFunc: func(ctx context.Context) ([]storage.Item, error) {
-        return []storage.Item{{Name: "alpha"}}, nil
+st := &storetest.FakeStore{
+    ListItemsFunc: func(ctx context.Context) ([]store.Item, error) {
+        return []store.Item{{Name: "alpha"}}, nil
     },
 }
 f := &cmdutil.Factory{
     IOStreams: ios,
-    Store:     func(context.Context) (storage.Store, error) { return st, nil },
+    Store:     func(context.Context) (store.Store, error) { return st, nil },
 }
 ```
 

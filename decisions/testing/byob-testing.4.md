@@ -25,8 +25,8 @@ or in the commit just before it.
 - **Start from `xxxRun`** (byob-command-shape.1). Sketch the
   Options struct and `xxxRun`, test `xxxRun` directly, implement
   until it passes, then add the `NewCmdXxx` wrapper and one
-  `cmd.Execute()` integration test. Testing and implementing may swap order; the diff
-  always holds both.
+  `cmd.Execute()` integration test. Testing and implementing may swap
+  order; the diff always holds both.
 - **Gate every commit** on `make test` and `make lint`
   (byob-release.9).
 - **The gate must be able to stop the commit.** In
@@ -34,22 +34,21 @@ or in the commit just before it.
   `tail`'s, so a red suite commits. Use `set -o pipefail`, or don't
   pipe a gate.
 
-Tradeoffs: naming Options and `xxxRun` before the implementation can
-feel premature, and the API may change after the test exists. That
-friction surfaces shape problems at design time.
+Tradeoffs: Options and `xxxRun` get named before the implementation,
+and the API may change after the test exists.
 
 When not to use: spikes and experiments, kept on a branch and never
 merged.
 
 ## Design
 
-The mechanical cadence on a new subcommand:
+A new subcommand, step by step:
 
 ```go
 // 1. Options + listRun sketch (no real implementation yet).
 type ListOptions struct {
     IO    *iostreams.IOStreams
-    Store Store
+    Store func(context.Context) (Store, error)
 
     Format string
 }
@@ -57,12 +56,13 @@ type ListOptions struct {
 // Placeholder until step 3.
 func listRun(ctx context.Context, opts *ListOptions) error { return nil }
 
-// 2. First test — fails until listRun is real.
+// 2. First test: fails until listRun is real.
 func TestListRunTSV(t *testing.T) {
-    io, _, stdout, _ := iostreams.Test()
+    ios, _, stdout, _ := iostreams.Test()
+    st := fakeStoreWithItems("alpha", "beta")
     opts := &ListOptions{
-        IO:     io,
-        Store:  fakeStoreWithItems("alpha", "beta"),
+        IO:     ios,
+        Store:  func(context.Context) (Store, error) { return st, nil },
         Format: "tsv",
     }
     if err := listRun(t.Context(), opts); err != nil {
@@ -77,9 +77,6 @@ func TestListRunTSV(t *testing.T) {
 // 4. Wrap in NewCmdList; add one cmd.Execute() integration test.
 // 5. make test before commit.
 ```
-
-Calling `listRun` with a handcrafted Options keeps step 2 off
-cobra; `cmd.Execute()` is for step 4's one integration test.
 
 Step 5 as a one-liner:
 

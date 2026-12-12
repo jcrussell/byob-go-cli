@@ -36,9 +36,10 @@ Idea: keep exactly one cancellation path.
   in a goroutine sending its result on a 1-buffered channel while
   the TUI blocks the foreground. When `Run` returns, cancel the
   context (a no-op if the worker finished), then drain the channel
-  so the process never exits mid-operation. The worker recovers
-  panics into its result and always marks the UI done, so a dead
-  worker can't hang the screen.
+  so the process never exits mid-operation. The worker recovers a
+  panic, which the waiter re-raises with the worker's stack
+  (byob-lifecycle.3), and always marks the UI done, so a dead worker
+  can't hang the screen.
 - **Gate the TUI on stdin and stderr both being TTYs**, not stdout,
   with a `--no-tui` escape hatch. Render to ErrOut: the TUI is
   chatter (byob-iostreams.3).
@@ -58,7 +59,6 @@ with a detached `tea.WithInput()`, keys sent via `Send`
 ## Design
 
 ```go
-// Condensed from a field CLI's run orchestration.
 type liveUI interface {
     LoopIO() *iostreams.IOStreams // redirected streams for the worker
     Run() error                   // blocks until the user quits
@@ -70,16 +70,14 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
     ctx, cancel := context.WithCancel(ctx)
     defer cancel()
 
+    var catch Catcher                // byob-lifecycle.3: keeps the worker's stack
     resultCh := make(chan result, 1) // buffered: worker never blocks on it
     go func() {
-        defer ui.Done() // LIFO: fires after recover, so a panic still unblocks the UI
-        defer func() {
-            if r := recover(); r != nil {
-                resultCh <- result{err: fmt.Errorf("worker panicked: %v", r)}
-            }
-        }()
-        out, err := work(ctx, ui.LoopIO())
-        resultCh <- result{out: out, err: err}
+        defer ui.Done() // LIFO: fires last, so a panic still unblocks the UI
+        var res result
+        defer func() { resultCh <- res }() // after Recover: always sends
+        defer catch.Recover()
+        res.out, res.err = work(ctx, ui.LoopIO())
     }()
 
     uiErr := ui.Run()
@@ -88,6 +86,7 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
     }
     cancel()          // quit → cancel: unwind a still-running worker
     res := <-resultCh // → wait: never exit mid-operation
+    catch.Repanic()   // a worker panic, re-raised here with its stack
 
     if uiErr != nil || res.err != nil {
         for _, line := range ui.Tail() { // inline frame cleared on quit;
@@ -103,7 +102,7 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
 // Program construction: the one-cancellation-path half.
 opts := append([]tea.ProgramOption{
     tea.WithOutput(ios.ErrOut),      // TUI is chatter (byob-iostreams.3)
-    tea.WithInput(os.Stdin),         // keys from the real stdin
+    tea.WithInput(ios.In),           // keys from the IOStreams' stdin
     tea.WithoutSignalHandler(),      // NotifyContext stays the only owner
     tea.WithContext(ctx),            // ...and its cancel quits the UI too
 }, extra...) // tests append WithoutRenderer + a detached WithInput

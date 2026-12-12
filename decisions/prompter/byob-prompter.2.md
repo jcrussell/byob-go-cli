@@ -48,7 +48,7 @@ UX and is actively maintained; the narrow interface
   conflict; it silently compiles a second rendering stack.
 
 Tradeoffs: huh pulls in bubbletea and lipgloss, a real ask against
-byob-release.8's pure-Go minimalism; flag it in `go.mod` review.
+byob-release.10's dependency rule; flag it in `go.mod` review.
 Charm has shipped breaking changes more than once, so pin huh
 deliberately and expect the live impl to need rework on bumps. Under
 `TERM=dumb` huh's accessible mode never wires ctx in;

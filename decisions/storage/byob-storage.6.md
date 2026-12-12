@@ -18,7 +18,7 @@ accepts coercions postgres rejects, leaves foreign keys off without a
 pragma, lacks `ENUM`/arrays/`jsonb`, and collates differently. A
 green run says nothing about the postgres backend.
 
-Idea: one shared `Store` suite in `internal/storage/storagetest/`,
+Idea: one shared `Store` suite in `internal/store/storetest/`,
 run by each backend's test file through a `newStore(t)` factory.
 
 - **sqlite always runs**, in memory, with no setup.
@@ -35,10 +35,10 @@ concurrent-write semantics or isolation-level differences.
 ## Design
 
 ```go
-// internal/storage/storagetest/suite.go
-package storagetest
+// internal/store/storetest/suite.go
+package storetest
 
-type StoreFactory func(t *testing.T) storage.Store
+type StoreFactory func(t *testing.T) store.Store
 
 // RunSuite executes the shared suite against whatever Store the
 // factory produces. Each backend's *_test.go file calls this.
@@ -65,9 +65,9 @@ func RunSuite(t *testing.T, newStore StoreFactory) {
 ```
 
 ```go
-// internal/storage/sqlite/store_test.go
+// internal/store/sqlite/store_test.go
 func TestStore(t *testing.T) {
-    storagetest.RunSuite(t, func(t *testing.T) storage.Store {
+    storetest.RunSuite(t, func(t *testing.T) store.Store {
         s, err := sqlite.Open(t.Context(), ":memory:")
         if err != nil { t.Fatal(err) }
         t.Cleanup(func() { _ = s.Close() })
@@ -77,13 +77,13 @@ func TestStore(t *testing.T) {
 ```
 
 ```go
-// internal/storage/postgres/store_test.go
+// internal/store/postgres/store_test.go
 func TestStore(t *testing.T) {
     dsn := os.Getenv("TEST_POSTGRES_DSN")
     if dsn == "" {
         t.Skip("TEST_POSTGRES_DSN not set; skipping the postgres suite")
     }
-    storagetest.RunSuite(t, func(t *testing.T) storage.Store {
+    storetest.RunSuite(t, func(t *testing.T) store.Store {
         s, err := postgres.Open(t.Context(), dsn)
         if err != nil { t.Fatal(err) }
         t.Cleanup(func() {
@@ -94,9 +94,4 @@ func TestStore(t *testing.T) {
     })
 }
 ```
-
-CI config sets `TEST_POSTGRES_DSN` on a dedicated postgres job so
-the shared suite fails the PR if the backends diverge. Business-logic
-tests against a fake `Store` (per byob-testing.1) stay hermetic and need
-neither backend.
 

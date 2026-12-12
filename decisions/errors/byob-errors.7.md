@@ -13,10 +13,9 @@ labels:
 
 Problem: a fallback (use the plain path, skip the unresolved entry,
 return empty on error) turns "it broke" into "it produced
-something", and that something gets published. Downstream, a
-"too much area lost, use the unsubtracted boundary" guard hid every
-regression in the step it protected for a week; as a hard error it
-exposed a wrong threshold the same day.
+something", and that something gets published. A "too much area
+lost, use the unsubtracted boundary" guard hides every regression in
+the step it protects.
 
 Idea: a degraded result is an error or a degradation the user is
 told about, never a quiet replacement.
@@ -40,10 +39,8 @@ told about, never a quiet replacement.
 - **A summary carries its sources' "missing" marks.** A rollup is a
   hand-picked projection of per-item documents, and consumers leave
   an item out by its "no data" or "partial" field. Drop that field
-  from the rollup and "never fetched" reads as a measured zero.
-  Downstream, a comparison file without it ranked every item missing
-  a layer at zero, while the per-item path was right
-  (byob-embedded-site.6).
+  from the rollup and "never fetched" reads as a measured zero,
+  while the per-item path stays right (byob-embedded-site.6).
 - **Caches never store a failure.** On error, evict and return it so
   the next request retries. `sync.OnceValues` keeps its error
   forever, and its panic too: every later call re-panics. That is
@@ -58,8 +55,6 @@ told about, never a quiet replacement.
   The build outlives the first caller's request and is shared with
   every waiter, so it must not run under that caller's ctx; give it
   the server's lifetime ctx.
-  Downstream, four hand-grown copies of this collapsed into one
-  generic.
 - **Test the refusal.** Each guard gets a test that trips it and
   asserts the error (byob-testing.7), proving the fallback is gone.
 

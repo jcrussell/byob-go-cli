@@ -70,7 +70,9 @@ holds byob records: that is what `upgrade` is for. Pin the tag;
 `@latest` works, but the recorded version is what makes the next
 upgrade's report meaningful.
 
-Your project's own issues and memories are untouched. The library
+Your project's own issues are untouched, and so are its memories
+unless one sits under a key byob ships with different text: `install`
+refuses and names those keys, and `--yes` overwrites them. The library
 beads arrive under their stable `byob-*` IDs and the custom `byob`
 type, so they coexist with your project's native prefix. Browse
 them with `bd list --type=byob --no-parent` (category roots) or
@@ -107,8 +109,8 @@ the JSONL as a release asset. Register the type (append `byob` to
 `bd config get types.custom` if it isn't listed; setting a list
 that names it twice fails), then
 `curl -LO https://github.com/jcrussell/byob-go-cli/releases/download/v0.5.0/issues.jsonl && bd import issues.jsonl`.
-This path records no version and cannot upgrade cleanly; prefer the
-command.
+This path records no version, so a later `upgrade` needs `--since`;
+prefer the command.
 
 ### Upgrading to a newer template release
 
@@ -134,6 +136,9 @@ names your beads that reference each one. And memory keys have no
 byob namespace, so `upgrade` forgets only keys on byob's committed
 retired list (`memories/retired.txt`), and only when your copy is
 the text byob shipped; anything else is reported and left alone.
+The one thing `upgrade` does overwrite is a memory under a key the
+release ships, when your text differs; the report names each one
+before you confirm.
 
 **Triage rule for agents running an upgrade.** The report is input
 for the project owner's backlog, not a punch list:

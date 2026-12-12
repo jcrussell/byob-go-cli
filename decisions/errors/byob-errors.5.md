@@ -19,8 +19,7 @@ comes far from the check.
 Idea: functions that can fail return `error`, never a concrete error
 type, including those whose only failure is one sentinel. Concrete
 types (`FlagError`, `ExitCodeError`, byob-errors.1) are still right
-for the value; callers needing their fields use `errors.AsType`. The Go
-Code Review Comments and Google Go Style both say so.
+for the value; callers needing their fields use `errors.AsType`.
 
 Tradeoffs: callers wanting fields pay a one-line `errors.AsType`.
 

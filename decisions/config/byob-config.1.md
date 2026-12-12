@@ -16,7 +16,8 @@ subdirectory, not just the root.
 
 Idea: walk up from `os.Getwd()` looking for the config file
 (`mytool.toml`, `.mytoolrc`); the first match wins. At the
-filesystem root, fall back to `~/.config/mytool/` or pure defaults.
+filesystem root, fall back to the user config dir
+(byob-runtime-directories.1) or pure defaults.
 Never search XDG dirs before the walk: project config always wins.
 
 Tradeoffs: one stat per ancestor, which is negligible. It's the UX

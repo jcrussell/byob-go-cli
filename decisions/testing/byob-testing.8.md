@@ -11,8 +11,8 @@ labels:
 revisions:
   - version: v0.5.0
     kind: correction
-    summary: Goldens are e2e tests in disguise - no test compares against captured output, not even a summary-shaped one; assert invariants, schema and bindings on planted fixtures
-    check: anywhere in the module, integration/ included, look for a *.golden* or committed expected-output file that a test compares against, an -update flag, or an assertGolden / goldentest helper that writes actual output beside the expected file for a cp
+    summary: No test in any tier compares against captured output, not even a summary-shaped golden; assert invariants, schema and bindings on planted fixtures
+    check: grep -rniE 'golden|"update"' over every *_test.go and testdata/, integration/ included - a hit is a committed file a test reads as its expected output, an -update flag that rewrites one, or an assertGolden / goldentest helper
   - version: v0.5.0
     kind: extension
     summary: Our own wording is captured output too - assert the state, structure or value a sentence stands for; pin only interface text and doc-quoted messages, once, in the owning package
@@ -25,7 +25,7 @@ nothing changed, not that anything is right. Every legitimate edit
 turns it red, the fix is always "regenerate", and nobody reads the
 diff. Downstream, goldens churned through 155 commits in ten weeks
 before every one was deleted; the planted-fixture suite that
-replaced them found five defects the goldens had missed.
+replaced them found five defects they had missed.
 
 Idea: test what output must satisfy, never what it happened to be.
 
@@ -36,9 +36,8 @@ Idea: test what output must satisfy, never what it happened to be.
 - **Plant inputs in memory.** A small helper package
   (`internal/foo/footest`) plants each shape a test needs and says
   why. Never read captured output back as the expected value.
-- **No goldens anywhere.** Not in unit tests, not in e2e
-  (byob-testing.9). No `-update` flag, no `testdata/*.golden`, no
-  "summary-shaped" golden.
+- **No goldens in any tier**, e2e included (byob-testing.9). No
+  `-update` flag, no `testdata/*.golden`, no "summary-shaped" golden.
 - **Don't pin your own wording.** Assert what a sentence stands for:
   the state it reports (fake call counts, rows saved, structured log
   attributes), a report's parsed structure, a value through the
@@ -53,8 +52,8 @@ Idea: test what output must satisfy, never what it happened to be.
   or counts: if a legitimate data change breaks the test, it pins the
   data.
 - **Byte identity is "build twice and `cmp`"**, once, in e2e
-  (byob-output.4 has the mechanisms). A rebuild-beside check on a
-  committed generated file is a freshness check, not a test.
+  (byob-output.4 has the mechanisms). CI's rebuild-and-compare of a
+  committed generated file is a freshness check, not a golden.
 - **Fixtures can't drift.**
   - A test matches the fixture list in code to the directory on
     disk, both ways.

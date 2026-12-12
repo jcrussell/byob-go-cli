@@ -79,7 +79,10 @@ export function dispatch(action, { push = false, fromURL = false } = {}) {
   if (!fromURL) router.record(toQuery(state), { push });
   render(state);
 }
-addEventListener("popstate", () =>
-  dispatch({ type: "url", state: fromQuery(location.search) }, { fromURL: true }));
+const fromURL = () =>
+  dispatch({ type: "url", state: fromQuery(location.search) }, { fromURL: true });
+addEventListener("popstate", fromURL);
+// boot() calls fromURL() too: state starts from the URL, never from
+// a default.
 ```
 

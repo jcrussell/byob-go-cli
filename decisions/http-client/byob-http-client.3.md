@@ -66,7 +66,7 @@ func (t *retryRT) RoundTrip(r *http.Request) (*http.Response, error) {
         req := r.Clone(r.Context())
         if attempt > 0 && r.GetBody != nil {
             body, berr := r.GetBody()
-            if berr != nil { return resp, berr }
+            if berr != nil { return nil, berr }
             req.Body = body
         }
         resp, err = t.next.RoundTrip(req)

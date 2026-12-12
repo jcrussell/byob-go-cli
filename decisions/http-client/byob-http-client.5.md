@@ -45,9 +45,7 @@ func userAgent() string {
     info := build.Info()
     ua := fmt.Sprintf("mytool/%s (%s; %s)", info.Version, runtime.GOOS, runtime.GOARCH)
     if info.Commit != "" && info.Commit != build.CommitNone {
-        n := 7
-        if len(info.Commit) < n { n = len(info.Commit) }
-        ua += " commit=" + info.Commit[:n]
+        ua += " commit=" + info.Commit[:min(12, len(info.Commit))] // as byob-release.1
     }
     return ua
 }

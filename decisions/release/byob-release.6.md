@@ -66,6 +66,3 @@ builds:
       # ...etc
 ```
 
-Same `-trimpath`, different `-s -w`. Dev binaries are debuggable;
-release binaries are lean.
-

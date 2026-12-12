@@ -21,10 +21,10 @@ Idea: wire `--version` to cobra's `Version` field and ship a
 (byob-release.1).
 
 ```
-mytool <version>                      # --version (short)
+mytool <version> (<commit>) built <date>   # --version (short)
 
 mytool <version>                      # mytool version (long)
-  commit: <sha>
+  commit: <short-sha>[-dirty]
   built:  <iso-date>
   go:     <go-version>
   os:     <goos>/<goarch>
@@ -37,7 +37,7 @@ routing both through one formatter over that accessor.
 
 ```go
 // pkg/cmd/root/root.go — inside NewCmdRoot, after creating `root`:
-root.Version = build.Info().Version
+root.Version = build.Info().String() // byob-release.1
 root.SetVersionTemplate("mytool {{.Version}}\n")
 root.AddCommand(cmdversion.NewCmdVersion(f))
 
@@ -49,7 +49,7 @@ func NewCmdVersion(f *Factory) *cobra.Command {
         RunE: func(c *cobra.Command, args []string) error {
             info := build.Info()
             fmt.Fprintf(f.IOStreams.Out, "mytool %s\n", info.Version)
-            fmt.Fprintf(f.IOStreams.Out, "  commit: %s\n", info.Commit)
+            fmt.Fprintf(f.IOStreams.Out, "  commit: %s\n", info.ShortCommit())
             fmt.Fprintf(f.IOStreams.Out, "  built:  %s\n", info.Date)
             fmt.Fprintf(f.IOStreams.Out, "  go:     %s\n", runtime.Version())
             fmt.Fprintf(f.IOStreams.Out, "  os:     %s/%s\n", runtime.GOOS, runtime.GOARCH)

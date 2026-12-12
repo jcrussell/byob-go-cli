@@ -15,7 +15,7 @@ revisions:
     check: find the function that fingerprints derived data (Hash, hashBlobs); if it hashes only config bytes and no compute-epoch or algorithm-version constant, a fix to compute logic leaves every stored result looking current
   - version: v0.5.0
     kind: extension
-    summary: The default is now a hash of a canonical struct holding only the resolved settings the computation reads, guarded by a test that classifies every config field, so formatting and presentation-only edits orphan nothing; raw bytes stays as the low-upkeep fallback. Stored inputs get a per-run digest each, and imported data is an input only for the producers that read it
+    summary: Hash a canonical struct of the resolved settings the computation reads, guarded by a test that classifies every config field; raw bytes is the fallback. Stored inputs get a per-run digest, counted only for producers that read them
 ---
 
 ## Description
@@ -30,22 +30,21 @@ Idea:
 
 - **Scope derived data by a content hash** of the settings the
   computation reads (a sha256 prefix is plenty). Writes stamp every
-  result with it; reads filter to the current hash; both call the
-  same function. Stale results become invisible, and "nothing
+  result with it and reads filter to the current hash, both through
+  the same function. Stale results become invisible, and "nothing
   matches" is an explicit error telling the user to re-run compute.
 - **Hash a canonical struct of the resolved compute inputs.** A
   dedicated `computeInputs` value holds only the settings that change
-  a stored result, after defaults, includes and env overrides are
-  applied. Take its fields from what the computation reads, not from
-  the shape of `Config`. Then a comment, whitespace or key-order edit
-  orphans nothing, nor does a display or export setting; an explicit
-  default hashes like an omitted one; and an env override that
-  changes results changes the hash. Hash per entity where the config
-  holds several, so editing one orphans only that one.
+  a stored result, after defaults, includes and env overrides, with
+  fields taken from what the computation reads, not from the shape
+  of `Config`. Then formatting, key order and display or export
+  settings orphan nothing, an explicit default hashes like an
+  omitted one, and an env override that changes results changes the
+  hash. Hash per entity where the config holds several, so editing
+  one orphans only that one.
 - **A test classifies every config field** as hashed or not, and
-  fails when a field is added without deciding. This is what keeps a
-  hash that judges "what matters" from missing a field that does.
-  When unsure, hash it: that costs a recompute, never a stale read.
+  fails when a field is added without deciding. When unsure, hash
+  it: that costs a recompute, never a stale read.
 - **The encoding is canonical and named.** `encoding/json` writes
   struct fields in declaration order and floats in shortest
   round-trip form; fold `-0` to `0` first, sort slices whose order
@@ -54,10 +53,10 @@ Idea:
   zero value meaning today's behavior, so configs that don't use it
   keep their hash.
 - **Raw bytes is the low-upkeep fallback.** Hashing the file bytes
-  needs no field list and can't miss an input, but every edit
-  orphans everything, comments included. Use it while a recompute is
-  cheap. It is safe only if env vars touch display knobs; fold any
-  that change a compute input into the fingerprint.
+  needs no field list and can't miss an input, but every edit,
+  comments included, orphans everything. Use it while a recompute is
+  cheap, and fold any env var that changes a compute input into the
+  fingerprint.
 - **Env values face the one `Validate()`** (byob-config.2) before
   they are hashed, or a value the file would be refused for (`NaN`,
   below a floor) is computed and fingerprinted as legitimate
@@ -68,14 +67,14 @@ Idea:
   a digest of every stored input it read, and a result whose input
   was fetched or imported again since is stale. Imported or curated
   data is an input only for the computations that read it; importing
-  something nothing reads must make nothing stale. Compute each
-  input's digest in one function. Downstream, a second hand-rolled
-  digest of the same rows encoded them differently.
+  something nothing reads makes nothing stale. Compute each input's
+  digest in one function: a second hand-rolled digest of the same
+  rows encodes them differently.
 - **The fingerprint covers the code too.** Hash a hand-bumped
-  `ComputeEpoch` integer in front of the config inputs. Downstream, a
-  run of classifier fixes left every stored result "current" and
-  export kept publishing the old numbers. Not the build version or
-  a source hash: those change on docs commits and teach users to
+  `ComputeEpoch` integer in front of the config inputs; without it a
+  compute-logic fix leaves every stored result "current" and export
+  keeps publishing the old numbers. Not the build version or a
+  source hash: those change on docs commits and teach users to
   ignore the error. Its doc comment lists what needs a bump
   (anything that changes a stored number) and what must not
   (refactors, logging, formatting). Export refuses each orphaned
@@ -94,16 +93,15 @@ Idea:
     leaves old rows looking current.
   - **Readers join on the run.** Pair combined sets (coverage and
     counts) from the *same* run. Resolving each to "the latest run
-    with rows for it" pairs today's A with an older B, silently.
+    with rows for it" silently pairs today's A with an older B.
   - **A run's selection is not an item's state.** Record `--limit
     N`, a sample or a narrower filter on the run, never as a status
     on skipped items; derive item state from the runs. Otherwise a
     narrow re-check stamps "cut by limit" over items a full sweep
     already processed.
 - **The hash says "same inputs", not "same entity".** Two configs
-  that resolve the same inputs share a hash, by design. What keeps
-  their results apart is the entity's identity (`config_id`, below),
-  never the hash.
+  that resolve the same inputs share a hash by design; the entity's
+  identity (`config_id`, below) keeps their results apart.
 - **Never persist a host path as identity.** For a key stable across
   checkouts and renames, offer an optional `config_id`, defaulting
   to a hash of the path, which leaks nothing.
@@ -118,8 +116,7 @@ Idea:
     fallback, that means the main file and every include, in
     declaration order.
   - Say in docs and error text that editing a compute setting
-    orphans results until compute re-runs, so "it worked yesterday"
-    connects.
+    orphans results until compute re-runs.
 
 Tradeoffs: a run ID on every result row and a WHERE clause on every
 read (centralized by byob-storage.7's scoped store). The canonical
@@ -131,8 +128,7 @@ pays in recomputes.
 
 ```go
 // internal/config/hash.go
-// Both the result-write path and the scoped-read path call this —
-// they must agree on the fingerprint.
+// The result-write path and the scoped-read path both call this.
 func (c *Config) Hash() string {
     env := hashEnvelope{Epoch: ComputeEpoch, Inputs: c.computeInputs()}
     b, err := json.Marshal(env) // declaration order, shortest floats
@@ -166,14 +162,13 @@ type computeInputs struct {
     Smoothing float64  `json:"smoothing,omitempty"` // added later; zero is the old behavior
 }
 
-// computeInputs resolves defaults and env overrides, as the
-// computation itself does.
+// Resolves defaults and env overrides as the computation does.
 func (c *Config) computeInputs() computeInputs { /* ... */ }
 
 // ComputeEpoch is bumped, once per release, by the first change
-// since the last tag to compute logic that changes a stored result.
-// Refactors, logging and output formatting never bump it: a bump
-// costs every user a full recompute.
+// since the last tag that changes a stored result. Refactors,
+// logging and formatting never bump it: a bump costs every user a
+// full recompute.
 const ComputeEpoch = 3
 
 // The raw-bytes fallback: hashBlobs hashes the compute epoch, then
@@ -210,7 +205,7 @@ if len(results) == 0 {
 ```go
 // Replace this run's slice of one metric, even when rows is empty.
 func (s *scopedStore) SaveMetric(ctx context.Context, metric string, runID int64, rows []Row) error {
-    return s.withTx(ctx, func(tx *sql.Tx) error {
+    return withTx(ctx, s.db, func(tx *sql.Tx) error { // byob-storage.4
         if _, err := tx.ExecContext(ctx,
             `DELETE FROM metrics WHERE entity_id = ? AND metric = ? AND run_id = ?`,
             s.entityID, metric, runID); err != nil {

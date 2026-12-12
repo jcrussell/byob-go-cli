@@ -38,7 +38,9 @@ running `bd init`, which can also write agent files and hooks into
 the repo and commit beads files. Ask the owner before passing
 `--init --prefix <project-prefix>`.
 If the target already holds byob records, `install` refuses: you
-are upgrading, see below. Without Go, README's manual fallback
+are upgrading, see below. It also refuses when the target has its
+own memory under a key byob ships; ask the owner before `--yes`,
+which overwrites it. Without Go, README's manual fallback
 (curl the release's `issues.jsonl`, `bd import` it) still works but
 records no version.
 
@@ -64,7 +66,9 @@ the target's own beads' links to it). If the report lists target
 beads that reference a retired decision, mention them to the owner;
 don't rewrite them. `upgrade` forgets only memories on byob's
 retired list whose text is what byob shipped, never the target's
-own.
+own. It does overwrite a memory under a key the release ships: if
+the report's "will be overwritten" list names a memory the target
+edited, tell the owner before `--yes`.
 
 Triage the report the same way you seed: **upgrade first, file
 beads second, implement third.**

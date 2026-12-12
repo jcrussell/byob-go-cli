@@ -44,14 +44,15 @@ func From(ctx context.Context) *slog.Logger {
     return slog.Default()
 }
 
-// pkg/cmd/root/root.go, inside PersistentPreRunE:
+// pkg/cmd/root/root.go, inside PersistentPreRunE, after the level
+// and any handler swap (byob-logging.3, byob-logging.4):
 l := f.Logger.With("cmd", cmd.CommandPath())
 cmd.SetContext(logs.WithLogger(cmd.Context(), l))
 ```
 
-The `cmd.SetContext` call must run on the leaf command's
-`PersistentPreRunE` (cobra sets it on the specific command under
-invocation; children inherit at run time). A helper that runs
-before cobra resolves the target command sees a stale context and
-the logger attribute never lands.
+Cobra passes the command being run, not the root, to the root's
+`PersistentPreRunE`, so `cmd.SetContext` there lands on the command
+whose `RunE` reads `cmd.Context()`. Don't call `root.SetContext`
+there: the command being run copied the root's context before the
+hook ran and never sees the logger.
 

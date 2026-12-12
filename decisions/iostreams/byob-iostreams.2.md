@@ -27,10 +27,14 @@ Tradeoffs: one method per color grows the surface slightly.
 ```go
 type ColorScheme struct{ enabled bool }
 
+// System() passes the stdout TTY flag. The root's PersistentPreRunE
+// calls io.ColorScheme().Disable() for --no-color.
 func NewColorScheme(isTTY bool) *ColorScheme {
     _, noColor := os.LookupEnv("NO_COLOR")
     return &ColorScheme{enabled: isTTY && !noColor}
 }
+
+func (c *ColorScheme) Disable() { c.enabled = false }
 
 func (c *ColorScheme) Red(s string) string {
     if !c.enabled { return s }

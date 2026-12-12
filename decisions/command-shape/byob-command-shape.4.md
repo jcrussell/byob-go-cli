@@ -41,7 +41,7 @@ When not to use: a tool with two subcommands and a few flags.
 // Cobra creates the `completion` subcommand automatically. To customize
 // per-arg completions, set ValidArgs or ValidArgsFunction:
 cmd := &cobra.Command{
-    Use:       "delete <name>",
+    Use: "delete <name>",
     ValidArgsFunction: func(c *cobra.Command, args []string, toComplete string) (
         []string, cobra.ShellCompDirective,
     ) {
@@ -50,8 +50,8 @@ cmd := &cobra.Command{
     },
 }
 
-// Register a flag's valid values:
-cmd.RegisterFlagCompletionFunc("format",
+// Register a flag's valid values through the panicking wrapper:
+MustRegisterFlagCompletion(cmd, "format",
     func(c *cobra.Command, args []string, toComplete string) (
         []string, cobra.ShellCompDirective,
     ) {
@@ -59,7 +59,7 @@ cmd.RegisterFlagCompletionFunc("format",
                cobra.ShellCompDirectiveNoFileComp
     })
 
-// Its error only means a wiring bug, so panic and let tests catch it.
+// The error only means a wiring bug, so panic and let tests catch it.
 func MustRegisterFlagCompletion(cmd *cobra.Command, flag string, fn cobra.CompletionFunc) {
     if err := cmd.RegisterFlagCompletionFunc(flag, fn); err != nil {
         panic(fmt.Sprintf("register completion for --%s: %v", flag, err))

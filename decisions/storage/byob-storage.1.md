@@ -28,7 +28,7 @@ syntax (upsert, JSON operators, RETURNING) lands on one side only.
 
 Idea: one consumer-scoped `Store` interface per feature
 (byob-interfaces.1), implemented per backend under
-`internal/storage/sqlite/` and `internal/storage/postgres/`.
+`internal/store/sqlite/` and `internal/store/postgres/`.
 
 - **Each backend owns its dialect.** Driver import, DSN pragmas,
   pool sizing, SQL text, placeholder style, upsert syntax. The
@@ -70,11 +70,13 @@ type listStore interface {
     ListItems(ctx context.Context) ([]Item, error)
 }
 
-// internal/storage/sqlite/store.go
+// internal/store/sqlite/store.go
 type Store struct{ db *sql.DB }
 
 // _txlock=immediate: BEGIN takes the write lock, so a racing writer
-// waits out busy_timeout instead of failing (byob-storage.3).
+// waits at BEGIN instead of failing mid-transaction (byob-storage.3):
+// busy_timeout covers short waits, withTx's retry the long ones
+// (byob-storage.4).
 const pragmas = "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)" +
     "&_txlock=immediate"
 
@@ -96,7 +98,7 @@ func (s *Store) ListItems(ctx context.Context) ([]Item, error) {
     // ... sqlite-flavored scanning
 }
 
-// internal/storage/postgres/store.go
+// internal/store/postgres/store.go
 type Store struct{ db *sql.DB }
 
 func Open(ctx context.Context, dsn string) (*Store, error) {

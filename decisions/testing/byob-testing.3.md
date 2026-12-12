@@ -1,6 +1,6 @@
 ---
 id: byob-testing.3
-title: Assert on behavior, not implementation
+title: Assert on behavior, not implementation; delete tests that cannot fail
 type: byob
 priority: 2
 status: open
@@ -29,8 +29,8 @@ Recorded calls on a fake are a debugging aid, not an assertion
 surface, unless the call is itself the behavior ("dry-run never
 invokes `Store.Write`").
 
-The other half: a test must fail only when a decision this code made
-changes. These kinds pin nothing of yours; delete them on sight.
+A test must also be able to fail from a decision this code made. Six
+kinds cannot; delete them on sight.
 
 - **The flag library's binding**: `--port 9999` reaches `opts.Port`.
   One defaults test per command covers what the tool chose
@@ -43,9 +43,9 @@ changes. These kinds pin nothing of yours; delete them on sight.
   setters. Test it once, where it lives.
 - **A library's generated output**: cobra's completion script run
   through `bash -n`.
-- **Per-command registration tests.** Properties of the whole tree
-  (every command has a group, an example, a `runF`) are one walk
-  over the tree.
+- **Per-command registration**: properties of the whole tree (every
+  command has a group, an example, a `runF`) are one walk over the
+  tree.
 
 Tradeoffs: internal regressions that don't surface at the boundary
 go unseen. When one matters, widen the boundary: return the new
@@ -58,26 +58,31 @@ proxy for algorithmic complexity.
 ## Design
 
 ```go
+// The Factory's Store is a lazy closure (byob-factory-di.1).
+func lazy(s Store) func(context.Context) (Store, error) {
+    return func(context.Context) (Store, error) { return s, nil }
+}
+
 // Behavior-focused: assert on what the user sees.
 func TestListPrintsItems(t *testing.T) {
-    io, _, stdout, _ := iostreams.Test()
-    f := &Factory{IOStreams: io, Store: fakeStoreWithItems("alpha", "beta")}
+    ios, _, stdout, _ := iostreams.Test()
+    f := &Factory{IOStreams: ios, Store: lazy(fakeStoreWithItems("alpha", "beta"))}
 
-    cmd := NewCmdList(f, nil)
-    require.NoError(t, cmd.Execute())
-
+    if err := NewCmdList(f, nil).Execute(); err != nil {
+        t.Fatalf("list: %v", err)
+    }
     if diff := cmp.Diff("alpha\nbeta\n", stdout.String()); diff != "" {
         t.Errorf("stdout mismatch (-want +got):\n%s", diff)
     }
 }
 
-// Implementation-focused: brittle. The test now owns the call
-// sequence, not the behavior. Refactor `List` to cache or batch, and
-// this breaks without any user-visible change.
+// Implementation-focused: brittle. The test owns the call sequence,
+// so refactoring `List` to cache or batch breaks it with no
+// user-visible change.
 func TestListCallsStoreGetTwice(t *testing.T) {
+    ios, _, _, _ := iostreams.Test()
     s := &recordingStore{}
-    cmd := NewCmdList(&Factory{Store: s}, nil)
-    _ = cmd.Execute()
+    _ = NewCmdList(&Factory{IOStreams: ios, Store: lazy(s)}, nil).Execute()
 
     if len(s.getCalls) != 2 {
         t.Errorf("Store.Get calls = %d, want 2", len(s.getCalls))
@@ -85,21 +90,21 @@ func TestListCallsStoreGetTwice(t *testing.T) {
 }
 ```
 
-The exception — when the *absence* of a call is the behaviour:
+The exception, where the *absence* of a call is the behavior:
 
 ```go
 func TestDryRunDoesNotWrite(t *testing.T) {
+    ios, _, _, _ := iostreams.Test()
     s := &recordingStore{}
-    cmd := NewCmdDelete(&Factory{Store: s}, nil)
+    cmd := NewCmdDelete(&Factory{IOStreams: ios, Store: lazy(s)}, nil)
     cmd.SetArgs([]string{"--dry-run", "item-1"})
-    require.NoError(t, cmd.Execute())
-
+    if err := cmd.Execute(); err != nil {
+        t.Fatalf("delete --dry-run: %v", err)
+    }
     if len(s.writeCalls) != 0 {
         t.Errorf("Store.Write called %d times in dry-run, want 0",
             len(s.writeCalls))
     }
 }
 ```
-
-Here the missing call *is* the user-visible behavior of `--dry-run`.
 

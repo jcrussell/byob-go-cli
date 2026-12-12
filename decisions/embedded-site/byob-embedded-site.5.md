@@ -50,11 +50,11 @@ When not to use: no reader prose beyond axis labels.
 // internal/export/caveats.go
 type Caveat struct {
     ID   string // the anchor on caveats.html; never renamed
-    Text func(f *facts.Set) string
+    Text func(f *fact.Set) string
 }
 
 var caveats = []Caveat{
-    {ID: "source-status", Text: func(f *facts.Set) string {
+    {ID: "source-status", Text: func(f *fact.Set) string {
         return fmt.Sprintf("The %d figures come from the %s, which is %s.",
             f.Year(), f.Source().Title, f.Source().Status) // Status from data
     }},

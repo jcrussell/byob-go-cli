@@ -70,7 +70,7 @@ func Resolve(base, input string) (string, error) {
 }
 ```
 
-For a pure-filesystem sandbox, prefer `os.Root` for the whole traversal:
+The `os.Root` form:
 
 ```go
 root, err := os.OpenRoot(base)   // refuses to escape

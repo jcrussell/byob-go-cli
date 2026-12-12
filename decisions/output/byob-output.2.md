@@ -17,7 +17,7 @@ revisions:
     summary: A change to the exported JSON shape is a breaking change - make it in a ! commit whose subject says old -> new (byob-user-docs.4)
   - version: v0.5.0
     kind: extension
-    summary: Declare a row type's --json fields once, as a list of name, getter and omit rule; derive the flag's valid names and ExportData from it, and leave out a field that does not apply to a row instead of emitting a zero
+    summary: Declare a row type's --json fields once (name, getter, omit rule); derive the flag's valid names and ExportData from that list, and omit a field that does not apply to a row instead of emitting a zero
 ---
 
 ## Description
@@ -128,10 +128,10 @@ if exp.JQ != "" {
 }
 
 // in runFunc:
-if opts.JSON != nil {
+if exp.Fields != nil {
     data := make([]map[string]any, 0, len(items))
     for _, it := range items {
-        data = append(data, it.ExportData(opts.JSON))
+        data = append(data, it.ExportData(exp.Fields))
     }
     return writeJSON(opts.IO.Out, data, exp.code, exp.tmpl) // compiled in PreRunE
 }

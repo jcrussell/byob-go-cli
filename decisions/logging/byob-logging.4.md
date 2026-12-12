@@ -38,24 +38,24 @@ is the standard Unix reflex anyway.
 ## Design
 
 ```go
-// opts here is the root command's options struct (LogFile, LogFormat, etc.).
-// The slog handler options get their own name to avoid shadowing.
-var w io.Writer = f.IOStreams.ErrOut
-if opts.LogFile != "" {
-    fh, err := os.OpenFile(opts.LogFile,
-        os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-    if err != nil { return err }
-    w = fh
+// In PersistentPreRunE, after byob-logging.3 set f.LogLevel. opts is
+// the root's options struct. The Factory's text logger over ErrOut
+// stays unless a flag asks for something else.
+if opts.LogFile != "" || opts.LogFormat == "json" {
+    var w io.Writer = f.IOStreams.ErrOut
+    if opts.LogFile != "" {
+        fh, err := os.OpenFile(opts.LogFile,
+            os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+        if err != nil { return err }
+        w = fh // lives for the process
+    }
+    hopts := &slog.HandlerOptions{Level: f.LogLevel} // same LevelVar
+    var h slog.Handler = slog.NewTextHandler(w, hopts)
+    if opts.LogFormat == "json" {
+        h = slog.NewJSONHandler(w, hopts)
+    }
+    f.Logger = slog.New(h)
+    slog.SetDefault(f.Logger)
 }
-
-hopts := &slog.HandlerOptions{Level: lvl}
-var h slog.Handler
-switch opts.LogFormat {
-case "json":
-    h = slog.NewJSONHandler(w, hopts)
-default:
-    h = slog.NewTextHandler(w, hopts)
-}
-logger := slog.New(h)
 ```
 

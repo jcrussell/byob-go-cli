@@ -59,7 +59,7 @@ func listItemsSorted(ctx context.Context, db *sql.DB, sortBy string) (*sql.Rows,
     if !sortableColumns[sortBy] {
         return nil, cmdutil.FlagErrorf("--sort must be one of name|created_at|id")
     }
-    // column name is safe here because it's been validated against the allowlist
+    // safe: sortBy passed the allowlist
     q := fmt.Sprintf(`SELECT id, name FROM items ORDER BY %s`, sortBy)
     return db.QueryContext(ctx, q)
 }

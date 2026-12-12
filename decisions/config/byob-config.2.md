@@ -10,7 +10,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: Resolve every layer (includes, file, env) into one struct, then validate that struct once - no layer reaches the program unvalidated; unset is not zero in any layer (pointer or optional fields), and includes merge per field, not by replacing sections
+    summary: Resolve every layer (includes, file, env) into one struct, then validate that struct once; unset is not zero in any layer (pointer or optional fields), and includes merge per field, not by replacing sections
 ---
 
 ## Description
@@ -30,9 +30,7 @@ project/host file > built-in default, and keep each value's source
   `hex_edge_m: must be > 0 (from env:MYTOOL_HEX_EDGE_M)`. A layer
   that validates itself, or an override applied afterwards, skips
   the guards, so an env value lets `inf` and `NaN` through
-  (byob-input-validation.6). Downstream, include merging broke this
-  way about a dozen times in four months because the layering never
-  lived in one place.
+  (byob-input-validation.6). Keep the layering in one place.
 - **Unset is not zero in any layer.** Use pointer or optional fields
   everywhere, so an explicit `0` in an include wins and an absent key
   doesn't (byob-input-validation.2). Fixing one field with a
@@ -52,12 +50,14 @@ type Value[T any] struct {
     Source string // "env:MYTOOL_FOO" | "file" | "default"
 }
 
-func ResolveString(envKey, fileVal, def string) Value[string] {
-    if v := os.Getenv(envKey); v != "" {
+// fileVal is nil when the file doesn't set the key. A set-but-empty
+// env var or file value is a value, not a fall-through.
+func ResolveString(envKey string, fileVal *string, def string) Value[string] {
+    if v, ok := os.LookupEnv(envKey); ok {
         return Value[string]{v, "env:" + envKey}
     }
-    if fileVal != "" {
-        return Value[string]{fileVal, "file"}
+    if fileVal != nil {
+        return Value[string]{*fileVal, "file"}
     }
     return Value[string]{def, "default"}
 }
@@ -68,7 +68,7 @@ func Load(path string) (*Config, error) {
     if err != nil {
         return nil, err
     }
-    cfg := resolve(raw, os.Getenv) // env > file > default, still unvalidated
+    cfg := resolve(raw, os.LookupEnv) // env > file > default, still unvalidated
     if err := cfg.Validate(); err != nil { // sees env values too
         return nil, err
     }
