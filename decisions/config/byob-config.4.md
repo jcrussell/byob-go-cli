@@ -11,8 +11,11 @@ labels:
 revisions:
   - version: v0.5.0
     kind: correction
-    summary: A config-only fingerprint keeps results "current" after a compute-logic fix - hash a hand-bumped ComputeEpoch in front of the config blobs, bumped at most once per release
+    summary: A config-only fingerprint keeps results "current" after a compute-logic fix - hash a hand-bumped ComputeEpoch in front of the config inputs, bumped at most once per release
     check: find the function that fingerprints derived data (Hash, hashBlobs); if it hashes only config bytes and no compute-epoch or algorithm-version constant, a fix to compute logic leaves every stored result looking current
+  - version: v0.5.0
+    kind: extension
+    summary: The default is now a hash of a canonical struct holding only the resolved settings the computation reads, guarded by a test that classifies every config field, so formatting and presentation-only edits orphan nothing; raw bytes stays as the low-upkeep fallback. Stored inputs get a per-run digest each, and imported data is an input only for the producers that read it
 ---
 
 ## Description
@@ -25,24 +28,51 @@ breaks when the directory is renamed.
 
 Idea:
 
-- **Scope derived data by a content hash.** Hash the raw config
-  bytes at load (a sha256 prefix is plenty). Writes stamp every
+- **Scope derived data by a content hash** of the settings the
+  computation reads (a sha256 prefix is plenty). Writes stamp every
   result with it; reads filter to the current hash; both call the
   same function. Stale results become invisible, and "nothing
   matches" is an explicit error telling the user to re-run compute.
-- **Hash raw bytes, not a parsed struct.** That is path-independent,
-  survives new Go fields, and differs per file, so two configs
-  defining a same-named entity can't share results. Any edit
-  invalidates, comments and whitespace included; a hash that tries
-  to judge "semantic" changes will miss one that matters.
-- **Account for env overrides.** Hashing file bytes alone is safe
-  only if env vars touch display knobs; if one can change a compute
-  input, fold the resolved values into the fingerprint. Either way
-  env values face the one `Validate()` (byob-config.2), or a value
-  the file would be refused for (`NaN`, below a floor) is computed
-  and fingerprinted as legitimate (byob-input-validation.6).
+- **Hash a canonical struct of the resolved compute inputs.** A
+  dedicated `computeInputs` value holds only the settings that change
+  a stored result, after defaults, includes and env overrides are
+  applied. Take its fields from what the computation reads, not from
+  the shape of `Config`. Then a comment, whitespace or key-order edit
+  orphans nothing, nor does a display or export setting; an explicit
+  default hashes like an omitted one; and an env override that
+  changes results changes the hash. Hash per entity where the config
+  holds several, so editing one orphans only that one.
+- **A test classifies every config field** as hashed or not, and
+  fails when a field is added without deciding. This is what keeps a
+  hash that judges "what matters" from missing a field that does.
+  When unsure, hash it: that costs a recompute, never a stale read.
+- **The encoding is canonical and named.** `encoding/json` writes
+  struct fields in declaration order and floats in shortest
+  round-trip form; fold `-0` to `0` first, sort slices whose order
+  has no meaning, and hash a scheme string in front so a later
+  encoding can't collide. Add a new input as `omitempty` with its
+  zero value meaning today's behavior, so configs that don't use it
+  keep their hash.
+- **Raw bytes is the low-upkeep fallback.** Hashing the file bytes
+  needs no field list and can't miss an input, but every edit
+  orphans everything, comments included. Use it while a recompute is
+  cheap. It is safe only if env vars touch display knobs; fold any
+  that change a compute input into the fingerprint.
+- **Env values face the one `Validate()`** (byob-config.2) before
+  they are hashed, or a value the file would be refused for (`NaN`,
+  below a floor) is computed and fingerprinted as legitimate
+  (byob-input-validation.6).
+- **Stored inputs are fingerprinted per run, not in the config
+  hash.** A setting that only decides what gets fetched stays out of
+  the hash: the computation reads the stored copy. Each run records
+  a digest of every stored input it read, and a result whose input
+  was fetched or imported again since is stale. Imported or curated
+  data is an input only for the computations that read it; importing
+  something nothing reads must make nothing stale. Compute each
+  input's digest in one function. Downstream, a second hand-rolled
+  digest of the same rows encoded them differently.
 - **The fingerprint covers the code too.** Hash a hand-bumped
-  `ComputeEpoch` integer in front of the config blobs. Downstream, a
+  `ComputeEpoch` integer in front of the config inputs. Downstream, a
   run of classifier fixes left every stored result "current" and
   export kept publishing the old numbers. Not the build version or
   a source hash: those change on docs commits and teach users to
@@ -70,27 +100,32 @@ Idea:
     on skipped items; derive item state from the runs. Otherwise a
     narrow re-check stamps "cut by limit" over items a full sweep
     already processed.
+- **The hash says "same inputs", not "same entity".** Two configs
+  that resolve the same inputs share a hash, by design. What keeps
+  their results apart is the entity's identity (`config_id`, below),
+  never the hash.
 - **Never persist a host path as identity.** For a key stable across
   checkouts and renames, offer an optional `config_id`, defaulting
   to a hash of the path, which leaks nothing.
 - **Details that bite later:**
   - Fix the truncation width once; widening it desynchronizes every
     stored row.
-  - In-memory configs (tests) have no raw bytes; fall back to a
-    deterministic encoding, never `fmt.Sprintf("%v", cfg)`, which
-    renders pointers as per-process addresses.
-  - Hash the main file and every include, in declaration order,
-    each length-prefixed (`hashBlobs`). Plain concatenation lets
-    `("ab", "c")` collide with `("a", "bc")`, and a delimiter byte
-    can appear in a file.
-  - Say in docs and error text that editing the config orphans
-    results until compute re-runs, so "it worked yesterday"
+  - Never hash `fmt.Sprintf("%v", cfg)`, which renders pointers as
+    per-process addresses.
+  - Length-prefix every field or blob that goes into a hash. Plain
+    concatenation lets `("ab", "c")` collide with `("a", "bc")`, and
+    a delimiter byte can appear in the data. With the raw-bytes
+    fallback, that means the main file and every include, in
+    declaration order.
+  - Say in docs and error text that editing a compute setting
+    orphans results until compute re-runs, so "it worked yesterday"
     connects.
 
 Tradeoffs: a run ID on every result row and a WHERE clause on every
-read (centralized by byob-storage.7's scoped store). Recomputing
-after every edit is real work for heavy pipelines; if that becomes
-the complaint, hash and scope per config section, but only then.
+read (centralized by byob-storage.7's scoped store). The canonical
+struct is a second list of settings to keep, which the
+classification test polices; the raw-bytes fallback has no list and
+pays in recomputes.
 
 ## Design
 
@@ -99,26 +134,41 @@ the complaint, hash and scope per config section, but only then.
 // Both the result-write path and the scoped-read path call this —
 // they must agree on the fingerprint.
 func (c *Config) Hash() string {
-    // Set by the loader: the main file, then each include in
-    // declaration order.
-    if c.rawBlobs != nil {
-        return hashBlobs(c.rawBlobs)
+    env := hashEnvelope{Epoch: ComputeEpoch, Inputs: c.computeInputs()}
+    b, err := json.Marshal(env) // declaration order, shortest floats
+    if err != nil {
+        // Unreachable: strings, ints and finite floats only (Validate
+        // rejects NaN and Inf, byob-input-validation.6).
+        panic(err)
     }
-    // In-memory fallback: deterministic encoding, NOT fmt "%v"
-    // (pointer fields would render as per-process addresses).
-    var buf bytes.Buffer
-    if err := toml.NewEncoder(&buf).Encode(c); err == nil {
-        return hashBytes(buf.Bytes())
-    }
-    // Unreachable in practice: guards only an encoder error — a
-    // Config is always TOML-encodable. Never the primary path; see
-    // the pointer-address caveat above.
-    return hashBytes(fmt.Appendf(nil, "%+v", c))
+    h := sha256.New()
+    h.Write([]byte(computeInputsScheme + "\n"))
+    h.Write(b)
+    return hex.EncodeToString(h.Sum(nil))[:16] // width is a wire format: never change it
 }
 
-func hashBytes(b []byte) string {
-    return fmt.Sprintf("%x", sha256.Sum256(b))[:16] // width is a wire format: never change it
+// computeInputsScheme names the encoding; bump it when the encoding
+// itself changes.
+const computeInputsScheme = "mytool-compute-inputs/v1"
+
+type hashEnvelope struct {
+    Epoch  int           `json:"epoch"`
+    Inputs computeInputs `json:"inputs"`
 }
+
+// computeInputs holds the resolved settings that change a stored
+// result, and nothing else. TestComputeInputs_EveryFieldClassified
+// fails when a Config field is in neither this struct nor the
+// not-hashed list.
+type computeInputs struct {
+    CellSizeM float64  `json:"cell_size_m"`
+    Layers    []string `json:"layers,omitempty"`    // sorted; nil and empty hash alike
+    Smoothing float64  `json:"smoothing,omitempty"` // added later; zero is the old behavior
+}
+
+// computeInputs resolves defaults and env overrides, as the
+// computation itself does.
+func (c *Config) computeInputs() computeInputs { /* ... */ }
 
 // ComputeEpoch is bumped, once per release, by the first change
 // since the last tag to compute logic that changes a stored result.
@@ -126,9 +176,9 @@ func hashBytes(b []byte) string {
 // costs every user a full recompute.
 const ComputeEpoch = 3
 
-// hashBlobs hashes the compute epoch, then a config plus its
-// includes in declaration order. The length prefix keeps blob
-// boundaries unambiguous.
+// The raw-bytes fallback: hashBlobs hashes the compute epoch, then
+// a config plus its includes in declaration order. The length
+// prefix keeps blob boundaries unambiguous.
 func hashBlobs(blobs [][]byte) string {
     h := sha256.New()
     var n [8]byte

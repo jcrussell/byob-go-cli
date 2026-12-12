@@ -34,6 +34,15 @@ can't say.
   many facts, pages, checks or rules the repo holds. This is
   byob-comments.1's rule 2 applied to prose, exceptions included. If
   a reader needs the number, a command prints it.
+- **Docs describe the present.** No "now", "no longer" or
+  "previously", no dated run results, no tables of superseded ones.
+  This is byob-comments.1's rule 3 applied to prose. History is in
+  the commits and the release notes (byob-user-docs.4).
+- **Don't list what a tool prints.** `ls`, `--help`, `make help`, the
+  migrations directory and a registry file are already their own
+  lists.
+- **Open each page with what it covers and for whom**, then the
+  detail, or a link down to it.
 - **One audience per file.** The README orients users
   (byob-user-docs.1), CONTRIBUTING owns the workflow, and the agent
   guide holds agent-only rules (byob-user-docs.8).
@@ -51,11 +60,11 @@ When not to use: docs that are only the README and `--help`.
 
 | Topic                          | Owner                       |
 |--------------------------------|-----------------------------|
-| Flags, commands, config keys   | `--help` → docs/reference/  |
+| Flags, commands, config keys   | `--help` (cobra strings)    |
 | Output file shapes             | schema/*.schema.json        |
 | How each figure is computed    | docs/methodology.md         |
 | An error and how to recover    | the hint → troubleshooting  |
-| Upgrading between releases     | docs/upgrading.md           |
+| What a release breaks          | its `!` commit subjects     |
 | Build, test, commit, release   | this file                   |
 
 Every other page links to the owner. A commit that changes one of

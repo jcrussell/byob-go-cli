@@ -80,7 +80,8 @@ jobs:
           # cosign (byob-security.3) has no OIDC token on a PR.
           args: release --snapshot --clean --skip=sign
       - run: ./scripts/smoke.sh dist/*linux_amd64*.tar.gz examples/quickstart/mytool.toml
-      - run: make docs   # gitignored output: generating it is the check
+      - run: make docs   # gitignored output: generating it is the check,
+                         # and it clears the directory first (byob-output.3)
       - run: ./scripts/changelog-check.sh   # regexes over <last-tag>..HEAD
 ```
 

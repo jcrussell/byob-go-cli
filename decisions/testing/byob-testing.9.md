@@ -12,6 +12,9 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: The e2e tier holds no goldens, summary-shaped or not - it asserts what each stage hands the next, and invariants; byte identity only as build twice and cmp (the check lives in byob-testing.8)
+  - version: v0.5.0
+    kind: extension
+    summary: Every test that skips without a prerequisite has a CI job that provides it and whose -run filter selects the test; an optional build input makes two products and both are tested; fixtures hold one of every file kind the real build ships
 ---
 
 ## Description
@@ -50,6 +53,24 @@ and `!testing.Short()`, behind `make e2e`. `make test` and the default
 CI job stay hermetic and run the rest of `integration/`. Note in the
 test's doc comment that an upstream 429 or 504 means "re-run before
 investigating".
+
+A skipped test is a check nobody ran. Three rules follow, for this
+tier and for any test that skips:
+
+- **Every skip-unless-X test runs in some CI job that has X**, and
+  that job's `-run` filter selects it. Downstream, a hash check
+  skipped without `node_modules`; the one job that installed them
+  ran `-run TestJS`, so stale hashes passed CI. Network tests are
+  the one tier that may stay manual, and the release checklist says
+  so.
+- **An optional build input makes two products.** If the binary
+  embeds assets when they are present and falls back when they are
+  not, CI builds and tests both. An assertion like "no warnings" must
+  allow the warning the fallback prints by design.
+- **Fixtures hold one of every file kind the real build ships.** A
+  trimmed fixture hid a stylesheet served with a script's
+  Content-Type (byob-embedded-site.6). Assert the fixture's file
+  count so a new kind can't be left out.
 
 Tradeoffs: integration tests are slower and fail further from the
 cause, so they cover only wiring and whole-output properties; every
@@ -107,5 +128,15 @@ func TestE2ENetwork(t *testing.T) {
     }
     // ingest → compute → export through the real root command ...
 }
+```
+
+```make
+# Go tests that need node_modules (they run the site's JS suite and
+# check the page libraries' hashes) SKIP under `go test ./...`, so
+# they get their own target and CI job. The filter names every test
+# that skips: with 'TestJS' alone, TestLibs ran nowhere.
+test-node:
+	@test -d node_modules || npm ci
+	go test -count=1 -run 'TestJS|TestLibs' ./internal/export/
 ```
 

@@ -8,6 +8,10 @@ parent: byob-runtime-directories
 labels:
   - concurrency
   - state
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: A file whose presence a later run trusts (cache entry, per-item output, "known empty" marker) is state and is written atomically; a resumable batch skips items whose output exists, writes the status row before renaming the output into place, and records nothing for an item cut off by cancellation
 ---
 
 ## Description
@@ -25,6 +29,17 @@ Idea:
   all, `f.Sync()`, `os.Rename(tmp, final)`, then `fsync` the parent
   directory. Wrap it in one `atomicfile.Write` helper in a leaf
   package (byob-layout.1) so domain code can reach it.
+- **A file whose presence means "done" is a state file.** A cache
+  entry, a per-item output, a "known empty" marker: when a later run
+  decides by `os.Stat` alone, a torn write is read as success
+  forever. Downstream, an interrupted `os.WriteFile` could leave a
+  truncated image in a tile cache that no later run fetched again.
+- **A resumable batch is built on those files.** Skip an item whose
+  output exists. Write the output under a pending name, record the
+  item's status row, then rename the output into place: a run killed
+  between the two redoes the item, where the other order loses its
+  row. Record nothing for an item cut off by cancellation; what it
+  has is part of a result.
 - **Lock for read-modify-write.** Hold an advisory lock
   (`unix.Flock` on POSIX, `LockFileEx` on Windows) on a sibling
   `state.json.lock` for the whole read-compute-write cycle. Where you
@@ -104,6 +119,39 @@ func WithLock(path string, fn func() error) error {
 // Use LockFileEx from golang.org/x/sys/windows with
 // LOCKFILE_EXCLUSIVE_LOCK; unlock via UnlockFileEx. Same behaviour
 // as WithLock above.
+```
+
+A resumable batch over per-item output files:
+
+```go
+for _, it := range items {
+    if err := ctx.Err(); err != nil {
+        return rows, err
+    }
+    if exists(layout.Output(it.Name)) {
+        continue // done by an earlier run
+    }
+    row := process(ctx, it) // writes layout.Pending(it.Name) atomically
+    if ctx.Err() != nil {
+        return rows, ctx.Err() // cut off: not recorded
+    }
+    if err := record(layout, row); err != nil {
+        return rows, err
+    }
+    rows = append(rows, row)
+}
+
+// record writes the row first, then puts in place the file whose
+// presence says the item is done.
+func record(l Layout, row Row) error {
+    if err := putRow(l.Table(), row); err != nil {
+        return err
+    }
+    if row.Status != StatusDone {
+        return nil
+    }
+    return os.Rename(l.Pending(row.Name), l.Output(row.Name))
+}
 ```
 
 Pairs with the `atomic-rename-samedir` memory — one-line rule,

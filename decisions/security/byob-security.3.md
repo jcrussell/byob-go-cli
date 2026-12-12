@@ -12,6 +12,13 @@ revisions:
     kind: correction
     summary: cosign v3 defaults sign-blob to the bundle format and writes only --bundle, so the v0.3.1 signs block with --output-signature/--output-certificate emits no .sig/.pem - sign with --bundle=${signature}
     check: grep .goreleaser* for --output-signature/--output-certificate under signs:; with cosign >= v3 replace them with --bundle=${signature} (a .cosign.bundle) and update the verify-blob docs to --bundle
+  - version: v0.5.0
+    kind: correction
+    summary: The verify command pinned the certificate identity with a regexp matching any workflow on any ref of the repo; pin the exact release workflow at the tag
+    check: grep README and docs for --certificate-identity-regexp ending in '/.+'
+  - version: v0.5.0
+    kind: extension
+    summary: Verify checksums.txt once and check downloads against it with sha256sum; the README carries the verify command next to the install steps
 ---
 
 ## Description
@@ -33,7 +40,15 @@ Idea: emit attestations from the goreleaser release (byob-release).
   deprecated `--output-signature`/`--output-certificate` no longer
   produce `.sig`/`.pem` files.
 - **Consumers verify with `cosign verify-blob --bundle`**, pinning
-  the certificate identity to the workflow that built the binary.
+  the exact certificate identity: the release workflow's path at the
+  tag's ref. A regexp over the whole repo accepts a signature from
+  any workflow on any branch.
+- **Verify `checksums.txt` once, then `sha256sum --check`** the
+  downloads against it. One cosign call covers every file.
+- **The README carries the command**, next to the install steps.
+  Signing protects nobody until a user can copy the verification.
+  Read the identity from a published bundle and run the command once
+  against a real release before documenting it.
 
 Tradeoffs: ~30 seconds per release. Users who don't verify pay
 nothing.
@@ -67,13 +82,15 @@ permissions:
   id-token: write       # OIDC for cosign keyless
 ```
 
-User-side verification:
+User-side verification, as the README shows it:
 
 ```bash
-cosign verify-blob \
-  --bundle mytool_v1.2.3_linux_amd64.tar.gz.cosign.bundle \
-  --certificate-identity-regexp "https://github.com/<org>/<repo>/.+" \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  mytool_v1.2.3_linux_amd64.tar.gz
+cosign verify-blob checksums.txt --bundle checksums.txt.cosign.bundle \
+  --certificate-identity "https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/tags/v1.2.3" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing checksums.txt
 ```
+
+The first command proves `checksums.txt` came from this repository's
+release of that tag; the second, that the download matches it.
 

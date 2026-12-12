@@ -45,6 +45,14 @@ standard tools.
   assert static copy; check that the element renders, hides or
   changes. A spec that finds a card by its label fails on a wording
   edit and passes when the figure is wrong (byob-testing.8).
+- **Keep rendered things under a key, never a position.** When some
+  items are drawn only on a condition, store each chart, panel or
+  color under its name, and put that name on the element as a data
+  attribute so tests find it the same way. Downstream, four charts
+  were kept as `charts[0..3]`; when the third was not drawn, the
+  fourth was stored in its slot and another chart's lines were drawn
+  into it. Colors follow the same rule: by the item's identity, so
+  hiding one item recolors nothing.
 - **Prove each test can fail** (byob-testing.7). A stub page missing
   the element the code fills (a `<tbody>`) passes on any bug.
 - **`textContent` by default.** Build DOM with `createElement` and
@@ -76,6 +84,18 @@ export async function boot(root, config) {
   }
   root.querySelector("#total").textContent = col.total_label; // formatted by Go
 }
+```
+
+```js
+// Each chart lives under its key; data-chart carries the same key.
+const charts = {};
+function addChart(key, title, config) {
+  const card = makeChartCard(title, key); // sets card.dataset.chart = key
+  root.appendChild(card);
+  charts[key] = new Chart(card.querySelector("canvas"), config);
+}
+if (scenario.funded) addChart("spending", "Spending", spendingConfig);
+addChart("tiers", "Tiers", tierConfig); // same slot whether or not spending drew
 ```
 
 ```js

@@ -22,7 +22,8 @@ Idea: one source for each kind of content.
   the drift surface shrinks to cobra strings next to the code.
 - **Narrative** (concepts, workflows, troubleshooting, why) is
   hand-written under `docs/`. It never restates flag defaults,
-  syntax or config keys; it links to the reference and explains how
+  syntax or config keys; it names the command (`mytool help
+  <command>`) or links to the published reference, and explains how
   things compose.
 
 Test: a narrative sentence that must change when a flag default
@@ -61,6 +62,11 @@ import (
 
 func main() {
     root := root.NewCmdRoot(factory.New())
+    // Empty the directory first (byob-output.3's freshDir), or pages
+    // for removed commands survive.
+    if err := freshDir("docs/reference"); err != nil {
+        log.Fatal(err)
+    }
     if err := doc.GenMarkdownTree(root, "docs/reference"); err != nil {
         log.Fatal(err)
     }

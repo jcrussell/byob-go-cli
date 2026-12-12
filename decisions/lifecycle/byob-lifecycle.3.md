@@ -9,6 +9,10 @@ labels:
   - concurrency
   - context
   - lifecycle
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: A panic in a worker goroutine kills the process, and a recover on the waiting goroutine never sees it; recover inside each worker, keep the first panic with the worker's stack, start no further work, and re-panic on the goroutine that waits
 ---
 
 ## Description
@@ -25,6 +29,24 @@ spawn with `g.Go`, bound it with `g.SetLimit(n)`, and collect with
 `g.Wait()`. The first error cancels the derived ctx and the other
 goroutines return. It is byob's implementation of the
 `goroutine-exit-path` memory for fanout.
+
+A panic in a worker is not an error, and errgroup does not turn it
+into one: it kills the process. `recover` only sees a panic on its
+own goroutine, so a guard around the whole fan-out never fires.
+Downstream, the per-item guard around a parallel loop could never
+fire: the work ran on worker goroutines that had no recover.
+
+- **Recover inside each worker.** Keep the first panic with the
+  worker's stack (`debug.Stack()` at the recover; the waiter's stack
+  shows only the wait).
+- **Start no further work** once any worker has panicked; let the
+  running ones finish.
+- **Re-panic on the goroutine that waits**, after every worker has
+  returned. There a deferred recover works: the per-item loop makes
+  it that item's failure (byob-errors.6), and an owner of a
+  half-written result discards it (byob-storage.4).
+
+This holds for any pool: errgroup, `sync.WaitGroup`, hand-rolled.
 
 Tradeoffs: one `golang.org/x` line in `go.mod`.
 
@@ -67,5 +89,56 @@ func parallelFetch(ctx context.Context, urls []string) ([]Result, error) {
     }
     return out, nil
 }
+```
+
+Carrying a worker's panic to the waiter:
+
+```go
+// Panic is a worker's panic, re-raised on the goroutine that waited.
+// Stack is the worker's, which the waiter's own stack does not show.
+type Panic struct {
+    Value any
+    Stack []byte
+}
+
+// Error makes a re-raised panic read as its value.
+func (p *Panic) Error() string { return fmt.Sprint(p.Value) }
+
+// PanicStack is the worker's stack, for a guard to print in place
+// of its own (byob-errors.6).
+func (p *Panic) PanicStack() []byte { return p.Stack }
+
+// Catcher keeps the first panic recovered on any of a group's
+// goroutines. The zero value is ready to use.
+type Catcher struct{ p atomic.Pointer[Panic] }
+
+// Recover must be deferred directly by each worker.
+func (c *Catcher) Recover() {
+    if r := recover(); r != nil {
+        c.p.CompareAndSwap(nil, &Panic{Value: r, Stack: debug.Stack()})
+    }
+}
+
+func (c *Catcher) Panicked() bool { return c.p.Load() != nil }
+
+// Repanic raises the kept panic on the calling goroutine.
+func (c *Catcher) Repanic() {
+    if p := c.p.Load(); p != nil {
+        panic(p)
+    }
+}
+
+var catch Catcher
+for i, u := range urls {
+    g.Go(func() error {
+        defer catch.Recover()
+        if catch.Panicked() {
+            return nil // start nothing after a panic
+        }
+        // ... the work ...
+    })
+}
+err := g.Wait()
+catch.Repanic() // before looking at err or the results
 ```
 

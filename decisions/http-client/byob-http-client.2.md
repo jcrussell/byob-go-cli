@@ -13,6 +13,9 @@ revisions:
     kind: correction
     summary: io.LimitReader truncates oversized bodies silently with a nil error - use MaxBytesReader or a ReadAllLimit helper that reads max+1 and returns ErrBodyTooLarge
     check: grep for io.ReadAll(io.LimitReader( on HTTP response bodies; each such site returns a truncated body as success and must read limit+1 and error on overflow
+  - version: v0.5.0
+    kind: extension
+    summary: A cap on the bytes read does not bound what a decoder allocates - for an image, read the header (image.DecodeConfig) and refuse a declared size above the largest legitimate one before decoding; copy a decompressed stream through a limit
 ---
 
 ## Description
@@ -43,6 +46,14 @@ Idea:
   `io.ReadAll(io.LimitReader(r, max))`: it truncates with a nil
   error, so the body fails to parse far from the cause or gets
   cached as a good entry. Pick the ceiling per call site.
+
+- **Cap the decoded size too.** An image declares its dimensions in
+  a header, and the decoder allocates that much before reading the
+  data: a few kilobytes under your byte cap can claim gigabytes.
+  Call `image.DecodeConfig` first and refuse anything above the
+  largest size the caller could legitimately get. For gzip or zip,
+  whose declared sizes are absent or can lie, copy the decompressed
+  stream through the same kind of limit.
 
 Tradeoffs: the client behaves differently from `http.DefaultClient`
 for anyone who grabs it for ad-hoc use. Say so in its docstring.
@@ -86,6 +97,21 @@ func ReadAllLimit(r io.Reader, limit int64) ([]byte, error) {
         return nil, fmt.Errorf("%w (limit %d bytes)", ErrBodyTooLarge, limit)
     }
     return body, nil
+}
+
+// decodeImage refuses an image that claims more pixels than any
+// response this caller asks for, before the decoder allocates them.
+func decodeImage(b []byte, maxW, maxH int) (image.Image, error) {
+    cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+    if err != nil {
+        return nil, err
+    }
+    if cfg.Width > maxW || cfg.Height > maxH {
+        return nil, fmt.Errorf("image of %d by %d pixels is larger than the %d by %d asked for",
+            cfg.Width, cfg.Height, maxW, maxH)
+    }
+    img, _, err := image.Decode(bytes.NewReader(b))
+    return img, err
 }
 ```
 

@@ -14,7 +14,10 @@ revisions:
     check: grep for gojq.Parse and template.New/Parse in the output writer path; if parsing happens at write time or gojq.Compile is never called, move both into PreRunE returning FlagErrorf and pass the compiled code to the writer
   - version: v0.5.0
     kind: extension
-    summary: A change to the exported JSON shape is a breaking change - make it in a ! commit with a BREAKING CHANGE footer (byob-user-docs.4)
+    summary: A change to the exported JSON shape is a breaking change - make it in a ! commit whose subject says old -> new (byob-user-docs.4)
+  - version: v0.5.0
+    kind: extension
+    summary: Declare a row type's --json fields once, as a list of name, getter and omit rule; derive the flag's valid names and ExportData from it, and leave out a field that does not apply to a row instead of emitting a zero
 ---
 
 ## Description
@@ -32,6 +35,15 @@ a syntax error is a `FlagError` that exits 2 before any work
 (byob-errors.1). The writer reuses the compiled value. For jq use
 `gojq.Compile`: `gojq.Parse` alone accepts undefined functions and
 variables, which then fail at run time.
+
+Declare each row type's fields once: a list of name, getter and omit
+rule. The flag's valid-field list and `ExportData` both come from it
+(byob-input-validation.7). A hand-written name slice beside a
+`switch` in `ExportData` drifts: a field is listed and never
+emitted, or emitted and rejected by the flag. A field that does not
+apply to a row is left out, never emitted as `0` or `""`, which a
+consumer reads as a measured value. Where zero can be a real value,
+hold the field as a pointer and omit it on nil.
 
 Tradeoffs: consumers depend on the JSON shape; change it only in a
 breaking commit (byob-user-docs.4). `--output=json` with a fixed
@@ -51,6 +63,55 @@ func AddJSONFlags(cmd *cobra.Command, exp *exportOptions) {
         "filter --json output with a jq expression")
     cmd.Flags().StringVar(&exp.Template, "template", "",
         "format --json output with a Go template")
+}
+
+// Field is one --json field of row type R. Get's ok is false for a
+// field that does not apply to the row, which is then left out.
+type Field[R any] struct {
+    Name string
+    Get  func(R) (v any, ok bool)
+}
+
+// Fields is a row type's fields in display order.
+type Fields[R any] []Field[R]
+
+func Always[R any](name string, get func(R) any) Field[R] {
+    return Field[R]{name, func(r R) (any, bool) { return get(r), true }}
+}
+
+// OmitZero is for a field whose zero can't be a real value (a name).
+func OmitZero[R any, V comparable](name string, get func(R) V) Field[R] {
+    return Field[R]{name, func(r R) (any, bool) {
+        v := get(r)
+        var zero V
+        return v, v != zero
+    }}
+}
+
+// OmitNil is for a field whose zero is a real value: *p, or left
+// out when p is nil.
+func OmitNil[R, V any](name string, get func(R) *V) Field[R] {
+    return Field[R]{name, func(r R) (any, bool) {
+        if p := get(r); p != nil {
+            return *p, true
+        }
+        return nil, false
+    }}
+}
+
+func (fs Fields[R]) Names() []string { /* each f.Name, in order */ }
+
+// Export is the row's ExportData: the requested fields that apply.
+func (fs Fields[R]) Export(r R, fields []string) map[string]any { /* ... */ }
+
+var widgetFields = cmdutil.Fields[widget]{
+    cmdutil.Always("name", func(w widget) any { return w.Name }),
+    cmdutil.OmitZero("owner", func(w widget) string { return w.Owner }),
+}
+
+// the flag validates against widgetFields.Names(), and:
+func (w widget) ExportData(fields []string) map[string]any {
+    return widgetFields.Export(w, fields)
 }
 
 // in PreRunE: compile once, fail fast as a usage error.

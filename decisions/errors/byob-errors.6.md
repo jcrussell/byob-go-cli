@@ -8,6 +8,10 @@ parent: byob-errors
 labels:
   - command-shape
   - errors
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: A panic in one item's work is that item's failure, with its stack on ErrOut, and the items after it still run; a keep-going loop also needs stop rules - a failure budget, and a breaker for consecutive failures that point at the shared dependency
 ---
 
 ## Description
@@ -47,6 +51,24 @@ Rules that keep it honest:
   `ctx.Err()` again. An item's own timeout is an ordinary failure.
   Exit policy is byob-errors.1; save-side rules are
   byob-lifecycle.1.
+- **A panic is that item's failure.** Guard each item's call with a
+  recover that prints the stack to ErrOut and returns an error; the
+  items after it still run. A panic on a worker goroutine has to be
+  carried to the item's goroutine first (byob-lifecycle.3). An owner
+  of a half-written result (a transaction, a draft run) discards it
+  as the panic passes and lets the panic continue (byob-storage.4).
+  Downstream, only one of six per-item passes had such a guard; a
+  panic in the others would have crashed the run and left draft rows
+  behind.
+- **Keep-going needs a stop rule when failures are systemic.** An
+  outage turns every remaining item into a recorded failure. Give the
+  loop a failure budget: past it, cancel with
+  `context.WithCancelCause` so the reason survives the cancel. And
+  count consecutive failures that point at the shared dependency (no
+  answer, 5xx) apart from failures of the item itself (a bad record);
+  after N in a row, stop with a sentinel whose hint says to run again
+  later. Any answer from the dependency resets the count, even when
+  the item then fails on its own.
 - **Warn and continue only for cosmetic failures**, like a query
   feeding only a status line. Anything a prompt quotes or anything
   saved stays fatal.
@@ -104,5 +126,45 @@ if errors.Is(err, sql.ErrNoRows) {
 if err != nil {
     return fmt.Errorf("latest %s: %w", kind, err)
 }
+```
+
+A panic as one item's failure, and a failure budget over concurrent
+workers:
+
+```go
+// Guard runs fn; a panic becomes an error, its stack goes to errOut.
+func Guard(errOut io.Writer, fn func() error) (err error) {
+    defer func() {
+        if r := recover(); r != nil {
+            stack := debug.Stack()
+            // A panic carried from a worker has the worker's stack.
+            if s, ok := r.(interface{ PanicStack() []byte }); ok {
+                stack = s.PanicStack()
+            }
+            fmt.Fprintf(errOut, "panic: %v\n%s\n", r, stack)
+            err = fmt.Errorf("panic: %v", r)
+        }
+    }()
+    return fn()
+}
+
+// in ForEach: err := Guard(errOut, func() error { return fn(ctx, it) })
+
+var ErrTooManyFailed = errors.New("too many items failed")
+
+ctx, cancel := context.WithCancelCause(ctx)
+defer cancel(nil)
+// each worker, under a mutex, after its item:
+if err != nil && ctx.Err() == nil { // an item cut off by the stop is not a failure
+    failed++
+    if failed > budget {
+        cancel(fmt.Errorf("%w: %d of %d, the last: %w", ErrTooManyFailed, failed, done, err))
+    }
+}
+// after the wait:
+if err := context.Cause(ctx); err != nil && !errors.Is(err, context.Canceled) {
+    return stats, err // the budget's reason, not a bare "context canceled"
+}
+return stats, ctx.Err()
 ```
 

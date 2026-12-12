@@ -7,6 +7,10 @@ status: open
 parent: byob-testing
 labels:
   - testing
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: A test must be able to fail from a decision this code made - names six kinds that cannot (a library's flag binding, a language rule, a constant against itself, another package's plumbing, a library's generated output, per-command registration)
 ---
 
 ## Description
@@ -24,6 +28,24 @@ paginator's cursor, or whether `Store.Get` ran before `Store.List`.
 Recorded calls on a fake are a debugging aid, not an assertion
 surface, unless the call is itself the behavior ("dry-run never
 invokes `Store.Write`").
+
+The other half: a test must fail only when a decision this code made
+changes. These kinds pin nothing of yours; delete them on sight.
+
+- **The flag library's binding**: `--port 9999` reaches `opts.Port`.
+  One defaults test per command covers what the tool chose
+  (byob-command-shape.1).
+- **A language or stdlib rule**: `%w` wraps, a typed nil is not nil.
+- **A constant against itself**: `Version == VersionDev`,
+  `OS == runtime.GOOS`.
+- **Plumbing another package owns**: each command re-testing that
+  `--jq` and `--template` exclude each other, or a shared type's
+  setters. Test it once, where it lives.
+- **A library's generated output**: cobra's completion script run
+  through `bash -n`.
+- **Per-command registration tests.** Properties of the whole tree
+  (every command has a group, an example, a `runF`) are one walk
+  over the tree.
 
 Tradeoffs: internal regressions that don't surface at the boundary
 go unseen. When one matters, widen the boundary: return the new

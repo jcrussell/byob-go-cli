@@ -7,6 +7,11 @@ status: open
 parent: byob-command-shape
 labels:
   - command-shape
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The runF capture test pins the defaults the tool chose, once per command; a test that passes a flag and asserts the matching Options field tests pflag, not the command
+    check: find tests that call SetArgs with a flag and only assert the Options field that flag is bound to (for example "--force" then got.Force is true)
 ---
 
 ## Description
@@ -23,11 +28,19 @@ Idea: split every subcommand into three pieces.
   `func(context.Context, *Options) error`: binds flags, builds
   Options, wires `RunE`. Inside `RunE`,
   `if runF != nil { return runF(c.Context(), opts) }`. Production
-  passes `nil`; flag-parsing tests pass a closure that captures the
-  parsed Options and runs no real work.
+  passes `nil`; a test passes a closure that captures the resolved
+  Options and runs no real work.
 - **Package-private `xxxRun(ctx, opts) error`**: the business
   logic, tested with a handcrafted Options. It takes the command's
   ctx first (byob-lifecycle.1).
+
+One capture test per command pins what the tool decided: the defaults
+a bare invocation hands `runF`, and anything `RunE` derives (an arg
+mapped to a field, a flag that changes another's default). Don't
+write one test per flag: "`--force` sets `opts.Force`" passes for as
+long as pflag works (byob-testing.3). Downstream, one command's six
+flag tests became one defaults test, and about two dozen such tests
+went in one cleanup.
 
 Tradeoffs: three functions and an extra constructor parameter per
 command, and the run function can't be exported directly.
@@ -66,14 +79,28 @@ Production wiring vs. test wiring:
 // production:
 cmd := NewCmdCreate(f, nil)
 
-// test:
+// test: what a bare `create myname` hands runF.
 var got *Options
 cmd := NewCmdCreate(f, func(_ context.Context, o *Options) error { got = o; return nil })
-cmd.SetArgs([]string{"myname", "--force"})
+cmd.SetArgs([]string{"myname"})
 err := cmd.Execute()
 
 require.NoError(t, err)
-require.Equal(t, "myname", got.Name)
-require.True(t, got.Force)
+require.Same(t, f.IOStreams, got.IO)
+require.Equal(t, "myname", got.Name) // RunE maps the arg
+require.False(t, got.Force)          // the default the tool chose
+```
+
+With more than a few commands, move the capture into a shared generic
+helper so each test is one call:
+
+```go
+func Capture[O any](build func(runF func(context.Context, *O) error) *cobra.Command, args ...string) (*O, error) {
+    var got *O
+    cmd := build(func(_ context.Context, o *O) error { got = o; return nil })
+    cmd.SetArgs(args)
+    err := cmd.Execute() // before reading got
+    return got, err
+}
 ```
 

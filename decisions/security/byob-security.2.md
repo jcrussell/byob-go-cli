@@ -15,6 +15,9 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: The go.mod language floor is Go 1.26 (errors.AsType, byob-errors.1); the pre-1.26 fallbacks are gone
+  - version: v0.5.0
+    kind: extension
+    summary: Also run the scan weekly from its own scheduled workflow - a push-only scan reports nothing new while the repo is quiet
 ---
 
 ## Description
@@ -43,6 +46,12 @@ exists.
     (`go-version: '1.26.4'`, the same literal in every job). A
     stdlib finding then means users on older patch releases are
     exposed, which the release notes can say.
+- **Scan on a schedule as well.** New advisories arrive while the
+  repo is quiet, and a push-only scan stays green until the next
+  commit. Run the same scan weekly from its own workflow, so the
+  schedule doesn't re-run all of CI, with `workflow_dispatch` for a
+  manual run. GitHub pauses scheduled workflows after 60 days
+  without repository activity.
 - **Pin this job's actions by SHA too** (byob-security.5).
 
 Either way, a stdlib finding is fixed by bumping one line.
@@ -80,6 +89,15 @@ toolchain go1.26.4  // the toolchain CI builds and scans; bump on a stdlib findi
 // go.mod of a go install / go run tool: the floor only, no toolchain
 // line, so users on Go 1.26 build with their own Go
 go 1.26.0
+```
+
+```yaml
+# .github/workflows/vuln.yml — the same scan, weekly
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # off the hour; :00 runs are delayed
+  workflow_dispatch:
+# ...the vuln job above
 ```
 
 For a local pre-commit / Makefile target:
