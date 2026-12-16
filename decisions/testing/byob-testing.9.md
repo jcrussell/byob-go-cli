@@ -15,6 +15,10 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: Every test that skips without a prerequisite has a CI job that provides it and whose -run filter selects the test; an optional build input makes two products and both are tested; fixtures hold one of every file kind the real build ships
+  - version: v0.5.0
+    kind: correction
+    summary: A suite that needs something only some machines have (the network, Docker, node_modules, a release build) is switched on by a build tag named for that need, not an env var or -short; CI vets and lints with every tag so the tagged files keep building
+    check: find a test that calls t.Skip unless an env var is set to switch its suite on (names like *_E2E_NETWORK, *_RELEASE_CHECK, TEST_*_DSN), or golangci-lint / go vet running without build-tags while //go:build test files exist
 ---
 
 ## Description
@@ -48,20 +52,24 @@ production code) is the e2e tier, and the only place that:
   Point any release smoke test at a shipped example, not a config
   invented in the workflow: a tag-only job rots between releases.
 
-Network tests are opt-in twice: an env var (`MYTOOL_E2E_NETWORK=1`)
-and `!testing.Short()`, behind `make e2e`. `make test` and the default
-CI job stay hermetic and run the rest of `integration/`. Note in the
-test's doc comment that an upstream 429 or 504 means "re-run before
-investigating".
+`integration/` is named for its scope and is never gated: plain `go
+test ./...` and `make test` run it. A suite that needs something only
+some machines have (the network, Docker, `node_modules`, a release
+build) sits behind a build tag named for that need, never an env var
+or `-short`; byob-testing.10 has the tags and their conventions. A
+tagged file may live in `integration/` (a `release` smoke test, a
+`network` run of the pipeline) without making the package gated.
 
 A check nobody ran proves nothing. Three rules, for this tier and
 for any test:
 
-- **Every skip-unless-X test runs in some CI job that has X**, and
-  that job's `-run` filter selects it. Downstream, a hash check
-  skipped without `node_modules` and the one job that installed them
-  filtered it out, so stale hashes passed CI. Network tests are the
-  one tier that may stay manual, and the release checklist says so.
+- **Every tagged or skip-unless-X test runs in some CI job that has
+  X**, that job builds with its tag, and any `-run` filter selects
+  it. Downstream, a hash check skipped without `node_modules` and the
+  one job that installed them filtered it out, so stale hashes passed
+  CI. Only `network` and a project's own tags for resources that live
+  on one machine may stay manual, and the release checklist names
+  them.
 - **An optional build input makes two products.** If the binary
   embeds assets when they are present and falls back when they are
   not, CI builds and tests both. An assertion like "no warnings" must
@@ -116,24 +124,16 @@ func TestShippedExamplesLoad(t *testing.T) {
         t.Errorf("the example the docs name is missing: %v", err)
     }
 }
-
-func TestE2ENetwork(t *testing.T) {
-    if os.Getenv("MYTOOL_E2E_NETWORK") != "1" {
-        t.Skip("set MYTOOL_E2E_NETWORK=1 to run")
-    }
-    if testing.Short() {
-        t.Skip("network e2e skipped in -short mode")
-    }
-    // ingest → compute → export through the real root command ...
-}
 ```
 
-```make
-# Go tests that need node_modules SKIP under `go test ./...`, so they
-# get their own target and CI job. The filter names every test that
-# skips: with 'TestJS' alone, TestLibs ran nowhere.
-test-js:
-	@test -d node_modules || npm ci
-	go test -count=1 -run 'TestJS|TestLibs' ./internal/export/
+```go
+//go:build node
+
+// internal/export/js_node_test.go: needs node_modules, so it builds
+// only with -tags node, which `make ci` passes after `npm ci`.
+package export
+
+func TestNode_JSSpecs(t *testing.T) { /* run the jsdom specs */ }
+func TestNode_LibHashes(t *testing.T) { /* vendored hashes match package-lock.json */ }
 ```
 

@@ -20,9 +20,16 @@ Idea: everything a release or deploy runs is exercised on every PR,
 and the gate is checked, not trusted.
 
 - **Build the release on every PR.** goreleaser in snapshot mode
-  with publishing skipped, then smoke-test the archive: unpack, run
-  `version`, and run it against the example config the docs tell
+  with publishing skipped, then smoke-test the binary: run
+  `--version`, and run it against the example config the docs tell
   users to copy, not an inline one.
+- **The smoke test is a Go test, not a script.** A `release`-tagged
+  `TestRelease_Smoke` in `integration/` (byob-testing.9) finds the
+  snapshot binary under `dist/` for the runner's `GOOS`/`GOARCH`,
+  runs it on cold `HOME` and XDG dirs, and matches `--version` on
+  stdout alone, since a warning on stderr can stand in for the
+  version line or hide it. The workflow step is one `go test` line;
+  logic in YAML or a Makefile recipe has no tests and no linter.
 - **Run every generator in CI**, not only in the release hook: CLI
   reference (byob-user-docs.2), man pages, completions. Committed
   outputs also fail on `git diff --exit-code`; skip that diff for
@@ -82,7 +89,7 @@ jobs:
           # --snapshot skips publishing but not signing, and keyless
           # cosign (byob-security.3) has no OIDC token on a PR.
           args: release --snapshot --clean --skip=sign
-      - run: ./scripts/smoke.sh dist/*linux_amd64*.tar.gz examples/quickstart/mytool.toml
+      - run: go test -count=1 -tags release -run TestRelease_Smoke ./integration/
       - run: make docs   # gitignored output: generating it is the check,
                          # and it clears the directory first (byob-output.3)
       - run: ./scripts/changelog-check.sh   # regexes over <last-tag>..HEAD
@@ -140,6 +147,31 @@ func TestPublishJobsNeedEveryJob(t *testing.T) {
             }
         }
     }
+}
+```
+
+```go
+//go:build release
+
+// integration/release_smoke_release_test.go
+package integration
+
+func TestRelease_Smoke(t *testing.T) {
+    bins, _ := filepath.Glob(filepath.Join(repoRoot(t), "dist", "mytool_"+runtime.GOOS+"_"+runtime.GOARCH+"*", "mytool"))
+    if len(bins) != 1 {
+        t.Fatalf("want one snapshot binary for %s/%s under dist/, found %v", runtime.GOOS, runtime.GOARCH, bins)
+    }
+    isolate(t) // cold HOME and XDG dirs (byob-testing.9)
+    var stdout bytes.Buffer
+    cmd := exec.CommandContext(t.Context(), bins[0], "--version")
+    cmd.Stdout = &stdout // stdout alone: a stderr warning must not pass for the version
+    if err := cmd.Run(); err != nil {
+        t.Fatalf("--version: %v", err)
+    }
+    if !strings.Contains(stdout.String(), "-SNAPSHOT-") {
+        t.Errorf("--version = %q, want the snapshot stamp", stdout.String())
+    }
+    // ... then run it against examples/quickstart/mytool.toml
 }
 ```
 

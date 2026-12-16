@@ -9,6 +9,10 @@ labels:
   - concurrency
   - storage
   - testing
+revisions:
+  - version: v0.5.0
+    kind: extension
+    summary: The postgres suite starts its own container with testcontainers behind the docker build tag instead of skipping unless TEST_POSTGRES_DSN names a database someone provisioned
 ---
 
 ## Description
@@ -22,9 +26,11 @@ Idea: one shared `Store` suite in `internal/store/storetest/`,
 run by each backend's test file through a `newStore(t)` factory.
 
 - **sqlite always runs**, in memory, with no setup.
-- **postgres runs when `TEST_POSTGRES_DSN` is set** and skips
-  otherwise. CI sets it on a dedicated job so divergence fails the
-  PR.
+- **postgres runs behind the `docker` build tag**
+  (byob-testing.10): `TestMain` starts one container with
+  testcontainers per package, so no one provisions a database or
+  sets a DSN. CI runs `go test -tags docker` on a job with Docker,
+  so divergence fails the PR.
 - **Business-logic tests use a fake `Store`** (byob-testing.1) next
   to their consumers and need neither backend.
 
@@ -77,17 +83,16 @@ func TestStore(t *testing.T) {
 ```
 
 ```go
-// internal/store/postgres/store_test.go
-func TestStore(t *testing.T) {
-    dsn := os.Getenv("TEST_POSTGRES_DSN")
-    if dsn == "" {
-        t.Skip("TEST_POSTGRES_DSN not set; skipping the postgres suite")
-    }
+//go:build docker
+
+// internal/store/postgres/store_docker_test.go. TestMain starts the
+// container and sets dsn (byob-testing.10 has it).
+func TestDocker_Store(t *testing.T) {
     storetest.RunSuite(t, func(t *testing.T) store.Store {
         s, err := postgres.Open(t.Context(), dsn)
         if err != nil { t.Fatal(err) }
         t.Cleanup(func() {
-            // truncate or drop-and-recreate per test if the DSN points at a shared DB
+            // the container is shared by the package: truncate per test
             _ = s.Close()
         })
         return s

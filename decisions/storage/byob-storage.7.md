@@ -8,6 +8,11 @@ parent: byob-storage
 labels:
   - interfaces
   - storage
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: EntityDB upserts, so it is for writers only; readers and every --dry-run get ReadEntityDB, built on a LookupEntity that never writes, and a reader's test fails if it opens EntityDB
+    check: find a command that only reads (list, status, show, report, or any --dry-run path) that gets its store through the Factory closure that calls EnsureEntity or another upsert
 ---
 
 ## Description
@@ -27,11 +32,20 @@ Idea: two tiers over one `*sql.DB`.
   `entityID`, set once by `ForEntity` and bound in every query.
   Method signatures never mention it. `ForEntity` is a struct
   literal sharing the pool.
-- **The Factory exposes both** as lazy closures (byob-factory-di.1):
-  `RootDB` for commands that manage entities, and `EntityDB`, which
-  resolves the current entity from a flag or config default, calls
-  `EnsureEntity`, and returns the scoped handle. Most commands see
-  only `EntityDB`.
+- **The Factory exposes three** lazy closures (byob-factory-di.1):
+  `RootDB` for commands that manage entities; `EntityDB` for
+  commands that write, which resolves the current entity from a flag
+  or config default, calls `EnsureEntity` and returns the scoped
+  handle; and `ReadEntityDB` for commands that only read, which
+  calls `LookupEntity` instead. An entity never stored reads as one
+  with nothing stored, never as an error.
+- **A reader never upserts.** Reports and every `--dry-run` use
+  `ReadEntityDB`. Through `EntityDB`, each one takes a write
+  transaction, stores any configured entity it has not seen, and can
+  hit `SQLITE_BUSY` against a running writer. Downstream, `status`,
+  three `list` commands, `forecast` and an import's `--dry-run` all
+  wrote to the database. A reader's test sets `EntityDB` to a
+  closure that errors, so opening it fails the test.
 - **Further pins are `WithX(...) Store` methods** returning a copy
   with one more field set. Pinning a reader to one compute run keeps
   combined outputs from one run, never "whichever run last stored
@@ -66,6 +80,18 @@ func (r *RootStore) EnsureEntity(ctx context.Context, slug, name string) (int64,
             `SELECT id FROM entities WHERE slug = ?`, slug).Scan(&id)
     })
     if err != nil { return 0, fmt.Errorf("ensure entity: %w", err) }
+    return id, nil
+}
+
+// LookupEntity never writes. An entity never stored gets id 0, whose
+// scoped Store reads as empty.
+func (r *RootStore) LookupEntity(ctx context.Context, slug string) (int64, error) {
+    var id int64
+    err := r.db.QueryRowContext(ctx, `SELECT id FROM entities WHERE slug = ?`, slug).Scan(&id)
+    if errors.Is(err, sql.ErrNoRows) {
+        return 0, nil
+    }
+    if err != nil { return 0, fmt.Errorf("lookup entity: %w", err) }
     return id, nil
 }
 
@@ -110,5 +136,32 @@ f.EntityDB = onceCtx(func(ctx context.Context) (store.Store, error) {
     if err != nil { return nil, err }
     return root.ForEntity(id), nil
 })
+// Same shape for commands that only read; LookupEntity never writes.
+f.ReadEntityDB = onceCtx(func(ctx context.Context) (store.Store, error) {
+    ent, err := f.CurrentEntity()
+    if err != nil { return nil, err }
+    root, err := f.RootDB(ctx)
+    if err != nil { return nil, err }
+    id, err := root.LookupEntity(ctx, ent.Slug)
+    if err != nil { return nil, err }
+    return root.ForEntity(id), nil
+})
+```
+
+```go
+// A reader's test: opening the writing store fails it.
+func TestStatusWritesNothing(t *testing.T) {
+    ios, _, _, _ := iostreams.Test()
+    f := &cmdutil.Factory{
+        IOStreams:    ios,
+        ReadEntityDB: lazy(fakeStoreWithItems("alpha")), // byob-testing.3
+        EntityDB: func(context.Context) (store.Store, error) {
+            return nil, errors.New("status opened the writing store")
+        },
+    }
+    if err := NewCmdStatus(f, nil).Execute(); err != nil {
+        t.Fatal(err)
+    }
+}
 ```
 

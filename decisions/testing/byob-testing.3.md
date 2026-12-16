@@ -10,7 +10,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A test must be able to fail from a decision this code made - names six kinds that cannot (a library's flag binding, a language rule, a constant against itself, another package's plumbing, a library's generated output, per-command registration)
+    summary: A test must be able to fail from a decision this code made - names seven kinds that cannot (a library's flag binding, a language rule, a constant against itself, another package's plumbing, a library's generated output, per-command registration, a test that only logs aggregates, which becomes a command)
 ---
 
 ## Description
@@ -29,8 +29,8 @@ Recorded calls on a fake are a debugging aid, not an assertion
 surface, unless the call is itself the behavior ("dry-run never
 invokes `Store.Write`").
 
-A test must also be able to fail from a decision this code made. Six
-kinds cannot; delete them on sight.
+A test must also be able to fail from a decision this code made.
+Seven kinds cannot; delete them on sight.
 
 - **The flag library's binding**: `--port 9999` reaches `opts.Port`.
   One defaults test per command covers what the tool chose
@@ -46,6 +46,20 @@ kinds cannot; delete them on sight.
 - **Per-command registration**: properties of the whole tree (every
   command has a group, an example, a `runF`) are one walk over the
   tree.
+- **A test that only prints**: a "test" that scans a real corpus
+  and `t.Log`s counts or a ledger is a report run through `go
+  test`. If its figures are worth reading, make them a command in
+  the tool's noun-verb shape (`mytool roads list --group-by
+  class`, byob-command-shape) and delete the test. Downstream, four
+  such dumps became `list` commands whose counts matched them
+  exactly.
+
+A new view of a figure the tool already computes calls the same
+functions (the same filter, clip and exclusions), and a test plants
+one fixture and asserts the two views agree. Downstream, the first
+`list` summed Berkeley's roads to 8.06M m² against compute's 4.16M
+m², because it skipped compute's boundary clip, and a helper
+commented "mirrors compute" had reimplemented it and drifted.
 
 Tradeoffs: internal regressions that don't surface at the boundary
 go unseen. When one matters, widen the boundary: return the new

@@ -37,6 +37,13 @@ resolves it.
   validation §4", a test checks the section exists.
 
 Check references, not prose: wording, tone and length are review.
+A figure a page quotes (a model default, a constant, a hash, a
+validation result) is prose too. No test holds it to a Go constant,
+and no generator writes it into the page. Where the code depends on
+a value (an embedded model's hash), a test pins the value in the
+owning package, never in the doc. Downstream, three tests that held
+pages to constants, and a generator that rewrote two doc tables,
+were deleted.
 
 Tradeoffs: a docs test package that parses Markdown. A deliberate
 mention of a removed command needs an allowlist entry; keep the list

@@ -27,7 +27,8 @@ Idea:
 - **Test against a real server.** Start `httptest.NewServer` with a
   handler returning canned responses, and override the Factory's
   HTTPClient closure to point at its `.URL`. Same discipline as
-  byob-storage.6.
+  byob-storage.6. Replay responses captured from the real upstream
+  into `testdata/`; byob-testing.10 says when to re-capture them.
 - **Simulate flaky networks in the handler.** For retry tests,
   answer 503 with `Retry-After` first and 200 second, counting
   requests with an atomic.
