@@ -45,11 +45,11 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Vet and test
-        # After installing bd: with bd on PATH, make test also runs the
-        # integration tests (./integration) against it.
+        # After installing bd: -tags bd runs the integration tests
+        # (./integration) against it (byob-testing.9).
         run: |
-          go vet ./...
-          make test
+          go vet -tags bd ./...
+          go test -race -tags bd ./...
 
       - name: Initialize an empty beads database
         run: |

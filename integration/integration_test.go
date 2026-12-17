@@ -1,10 +1,13 @@
+//go:build bd
+
 // Package integration runs byob install and upgrade end to end against
 // a real bd, in throwaway repos under t.TempDir (byob-testing.9). The
 // command tests use bdtest.Fake; these catch what a fake can't, such as
 // bd's import, close and forget behaving differently from the model.
 //
-// The tests skip unless bd is on PATH, and in -short mode. CI installs
-// the pinned bd before `make test`, so they run there.
+// The bd build tag switches them on and says a usable bd is on PATH:
+// without one they fail rather than skip. CI installs the pinned bd and
+// runs `make ci`, which tests with -tags bd.
 package integration
 
 import (
@@ -26,21 +29,18 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
-// requireBD skips without a usable bd and isolates the host: HOME and
+// requireBD fails without a usable bd and isolates the host: HOME and
 // XDG dirs point into a temp dir, and no GIT_* or BEADS_* variable from
 // the caller (a git hook, a beads workspace) reaches bd.
 func requireBD(t *testing.T) string {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("integration tests skipped in -short mode")
-	}
 	bin, err := exec.LookPath("bd")
 	if err != nil {
-		t.Skip("bd not on PATH; install bd to run the integration tests")
+		t.Fatal("-tags bd needs bd on PATH; install bd or drop the tag")
 	}
-	v, err := (&bd.Exec{Bin: bin, Dir: t.TempDir()}).Version(context.Background())
+	v, err := (&bd.Exec{Bin: bin, Dir: t.TempDir()}).Version(t.Context())
 	if err != nil || bd.CheckVersion(v) != nil {
-		t.Skipf("bd %s unusable (need >= %s): %v", v, bd.MinVersion, err)
+		t.Fatalf("bd %s unusable (need >= %s): %v", v, bd.MinVersion, err)
 	}
 	// bd walks up from its directory to find a workspace, like git. If
 	// the temp dir sits inside one, install would use that outer
