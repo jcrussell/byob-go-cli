@@ -42,9 +42,8 @@ the real thing on any machine.
      its source and date in a README beside it;
   2. the default suite now fails at the code the change breaks;
   3. fix that code.
-  Downstream, an agency renamed an ArcGIS field and only the live
-  run could see it. Note in the test's doc comment that a 429 or
-  504 means "re-run before investigating".
+  Note in the test's doc comment that a 429 or 504 means "re-run
+  before investigating".
 - **`testdata/` holds inputs**: captured responses and sample files
   too big or too real to type, with any attribution or license note
   the data needs. Plant small, shape-specific inputs in code, where

@@ -67,9 +67,7 @@ the decision before you build the thing it covers.
   with git.** `git restore`, `git checkout -- <path>` and
   `git reset --hard` discard every uncommitted change in the paths
   they touch, with no reflog entry, and `git stash` sweeps them
-  away. In a shared worktree that includes other agents' work;
-  downstream, a path-level restore destroyed a parallel agent's
-  uncommitted files.
+  away. In a shared worktree that includes other agents' work.
   `cp -f` the target to a temp file before mutating and `cp -f` it
   back, or mutate in memory inside the test. Forbid the behavior,
   not one spelling: a brief that banned only `git checkout` got

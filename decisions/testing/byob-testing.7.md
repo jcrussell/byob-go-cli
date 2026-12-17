@@ -12,9 +12,9 @@ labels:
 ## Description
 
 Problem: a green test proves that nothing it checked went wrong, not
-that it checked anything. Downstream, a test that a server refuses
-oversized headers passed on any transport error, and the cap it
-guarded equaled `http.DefaultMaxHeaderBytes`, so the line did nothing.
+that it checked anything. A test that a server refuses oversized
+headers can pass on any transport error, guarding a cap equal to
+`http.DefaultMaxHeaderBytes`, a line that does nothing.
 
 Idea: every fix and every new guard proves its test can go red.
 

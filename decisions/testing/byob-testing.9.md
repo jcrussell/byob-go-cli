@@ -28,9 +28,9 @@ revisions:
 ## Description
 
 Problem: per-package tests (byob-testing.1, byob-testing.8) prove each
-stage alone, and nothing proves the stages agree. Downstream, compute
-and export reading one label two ways would have emitted silently
-empty output with every package green.
+stage alone, and nothing proves the stages agree. Compute and export
+reading one label two ways emit silently empty output with every
+package green.
 
 Idea: one top-level `integration/` package (tests and helpers, no
 production code) is the e2e tier, and the only place that:
@@ -68,9 +68,9 @@ for any test:
 
 - **Every tagged or skip-unless-X test runs in some CI job that has
   X**, that job builds with its tag, and any `-run` filter selects
-  it. Downstream, a hash check skipped without `node_modules` and the
-  one job that installed them filtered it out, so stale hashes passed
-  CI. Only `network` and a project's own tags for resources that live
+  it. A check that skips without `node_modules`, in a suite whose
+  one job that installs them filters it out, never runs. Only
+  `network` and a project's own tags for resources that live
   on one machine may stay manual, and the release checklist names
   them.
 - **An optional build input makes two products.** If the binary

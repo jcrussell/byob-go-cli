@@ -14,9 +14,9 @@ labels:
 ## Description
 
 Problem: site JavaScript starts as a script tag and stays one, so
-testing it means loading the whole file into a fake page.
-Downstream, a `let` read in its temporal dead zone blanked a whole
-tab on every fresh view, inside a template script no test ran.
+testing it means loading the whole file into a fake page. A `let`
+read in its temporal dead zone, inside a template script no test
+runs, blanks a whole tab on every fresh view.
 
 Idea: the site's JS is ES modules from the first line, tested with
 standard tools.
@@ -49,9 +49,9 @@ standard tools.
 - **Keep rendered things under a key, never a position.** When some
   items are drawn only on a condition, store each chart, panel or
   color under its name, and put that name on the element as a data
-  attribute so tests find it the same way. Downstream, charts kept
-  as `charts[0..3]` shifted a slot when one wasn't drawn, and another
-  chart's lines were drawn into it. Colors follow the same rule: by
+  attribute so tests find it the same way. Charts kept as
+  `charts[0..3]` shift a slot when one isn't drawn, and another
+  chart's lines are drawn into it. Colors follow the same rule: by
   the item's identity, so hiding one item recolors nothing.
 - **Prove each test can fail** (byob-testing.7). A stub page missing
   the element the code fills (a `<tbody>`) passes on any bug.

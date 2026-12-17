@@ -13,9 +13,9 @@ labels:
 ## Description
 
 Problem: a CLI that exports a site ships two programs, and every
-rule both need gets written twice. The copies drift: downstream, a
-headline figure picked its items by a different rule from the
-exporter's, and sliders accepted values the config validator refused.
+rule both need gets written twice. The copies drift: a headline
+figure picks its items by a different rule from the exporter's, and
+sliders accept values the config validator refuses.
 
 Idea: before the first page ships, decide which side owns each kind
 of rule, and give every rule one implementation.

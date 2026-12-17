@@ -15,9 +15,9 @@ labels:
 
 Problem: the JSON an exporter writes for its site is an API with one
 consumer, and unless its shape is written down once, each side spells
-it differently. Downstream, client key checks silently dropped
-entries that failed them, so a node whose key went missing just
-vanished, with no banner and nothing in the console.
+it differently. A client key check that silently drops the entries
+failing it makes a node whose key went missing just vanish, with no
+banner and nothing in the console.
 
 Idea: every file the site reads, and the config blob embedded in the
 page, has one JSON Schema, the single statement of its shape.
