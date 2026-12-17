@@ -176,7 +176,11 @@ func TestWriteTree_interruptedRunRecovers(t *testing.T) {
 	if err := os.Mkdir(ro, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(ro, 0o755) })
+	t.Cleanup(func() {
+		if err := os.Chmod(ro, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
 	files := map[string][]byte{"0.html": []byte("0"), "a/b.html": []byte("b"), "x.html": []byte("x")}
 	if err := m.WriteTree(dir, files, nil); err == nil {
 		t.Fatal("control: the write into the read-only directory should fail")

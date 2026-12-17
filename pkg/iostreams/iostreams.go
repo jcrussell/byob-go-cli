@@ -11,6 +11,7 @@ import (
 	"golang.org/x/term"
 )
 
+// IOStreams is the process's input, output and error streams.
 type IOStreams struct {
 	In     io.Reader
 	Out    io.Writer
@@ -19,6 +20,7 @@ type IOStreams struct {
 	stdinTTY *bool // test override; nil means detect from In
 }
 
+// System returns the process's stdin, stdout and stderr.
 func System() *IOStreams {
 	return &IOStreams{
 		In:     os.Stdin,

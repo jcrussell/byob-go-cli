@@ -1,4 +1,4 @@
-.PHONY: help test vuln export import check clean site site-clean
+.PHONY: help test lint vuln export import check clean site site-clean
 
 # Every recipe line fails on the first error, including inside a pipe.
 # export buffers bd's output and runs split only after bd exits 0, so a
@@ -25,13 +25,18 @@ help:
 # binary; cmd/byob is what target repos run and carries none of them.
 DEV := go run ./cmd/byob-dev
 
-GOVULNCHECK_VERSION := v1.9.0
+# Dev tools (golangci-lint, govulncheck) are pinned as tool lines in
+# tools/go.mod (byob-release.3).
+TOOL := go tool -modfile=tools/go.mod
 
 test:
 	go test -race ./...
 
+lint:
+	$(TOOL) golangci-lint run
+
 vuln:
-	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	$(TOOL) govulncheck ./...
 
 export:
 	@tmp=$$(mktemp); \

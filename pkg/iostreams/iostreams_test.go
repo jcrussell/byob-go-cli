@@ -12,7 +12,11 @@ func TestIsStdinTTY_devNull(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	defer f.Close()
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	if (&IOStreams{In: f}).IsStdinTTY() {
 		t.Error("/dev/null reported as a TTY")
 	}

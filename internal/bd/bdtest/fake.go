@@ -12,6 +12,7 @@ package bdtest
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -74,6 +75,7 @@ func (f *Fake) log(format string, args ...any) {
 	f.Calls = append(f.Calls, fmt.Sprintf(format, args...))
 }
 
+// Version returns the fake bd version.
 func (f *Fake) Version(context.Context) (string, error) {
 	if f.BDVersion == "" {
 		return "v1.3.4", nil
@@ -84,6 +86,7 @@ func (f *Fake) Version(context.Context) (string, error) {
 // Path is what Where reports for an initialized workspace.
 const Path = "/repo/.beads"
 
+// Where returns the workspace path, or "" before Init.
 func (f *Fake) Where(context.Context) (string, error) {
 	if !f.Workspace {
 		return "", f.fail("where")
@@ -91,6 +94,7 @@ func (f *Fake) Where(context.Context) (string, error) {
 	return Path, f.fail("where")
 }
 
+// Init creates the workspace with prefix.
 func (f *Fake) Init(ctx context.Context, prefix string) error {
 	if err := f.begin(ctx, "init"); err != nil {
 		return err
@@ -109,6 +113,7 @@ func (f *Fake) set(k, v string) {
 	f.Config[k] = v
 }
 
+// ConfigGet returns Config[key].
 func (f *Fake) ConfigGet(_ context.Context, key string) (string, error) {
 	if !f.Workspace {
 		return "", fmt.Errorf("no beads database found")
@@ -116,6 +121,7 @@ func (f *Fake) ConfigGet(_ context.Context, key string) (string, error) {
 	return f.Config[key], f.fail("config get")
 }
 
+// ConfigSet sets Config[key].
 func (f *Fake) ConfigSet(ctx context.Context, key, value string) error {
 	if err := f.begin(ctx, "config set"); err != nil {
 		return err
@@ -135,6 +141,7 @@ func (f *Fake) ConfigSet(ctx context.Context, key, value string) error {
 	return nil
 }
 
+// ListByob returns the type=byob records.
 func (f *Fake) ListByob(context.Context) ([]bd.Record, error) {
 	if !bd.HasType(f.Config[bd.KeyTypesCustom], "byob") {
 		return nil, fmt.Errorf(`invalid issue type "byob"`)
@@ -159,24 +166,25 @@ func (f *Fake) ListAll(context.Context) ([]bd.Record, error) {
 	return out, f.fail("list all")
 }
 
+// Memories returns a copy of the memories.
 func (f *Fake) Memories(context.Context) (map[string]string, error) {
 	out := map[string]string{}
 	maps.Copy(out, f.Mems)
 	return out, f.fail("memories")
 }
 
+// Import loads the records and memories in the JSONL file at path.
 func (f *Fake) Import(ctx context.Context, path string) error {
 	if err := f.begin(ctx, "import"); err != nil {
 		return err
 	}
-	file, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
 	recs := map[string]bd.Record{}
 	mems := map[string]string{}
-	sc := bufio.NewScanner(file)
+	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
 	for sc.Scan() {
 		var head struct {
@@ -224,6 +232,7 @@ func (f *Fake) Import(ctx context.Context, path string) error {
 	return nil
 }
 
+// Close closes ids.
 func (f *Fake) Close(ctx context.Context, ids []string, reason string) error {
 	if err := f.begin(ctx, "close"); err != nil {
 		return err
@@ -250,6 +259,7 @@ func (f *Fake) Close(ctx context.Context, ids []string, reason string) error {
 	return nil
 }
 
+// Forget removes the memory under key.
 func (f *Fake) Forget(ctx context.Context, key string) error {
 	if err := f.begin(ctx, "forget"); err != nil {
 		return err

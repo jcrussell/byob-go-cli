@@ -335,7 +335,11 @@ func TestSplit_interruptedRunKeepsOldAndListsBoth(t *testing.T) {
 	if err := os.Mkdir(ro, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(ro, 0o755) })
+	t.Cleanup(func() {
+		if err := os.Chmod(ro, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
 
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions +

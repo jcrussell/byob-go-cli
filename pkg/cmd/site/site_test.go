@@ -61,7 +61,7 @@ func TestSiteSmoke_writesExpectedFiles(t *testing.T) {
 	s.BaseURL = "/x"
 	s.RepoURL = "https://example.com/repo"
 
-	if err := sitepkg.Render(s, out, "", "", false, nil); err != nil {
+	if err = sitepkg.Render(s, out, "", "", false, nil); err != nil {
 		t.Fatalf("Render: %v", err)
 	}
 
@@ -74,7 +74,7 @@ func TestSiteSmoke_writesExpectedFiles(t *testing.T) {
 		filepath.Join(out, "memories", "index.html"),
 		filepath.Join(out, "static", "site.css"),
 	} {
-		if _, err := os.Stat(p); err != nil {
+		if _, err = os.Stat(p); err != nil {
 			t.Errorf("expected %s: %v", p, err)
 		}
 	}

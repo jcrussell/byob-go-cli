@@ -134,6 +134,7 @@ func (b *Exec) run(ctx context.Context, progress bool, args ...string) ([]byte, 
 
 var versionRE = regexp.MustCompile(`\b(\d+)\.(\d+)\.(\d+)\b`)
 
+// Version runs `bd version` and returns its vMAJOR.MINOR.PATCH.
 func (b *Exec) Version(ctx context.Context) (string, error) {
 	out, err := b.run(ctx, false, "version")
 	if err != nil {
@@ -146,6 +147,8 @@ func (b *Exec) Version(ctx context.Context) (string, error) {
 	return "v" + m[1] + "." + m[2] + "." + m[3], nil
 }
 
+// Where runs `bd where` and returns the workspace path, or "" when
+// there is none.
 func (b *Exec) Where(ctx context.Context) (string, error) {
 	out, err := b.run(ctx, false, "where", "--json")
 	return ParseWhere(out, err)
@@ -173,11 +176,13 @@ func ParseWhere(out []byte, runErr error) (string, error) {
 	return res.Path, nil
 }
 
+// Init runs `bd init` with prefix.
 func (b *Exec) Init(ctx context.Context, prefix string) error {
 	_, err := b.run(ctx, true, "init", "--init-if-missing", "--prefix", prefix)
 	return err
 }
 
+// ConfigGet runs `bd config get`; an unset key is "".
 func (b *Exec) ConfigGet(ctx context.Context, key string) (string, error) {
 	out, err := b.run(ctx, false, "config", "get", key, "--json")
 	if err != nil {
@@ -197,11 +202,13 @@ func ParseConfigGet(out []byte) (string, error) {
 	return res.Value, nil
 }
 
+// ConfigSet runs `bd config set`.
 func (b *Exec) ConfigSet(ctx context.Context, key, value string) error {
 	_, err := b.run(ctx, false, "config", "set", key, value)
 	return err
 }
 
+// ListByob runs `bd list --type=byob --all`.
 func (b *Exec) ListByob(ctx context.Context) ([]Record, error) {
 	out, err := b.run(ctx, false, "list", "--type=byob", "--all", "--limit", "0", "--json")
 	if err != nil {
@@ -210,6 +217,7 @@ func (b *Exec) ListByob(ctx context.Context) ([]Record, error) {
 	return ParseList(out)
 }
 
+// ListAll runs `bd list --all`.
 func (b *Exec) ListAll(ctx context.Context) ([]Record, error) {
 	out, err := b.run(ctx, false, "list", "--all", "--limit", "0", "--json")
 	if err != nil {
@@ -227,6 +235,7 @@ func ParseList(out []byte) ([]Record, error) {
 	return recs, nil
 }
 
+// Memories runs `bd memories` and returns the memories by key.
 func (b *Exec) Memories(ctx context.Context) (map[string]string, error) {
 	out, err := b.run(ctx, false, "memories", "--json")
 	if err != nil {
@@ -262,6 +271,7 @@ func (b *Exec) Import(ctx context.Context, path string) error {
 	return err
 }
 
+// Close runs `bd close` on ids with reason.
 func (b *Exec) Close(ctx context.Context, ids []string, reason string) error {
 	if len(ids) == 0 {
 		return nil
@@ -270,6 +280,7 @@ func (b *Exec) Close(ctx context.Context, ids []string, reason string) error {
 	return err
 }
 
+// Forget runs `bd forget` on key.
 func (b *Exec) Forget(ctx context.Context, key string) error {
 	_, err := b.run(ctx, true, "forget", key)
 	return err

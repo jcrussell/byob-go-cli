@@ -14,6 +14,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/cmdutil"
 )
 
+// NewCmdRoot returns the byob root command.
 func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   f.ExecutableName,

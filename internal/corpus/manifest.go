@@ -59,7 +59,7 @@ func CheckManifest(dir string, recursive bool) []error {
 		return []error{fmt.Errorf("%w: %v", ErrStaleManifest, err)}
 	}
 	if listed == nil {
-		if _, err := os.Stat(filepath.Join(dir, SplitManifest.Name)); errors.Is(err, fs.ErrNotExist) {
+		if _, err = os.Stat(filepath.Join(dir, SplitManifest.Name)); errors.Is(err, fs.ErrNotExist) {
 			return []error{fmt.Errorf("%w: %s has no %s", ErrStaleManifest, dir, SplitManifest.Name)}
 		}
 	}

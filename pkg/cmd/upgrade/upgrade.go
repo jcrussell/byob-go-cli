@@ -22,6 +22,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the upgrade command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	BD           func(dir string) (bd.Client, error)
@@ -54,6 +55,8 @@ func (o *Options) Validate() error {
 	return cmdutil.ValidateDir("--dir", o.Dir)
 }
 
+// NewCmdUpgrade returns the upgrade command. A non-nil runF replaces
+// the run function, for tests.
 func NewCmdUpgrade(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams, BD: f.BD, Corpus: f.Corpus, Prompter: f.Prompter, BuildVersion: f.Version}
 	cmd := &cobra.Command{
@@ -126,7 +129,7 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 	if err != nil {
 		return err
 	}
-	if err := bd.CheckVersion(v); err != nil {
+	if err = bd.CheckVersion(v); err != nil {
 		return hint.With(err, "upgrade bd: https://github.com/gastownhall/beads/releases")
 	}
 
@@ -191,8 +194,8 @@ func upgradeRun(ctx context.Context, opts *Options) error {
 	if guard != "" {
 		r, _ := semver.Parse(guard)
 		for _, v := range []string{recorded, from} {
-			got, err := semver.Parse(v)
-			if err != nil || semver.Compare(got, r) <= 0 {
+			got, perr := semver.Parse(v)
+			if perr != nil || semver.Compare(got, r) <= 0 {
 				continue
 			}
 			return hint.Withf(cmdutil.FlagErrorf("the repo holds byob %s, newer than this binary's %s", v, guard),

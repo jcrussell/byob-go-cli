@@ -4,6 +4,7 @@ package site
 
 import (
 	"context"
+
 	"github.com/spf13/cobra"
 
 	"github.com/jcrussell/byob-go-cli/internal/outdir"
@@ -12,6 +13,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the site command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	DecisionsDir string
@@ -36,6 +38,8 @@ func (o *Options) Validate() error {
 	return cmdutil.OutDirRefusal(err, "build into a new or empty directory, or remove "+o.OutDir+" and build again")
 }
 
+// NewCmdSite returns the site command. A non-nil runF replaces the
+// run function, for tests.
 func NewCmdSite(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{

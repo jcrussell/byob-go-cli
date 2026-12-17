@@ -100,21 +100,8 @@ func Load(decisions, memories fs.FS) (*Corpus, error) {
 	}
 	c := &Corpus{Decisions: ds}
 
-	mems, err := fs.Glob(memories, "*.md")
-	if err != nil {
+	if c.Memories, err = loadMemories(memories); err != nil {
 		return nil, err
-	}
-	sort.Strings(mems)
-	for _, p := range mems {
-		text, err := fs.ReadFile(memories, p)
-		if err != nil {
-			return nil, err
-		}
-		m, err := beads.MemoryFromMarkdown(string(text))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		c.Memories = append(c.Memories, m)
 	}
 
 	data, err := fs.ReadFile(memories, RetiredFile)
@@ -272,4 +259,26 @@ func (c *Corpus) Memory(key string) *beads.Memory {
 		}
 	}
 	return nil
+}
+
+// loadMemories parses every memories/*.md, sorted by file name.
+func loadMemories(memories fs.FS) ([]*beads.Memory, error) {
+	paths, err := fs.Glob(memories, "*.md")
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	var mems []*beads.Memory
+	for _, p := range paths {
+		text, err := fs.ReadFile(memories, p)
+		if err != nil {
+			return nil, err
+		}
+		m, err := beads.MemoryFromMarkdown(string(text))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		mems = append(mems, m)
+	}
+	return mems, nil
 }

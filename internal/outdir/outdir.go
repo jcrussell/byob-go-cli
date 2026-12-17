@@ -131,7 +131,7 @@ func CheckOwned(dir, own string, valid func([]byte) error) error {
 	}
 	foreign := 0
 	for _, e := range ents {
-		if !(e.Type().IsRegular() && IsTempName(e.Name())) {
+		if !e.Type().IsRegular() || !IsTempName(e.Name()) {
 			foreign++
 		}
 	}
@@ -151,31 +151,32 @@ func CheckOwned(dir, own string, valid func([]byte) error) error {
 	return nil
 }
 
-// WriteAtomic writes data to dir/name through a temp file in dir.
-func WriteAtomic(dir, name string, data []byte) error {
+// WriteAtomic writes data to dir/name through a temp file in dir: write,
+// sync, rename. On failure the temp file is removed, and a failed removal
+// is reported beside the original error.
+func WriteAtomic(dir, name string, data []byte) (err error) {
 	f, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.Remove(tmp))
+		}
+	}()
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
 	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
+	err = errors.Join(err, f.Close())
+	if err == nil {
+		err = os.Chmod(tmp, 0o644)
 	}
-	if err := os.Chmod(tmp, 0o644); err != nil {
-		os.Remove(tmp)
-		return err
+	if err == nil {
+		err = os.Rename(tmp, filepath.Join(dir, name))
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return err
 }
 
 // WriteFile writes data to root/rel (rel slash-separated), creating
@@ -193,7 +194,7 @@ func WriteFile(root, rel string, data []byte) error {
 		info, err := os.Lstat(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if err := os.Mkdir(p, 0o755); err != nil {
+			if err = os.Mkdir(p, 0o755); err != nil {
 				return err
 			}
 		case err != nil:

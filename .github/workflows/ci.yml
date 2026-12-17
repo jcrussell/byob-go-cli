@@ -44,6 +44,10 @@ jobs:
           tar -xzf "$archive" -C "$HOME/.local/bin" bd
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      - name: Lint
+        # golangci-lint is pinned in tools/go.mod (byob-release.7).
+        run: make lint
+
       - name: Vet and test
         # After installing bd: -tags bd runs the integration tests
         # (./integration) against it (byob-testing.9).
@@ -89,6 +93,6 @@ jobs:
           cache: true
 
       - name: govulncheck
-        # Pinned in the Makefile (GOVULNCHECK_VERSION); scans the
-        # standard library of the Go set up above.
+        # Pinned in tools/go.mod; scans the standard library of the Go
+        # set up above.
         run: make vuln

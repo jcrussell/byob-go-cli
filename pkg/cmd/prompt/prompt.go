@@ -112,6 +112,7 @@ type Stub struct {
 	Asked  []string
 }
 
+// Confirm records msg and returns Answer and Err.
 func (s *Stub) Confirm(_ context.Context, msg string, _ bool) (bool, error) {
 	s.Asked = append(s.Asked, msg)
 	return s.Answer, s.Err

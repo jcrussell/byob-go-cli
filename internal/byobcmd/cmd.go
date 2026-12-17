@@ -75,7 +75,7 @@ func Run(ctx context.Context, root *cobra.Command, args []string, ios *iostreams
 	switch {
 	case errors.Is(err, cmdutil.ErrSilent):
 		return 1
-	case errors.As(err, new(*cmdutil.FlagError)):
+	case isFlagError(err):
 		printErr(ios.ErrOut, err)
 		return 2
 	default:
@@ -136,4 +136,9 @@ func classify(err error) error {
 		return &cmdutil.FlagError{Err: err}
 	}
 	return err
+}
+
+func isFlagError(err error) bool {
+	_, ok := errors.AsType[*cmdutil.FlagError](err)
+	return ok
 }

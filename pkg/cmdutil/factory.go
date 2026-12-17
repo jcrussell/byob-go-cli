@@ -33,6 +33,7 @@ type Factory struct {
 	Corpus func() (*corpus.Corpus, error)
 }
 
+// New returns the Factory for the process, named executable in help.
 func New(executable string) *Factory {
 	ios := iostreams.System()
 	return &Factory{

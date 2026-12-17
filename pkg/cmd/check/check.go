@@ -16,6 +16,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the check command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	DecisionsDir string
@@ -23,6 +24,7 @@ type Options struct {
 	Release      string
 }
 
+// Validate refuses a --release that is not vMAJOR.MINOR.PATCH.
 func (o *Options) Validate() error {
 	if o.Release != "" && !semver.IsRelease(o.Release) {
 		return cmdutil.FlagErrorf("--release %q: want vMAJOR.MINOR.PATCH", o.Release)
@@ -30,6 +32,8 @@ func (o *Options) Validate() error {
 	return nil
 }
 
+// NewCmdCheck returns the check command. A non-nil runF replaces the
+// run function, for tests.
 func NewCmdCheck(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{

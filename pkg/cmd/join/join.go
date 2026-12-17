@@ -4,6 +4,7 @@ package join
 
 import (
 	"context"
+
 	"github.com/spf13/cobra"
 
 	"github.com/jcrussell/byob-go-cli/internal/corpus"
@@ -11,12 +12,15 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the join command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	DecisionsDir string
 	MemoriesDir  string
 }
 
+// NewCmdJoin returns the join command. A non-nil runF replaces the
+// run function, for tests.
 func NewCmdJoin(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{

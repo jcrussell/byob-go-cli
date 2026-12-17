@@ -20,6 +20,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the install command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	BD           func(dir string) (bd.Client, error)
@@ -61,6 +62,8 @@ func (o *Options) Validate() error {
 	return cmdutil.ValidateDir("--dir", o.Dir)
 }
 
+// NewCmdInstall returns the install command. A non-nil runF replaces
+// the run function, for tests.
 func NewCmdInstall(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams, BD: f.BD, Corpus: f.Corpus, BuildVersion: f.Version}
 	cmd := &cobra.Command{
@@ -126,7 +129,7 @@ func installRun(ctx context.Context, opts *Options) error {
 	if err != nil {
 		return err
 	}
-	if err := checkBD(ctx, client); err != nil {
+	if err = checkBD(ctx, client); err != nil {
 		return err
 	}
 
@@ -139,7 +142,7 @@ func installRun(ctx context.Context, opts *Options) error {
 			return hint.With(cmdutil.FlagErrorf("no beads workspace in %s", opts.Dir),
 				"run bd init yourself, or pass --init --prefix <project-prefix> to have install run it (bd init can also write agent files and hooks and commit beads files)")
 		}
-		if err := client.Init(ctx, opts.Prefix); err != nil {
+		if err = client.Init(ctx, opts.Prefix); err != nil {
 			return err
 		}
 		if ws, err = client.Where(ctx); err != nil {
@@ -158,8 +161,8 @@ func installRun(ctx context.Context, opts *Options) error {
 	}
 	registered := bd.HasType(custom, "byob")
 	if registered {
-		recs, err := client.ListByob(ctx)
-		if err != nil {
+		var recs []bd.Record
+		if recs, err = client.ListByob(ctx); err != nil {
 			return err
 		}
 		if len(recs) > 0 {

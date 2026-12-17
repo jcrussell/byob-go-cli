@@ -57,7 +57,9 @@ func requireBD(t *testing.T) string {
 		k, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(k, "GIT_") || strings.HasPrefix(k, "BEADS_") || strings.HasPrefix(k, "BD_") {
 			t.Setenv(k, "") // registers the restore
-			os.Unsetenv(k)
+			if err := os.Unsetenv(k); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return bin
@@ -303,7 +305,11 @@ func TestUpgradeRewordsShippedText(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("dry run: exit %d\n%s", code, errOut)
 	}
-	wording, _, _ := strings.Cut(errOut[strings.Index(errOut, "Wording-only"):], "\n\n")
+	_, wording, ok := strings.Cut(errOut, "Wording-only")
+	if !ok {
+		t.Fatalf("dry run has no Wording-only section:\n%s", errOut)
+	}
+	wording, _, _ = strings.Cut(wording, "\n\n")
 	if !strings.Contains(wording, "byob-x.1") {
 		t.Errorf("reworded decision not listed as wording only:\n%s", errOut)
 	}
@@ -318,7 +324,7 @@ func TestUpgradeRewordsShippedText(t *testing.T) {
 		t.Errorf("reworded memory not reported as overwritten:\n%s", errOut)
 	}
 
-	if code, _, errOut := byob(t, bin, v2, "upgrade", "-C", repo, "--yes", "--as-version", "v0.2.0"); code != 0 {
+	if code, _, errOut = byob(t, bin, v2, "upgrade", "-C", repo, "--yes", "--as-version", "v0.2.0"); code != 0 {
 		t.Fatalf("upgrade: exit %d\n%s", code, errOut)
 	}
 	got := state(t, client)
@@ -337,7 +343,7 @@ func TestUpgradeRewordsShippedText(t *testing.T) {
 			"x/byob-x.1.md": cmdtest.Decision("byob-x.1", "byob-x", "Old advice.", ""),
 		},
 		map[string]string{"tip.md": cmdtest.Memory("tip", "A tip.")})
-	if code, _, errOut := byob(t, bin, v0, "install", "-C", behind, "--init", "--prefix", "it", "--as-version", "v0.0.1"); code != 0 {
+	if code, _, errOut = byob(t, bin, v0, "install", "-C", behind, "--init", "--prefix", "it", "--as-version", "v0.0.1"); code != 0 {
 		t.Fatalf("install v0.0.1: exit %d\n%s", code, errOut)
 	}
 	code, _, errOut = byob(t, bin, v2, "upgrade", "-C", behind, "--dry-run", "--as-version", "v0.2.0")

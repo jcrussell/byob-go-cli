@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -16,12 +17,11 @@ func ImportCorpus(ctx context.Context, client bd.Client, c *corpus.Corpus) (err 
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	if err := c.WriteJSONL(f); err != nil {
-		f.Close()
-		return fmt.Errorf("write %s: %w", f.Name(), err)
+	defer func() { err = errors.Join(err, os.Remove(f.Name())) }()
+	if err = c.WriteJSONL(f); err != nil {
+		return errors.Join(fmt.Errorf("write %s: %w", f.Name(), err), f.Close())
 	}
-	if err := f.Close(); err != nil {
+	if err = f.Close(); err != nil {
 		return err
 	}
 	return client.Import(ctx, f.Name())

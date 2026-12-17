@@ -1,0 +1,69 @@
+# .golangci.yml — byob-release.7, as byob ships it.
+# Schema is golangci-lint v2.
+
+version: "2"
+
+run:
+  build-tags: [bd]  # every test tag (byob-testing.9)
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - noctx
+    - staticcheck
+    - revive
+    - gocritic
+    - govet
+    - ineffassign
+    - unused
+
+  settings:
+    errcheck:
+      # Status lines to IOStreams: a failed write to the terminal has
+      # nowhere better to be reported, and byob's sketches print them
+      # unchecked (byob-errors.1, byob-progress.2).
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    staticcheck:
+      checks:
+        - all
+        - "-ST1000"  # package comment — not mandated on internal pkgs
+    revive:
+      rules:
+        - name: exported
+        - name: var-naming
+        - name: receiver-naming
+        - name: unused-receiver
+    govet:
+      enable:
+        - nilness
+        - shadow
+
+  exclusions:
+    rules:
+      # Test helpers legitimately use context.Background() and unkeyed
+      # struct literals for fakes. nilness and shadow still run.
+      - path: _test\.go
+        linters:
+          - noctx
+      - path: _test\.go
+        linters:
+          - govet
+        text: "composite"
+      # golangci-lint flags a nondeterministic subset of
+      # `if x == nil { t.Fatal() }` guards; see the SA5011 note above.
+      - path: _test\.go
+        linters:
+          - staticcheck
+        text: "SA5011"
+
+formatters:
+  enable:
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/jcrussell/byob-go-cli

@@ -24,6 +24,7 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
+// Options holds the split command's inputs.
 type Options struct {
 	IO           *iostreams.IOStreams
 	DecisionsDir string
@@ -71,6 +72,8 @@ func within(path, dir string) bool {
 	return err == nil && (rel == "." || filepath.IsLocal(rel))
 }
 
+// NewCmdSplit returns the split command. A non-nil runF replaces the
+// run function, for tests.
 func NewCmdSplit(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
@@ -199,15 +202,9 @@ func splitRun(ctx context.Context, opts *Options) error {
 	}
 
 	// Read revisions first: they exist only in these files.
-	existing, err := corpus.LoadDecisions(os.DirFS(opts.DecisionsDir))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read existing revisions: %w", err)
-	}
-	revisions := map[string][]beads.Revision{}
-	for _, d := range existing {
-		if len(d.Revisions) > 0 {
-			revisions[d.Bead.ID] = d.Revisions
-		}
+	existing, revisions, rerr := readRevisions(opts.DecisionsDir)
+	if rerr != nil {
+		return rerr
 	}
 
 	titles := make(map[string]string, len(beadsList))
@@ -314,4 +311,21 @@ func splitRun(ctx context.Context, opts *Options) error {
 		fmt.Fprintf(opts.IO.ErrOut, "Skipped %d non-decision issues (%s)\n", total, strings.Join(parts, ", "))
 	}
 	return nil
+}
+
+// readRevisions loads the existing decision files and their revisions
+// entries by ID: bd has nowhere to store them, so they exist only in
+// the tree.
+func readRevisions(dir string) ([]*corpus.Decision, map[string][]beads.Revision, error) {
+	existing, err := corpus.LoadDecisions(os.DirFS(dir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("read existing revisions: %w", err)
+	}
+	revisions := map[string][]beads.Revision{}
+	for _, d := range existing {
+		if len(d.Revisions) > 0 {
+			revisions[d.Bead.ID] = d.Revisions
+		}
+	}
+	return existing, revisions, nil
 }

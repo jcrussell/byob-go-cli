@@ -166,9 +166,8 @@ func TestUpgrade_needsSinceWithoutRecordedVersion(t *testing.T) {
 // byobcmd.Run): the user fixes them with --since, install, or a newer
 // byob.
 func TestUpgrade_targetStateRefusalsAreUsageErrors(t *testing.T) {
-	fake := bdtest.NewWorkspace()
-	o, _ := opts(fake, &corpus.Corpus{}, &prompt.Stub{})
-	if err := upgradeRun(context.Background(), o); !errors.As(err, new(*cmdutil.FlagError)) || !strings.Contains(err.Error(), "no byob records") {
+	unseeded, _ := opts(bdtest.NewWorkspace(), &corpus.Corpus{}, &prompt.Stub{})
+	if err := upgradeRun(context.Background(), unseeded); !errors.As(err, new(*cmdutil.FlagError)) || !strings.Contains(err.Error(), "no byob records") {
 		t.Errorf("not seeded: err = %v", err)
 	}
 	for _, recorded := range []string{"v0.4.0-rc.1", "v0.9.0"} {
@@ -182,7 +181,7 @@ func TestUpgrade_targetStateRefusalsAreUsageErrors(t *testing.T) {
 	// Control: bd itself failing is the environment's problem, exit 1.
 	fake, next := seeded(t)
 	fake.Fail = map[string]error{"list all": errors.New("bd exploded")}
-	o, _ = opts(fake, next, &prompt.Stub{Answer: true})
+	o, _ := opts(fake, next, &prompt.Stub{Answer: true})
 	if err := upgradeRun(context.Background(), o); err == nil || errors.As(err, new(*cmdutil.FlagError)) {
 		t.Errorf("bd failure: err = %v, want a plain error", err)
 	}
