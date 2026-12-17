@@ -26,7 +26,7 @@ Idea: if the user hasn't asked for logs, print none.
   ErrOut to chatter.
 - **No `--quiet`.** `2>/dev/null`, `--log-file=/dev/null` and the
   quiet default already cover it. A project that wants one adds a
-  persistent `-q` that sets `IO.ErrOut` to `io.Discard` in
+  persistent `-q` that sets `f.IOStreams.ErrOut` to `io.Discard` in
   `PersistentPreRunE`.
 - **The `--log-file` handle lives for the process**, since every
   `slog` call needs it. If the tool grows a daemon mode, close it in
@@ -41,6 +41,11 @@ is the standard Unix reflex anyway.
 // In PersistentPreRunE, after byob-logging.3 set f.LogLevel. opts is
 // the root's options struct. The Factory's text logger over ErrOut
 // stays unless a flag asks for something else.
+switch opts.LogFormat {
+case "", "text", "json":
+default:
+    return cmdutil.FlagErrorf("--log-format must be text or json, got %q", opts.LogFormat)
+}
 if opts.LogFile != "" || opts.LogFormat == "json" {
     var w io.Writer = f.IOStreams.ErrOut
     if opts.LogFile != "" {

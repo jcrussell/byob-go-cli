@@ -39,15 +39,15 @@ atomic-write helper) makes the domain depend on the CLI. Give each
 such helper a leaf package under `internal/` (`internal/hint` for
 byob-errors.2's `ErrHint`). Keep in `pkg/cmdutil` only the CLI's
 own: the Factory, `Run`, `FlagError`, `ErrSilent`, `ErrCancel`,
-`ErrNoResults`, `ExitCodeError`. The atomic-write helper is the usual
-straggler: left in `cmdutil`, the first package that writes a file
-drags the dependency back. `internal/<bin>cmd` builds the Factory,
+`ErrNoResults`, `ExitCodeError`. `cmdutil` imports the packages whose
+types the Factory holds (`pkg/iostreams`, `pkg/cmd/prompt`), so those
+never import `cmdutil` back. `internal/<bin>cmd` builds the Factory,
 so it alone may import `cmdutil`; leave it out of the check:
 
 ```
-# lists domain packages that reach pkg/cmdutil (diagnostic, not a gate)
+# lists domain packages that reach the CLI layer (diagnostic, not a gate)
 for p in $(go list ./internal/... | grep -v '/<bin>cmd$'); do
-  go list -deps -test "$p" | grep -qE '/pkg/cmdutil( |$)' && echo "$p"
+  go list -deps -test "$p" | grep -qE '/pkg/(cmdutil|cmd/[^ ]+)( |$)' && echo "$p"
 done
 ```
 
@@ -63,7 +63,9 @@ pkg/cmd/root/root.go             // root cobra.Command + groups
 pkg/cmdutil/factory.go           // Factory definition
 pkg/cmdutil/errors.go            // Run, FlagError(f), Err* sentinels, ExitCodeError
 internal/hint/hint.go            // ErrHint, hint.With — leaf, no CLI imports
+internal/paths/paths.go          // more leaves: atomicfile, outdir, state
 pkg/iostreams/iostreams.go       // IOStreams, Test(), ColorScheme
+pkg/cmd/prompt/prompt.go         // Prompter, ErrInterrupted; no cmdutil import
 pkg/cmd/create/create.go         // NewCmdCreate(f, runF)
 pkg/cmd/create/create_test.go
 pkg/cmd/list/list.go

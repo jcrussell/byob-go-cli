@@ -43,6 +43,11 @@ type Prompter interface {
     MultiSelect(ctx context.Context, msg string, options []string) ([]int, error)
 }
 
+// ErrInterrupted is Ctrl-C at a prompt; cmdutil.Run maps it to exit
+// 130 (byob-errors.1). It lives here because pkg/cmdutil imports
+// this package for the Factory, so this one can't import cmdutil.
+var ErrInterrupted = errors.New("prompt interrupted")
+
 // Factory holds it as an eager field (cheap, like IOStreams):
 type Factory struct {
     IOStreams *iostreams.IOStreams
@@ -52,6 +57,6 @@ type Factory struct {
 ```
 
 Commands accept `prompt.Prompter` as an `Options` field, not a
-library type. Tests pass `prompt.Stub{...}`; production passes
+library type. Tests pass `&prompt.Stub{...}`; production passes
 `prompt.NewLive(io)`.
 

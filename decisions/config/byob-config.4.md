@@ -29,10 +29,10 @@ breaks when the directory is renamed.
 Idea:
 
 - **Scope derived data by a content hash** of the settings the
-  computation reads (a sha256 prefix is plenty). Writes stamp every
-  result with it and reads filter to the current hash, both through
-  the same function. Stale results become invisible, and "nothing
-  matches" is an explicit error telling the user to re-run compute.
+  computation reads. Writes stamp it and reads filter to the current
+  hash, both through the same function. Stale results become
+  invisible, and "no run has the current hash" is an error whose
+  hint says to re-run compute (byob-errors.2).
 - **Hash a canonical struct of the resolved compute inputs.** A
   dedicated `computeInputs` value holds only the settings that change
   a stored result, after defaults, includes and env overrides, with
@@ -55,36 +55,28 @@ Idea:
 - **Raw bytes is the low-upkeep fallback.** Hashing the file bytes
   needs no field list and can't miss an input, but every edit,
   comments included, orphans everything. Use it while a recompute is
-  cheap, and fold any env var that changes a compute input into the
-  fingerprint.
-- **Env values face the one `Validate()`** (byob-config.2) before
-  they are hashed, or a value the file would be refused for (`NaN`,
-  below a floor) is computed and fingerprinted as legitimate
-  (byob-input-validation.6).
+  cheap, and fold the epoch and any env var that changes a compute
+  input into the fingerprint.
+- **Hash only validated values** (byob-config.2).
 - **Stored inputs are fingerprinted per run, not in the config
   hash.** A setting that only decides what gets fetched stays out of
   the hash: the computation reads the stored copy. Each run records
-  a digest of every stored input it read, and a result whose input
-  was fetched or imported again since is stale. Imported or curated
-  data is an input only for the computations that read it; importing
-  something nothing reads makes nothing stale. Compute each input's
-  digest in one function: a second hand-rolled digest of the same
-  rows encodes them differently.
+  a digest of every stored input its producers read, and a result
+  whose input changed since is stale; importing something nothing
+  reads makes nothing stale. Compute each input's digest in one
+  function: a second hand-rolled digest of the same rows encodes
+  them differently.
 - **The fingerprint covers the code too.** Hash a hand-bumped
   `ComputeEpoch` integer in front of the config inputs; without it a
   compute-logic fix leaves every stored result "current" and export
   keeps publishing the old numbers. Not the build version or a
   source hash: those change on docs commits and teach users to
-  ignore the error. Its doc comment lists what needs a bump
-  (anything that changes a stored number) and what must not
-  (refactors, logging, formatting). Export refuses each orphaned
-  entity until recomputed, rather than warning. Adopting the epoch
-  changes every stored hash, so that commit is breaking.
-- **The epoch counts releases**, like migrations (byob-storage.3).
-  Bump it once per release, in the first commit after the tag that
-  changes a stored number, and mark that commit breaking; later
-  compute changes before the next tag share the bump. Holders of
-  unreleased-build results recompute.
+  ignore the error. Bump it once per release, like migrations
+  (byob-storage.3): in the first commit after the tag that changes a
+  stored number, marked breaking; later compute changes before the
+  next tag share the bump. Export refuses each orphaned entity until
+  recomputed, rather than warning. Adopting the epoch changes every
+  stored hash, so that commit is breaking too.
 - **Derived rows belong to a run.** Each compute run gets a run row
   stamped with the hash, and every result row carries its run ID.
   - **A re-run replaces its slice, even with nothing.** Saving
@@ -99,12 +91,10 @@ Idea:
     on skipped items; derive item state from the runs. Otherwise a
     narrow re-check stamps "cut by limit" over items a full sweep
     already processed.
-- **The hash says "same inputs", not "same entity".** Two configs
-  that resolve the same inputs share a hash by design; the entity's
-  identity (`config_id`, below) keeps their results apart.
 - **Never persist a host path as identity.** For a key stable across
   checkouts and renames, offer an optional `config_id`, defaulting
-  to a hash of the path, which leaks nothing.
+  to a hash of the path, which leaks nothing. It also keeps apart
+  two configs that resolve the same inputs and so share a hash.
 - **Details that bite later:**
   - Fix the truncation width once; widening it desynchronizes every
     stored row.
@@ -115,14 +105,11 @@ Idea:
     a delimiter byte can appear in the data. With the raw-bytes
     fallback, that means the main file and every include, in
     declaration order.
-  - Say in docs and error text that editing a compute setting
-    orphans results until compute re-runs.
 
 Tradeoffs: a run ID on every result row and a WHERE clause on every
 read (centralized by byob-storage.7's scoped store). The canonical
-struct is a second list of settings to keep, which the
-classification test polices; the raw-bytes fallback has no list and
-pays in recomputes.
+struct is a second list of settings to keep; the raw-bytes fallback
+has no list and pays in recomputes.
 
 ## Design
 
@@ -153,9 +140,7 @@ type hashEnvelope struct {
 }
 
 // computeInputs holds the resolved settings that change a stored
-// result, and nothing else. TestComputeInputs_EveryFieldClassified
-// fails when a Config field is in neither this struct nor the
-// not-hashed list.
+// result, and nothing else.
 type computeInputs struct {
     CellSizeM float64  `json:"cell_size_m"`
     Layers    []string `json:"layers,omitempty"`    // sorted; nil and empty hash alike
@@ -170,56 +155,69 @@ func (c *Config) computeInputs() computeInputs { /* ... */ }
 // logging and formatting never bump it: a bump costs every user a
 // full recompute.
 const ComputeEpoch = 3
+```
 
-// The raw-bytes fallback: hashBlobs hashes the compute epoch, then
-// a config plus its includes in declaration order. The length
-// prefix keeps blob boundaries unambiguous.
-func hashBlobs(blobs [][]byte) string {
-    h := sha256.New()
-    var n [8]byte
-    binary.BigEndian.PutUint64(n[:], ComputeEpoch)
-    h.Write(n[:])
-    for _, b := range blobs {
-        binary.BigEndian.PutUint64(n[:], uint64(len(b)))
-        h.Write(n[:])
-        h.Write(b)
+```go
+// Every Config field is hashed or deliberately not; adding one
+// without deciding fails here.
+var (
+    hashedFields    = []string{"CellSizeM", "Layers", "Smoothing"}
+    notHashedFields = []string{"OutputDir", "Color"}
+)
+
+func TestComputeInputs_EveryFieldClassified(t *testing.T) {
+    seen := map[string]int{}
+    for _, n := range slices.Concat(hashedFields, notHashedFields) {
+        seen[n]++
     }
-    return hex.EncodeToString(h.Sum(nil))[:16]
+    for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
+        if seen[f.Name] != 1 {
+            t.Errorf("Config.%s is in %d of the two lists, want 1", f.Name, seen[f.Name])
+        }
+    }
 }
 ```
 
 ```go
-// Write path: stamp the run.
-run, err := store.CreateRun(ctx, cfg.Hash())
+// Write path: stamp the run, then pin a handle to it (byob-storage.7).
+run, err := st.CreateRun(ctx, cfg.Hash())
+err = st.WithRun(run.ID).SaveMetric(ctx, "coverage", rows)
 
-// Read path: pin the handle (byob-storage.7) so unscoped reads
-// only see results produced by this config.
-store = store.WithConfigHash(cfg.Hash())
-
-// Miss path: a clear next step, not silence.
-if len(results) == 0 {
-    return fmt.Errorf("no results match the current config (edited since last run?): re-run `%s compute`", exe)
+// Read path: the newest run with the current hash, so every read
+// sees only results this config and this compute logic produced.
+// Stale is "no such run", never "no rows": none is a valid result.
+run, err := st.CurrentRun(ctx, cfg.Hash())
+if errors.Is(err, store.ErrNoCurrentRun) {
+    return hint.Withf(err, "config or compute logic changed: run `%s compute`", exe)
 }
+// ...
+s := st.WithRun(run.ID)
+// Combining two metrics: both come from the same run, never from
+// "the latest run that stored rows for each".
+coverage, err := s.ListMetric(ctx, "coverage")
+// ...
+counts, err := s.ListMetric(ctx, "counts") // same handle, same run
 ```
 
 ```go
 // Replace this run's slice of one metric, even when rows is empty.
-func (s *scopedStore) SaveMetric(ctx context.Context, metric string, runID int64, rows []Row) error {
+func (s *scopedStore) SaveMetric(ctx context.Context, metric string, rows []Row) error {
     return withTx(ctx, s.db, func(tx *sql.Tx) error { // byob-storage.4
         if _, err := tx.ExecContext(ctx,
             `DELETE FROM metrics WHERE entity_id = ? AND metric = ? AND run_id = ?`,
-            s.entityID, metric, runID); err != nil {
+            s.entityID, metric, s.runID); err != nil {
             return fmt.Errorf("clear %s: %w", metric, err)
         }
         // ...insert rows; none is a valid result and leaves the slice empty
         return nil
     })
 }
+```
 
-// Combining two metrics: both come from the same run, never from
-// "the latest run that stored rows for each".
-coverage, err := store.ListMetric(ctx, "coverage", run.ID)
-// ...
-counts, err := store.ListMetric(ctx, "counts", run.ID) // same run.ID
+```go
+// run_inputs(run_id, input, digest), primary key (run_id, input):
+// what each run read. A result is stale when a row's digest differs
+// from inputDigest now. Nothing else digests a stored input.
+func inputDigest(ctx context.Context, tx *sql.Tx, entityID int64, input string) (string, error)
 ```
 

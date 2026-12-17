@@ -41,9 +41,7 @@ A figure a page quotes (a model default, a constant, a hash, a
 validation result) is prose too. No test holds it to a Go constant,
 and no generator writes it into the page. Where the code depends on
 a value (an embedded model's hash), a test pins the value in the
-owning package, never in the doc. Downstream, three tests that held
-pages to constants, and a generator that rewrote two doc tables,
-were deleted.
+owning package, never in the doc.
 
 Tradeoffs: a docs test package that parses Markdown. A deliberate
 mention of a removed command needs an allowlist entry; keep the list
@@ -58,7 +56,8 @@ When not to use: a README-only tool with no `docs/` and no Examples.
 var cmdRef = regexp.MustCompile("`mytool ([^`]*)`")
 
 func TestDocsNameRealCommands(t *testing.T) {
-    root := mytoolcmd.NewCmdRoot(cmdutil.TestFactory(t))
+    ios, _, _, _ := iostreams.Test() // a Factory literal (byob-testing.1)
+    root := root.NewCmdRoot(&cmdutil.Factory{IOStreams: ios})
     initDefaults(root)
     for _, f := range docFiles(t) { // README, CONTRIBUTING, docs/**/*.md
         for _, m := range cmdRef.FindAllStringSubmatch(read(t, f), -1) {

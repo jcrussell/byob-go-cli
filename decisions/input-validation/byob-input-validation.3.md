@@ -56,6 +56,9 @@ func curlToJQ(ctx context.Context, url string) ([]byte, error) {
 
     if err := curl.Start(); err != nil { return nil, err }
     out, err := jq.Output()
+    // Drop our read end, or a jq that exited early leaves curl
+    // blocked on a full pipe and Wait hangs. Wait closes it again.
+    _ = curlOut.Close()
     if werr := curl.Wait(); werr != nil && err == nil {
         err = fmt.Errorf("curl: %w", werr)
     }

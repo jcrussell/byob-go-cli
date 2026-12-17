@@ -34,17 +34,17 @@ clean checkout.
   (byob-security.2).
 - **Pin goreleaser to an exact `version:`.** `latest` or `~> v2`
   rebuilds an old tag with whatever shipped since.
-- **Pin all three actions by commit SHA** (byob-security.5), the same
-  SHAs as CI (byob-security.2).
+- **Pin every action by commit SHA** (byob-security.5), the same
+  SHAs as CI.
 - **Secrets:** `GITHUB_TOKEN` is automatic; a Homebrew tap needs a
-  `HOMEBREW_TAP_TOKEN`.
+  `HOMEBREW_TAP_TOKEN` secret that can push to the tap repo, passed
+  in the step's `env` (byob-release.4).
 - **Run every CI check first.** A `checks` job calls `checks.yml`,
   the reusable workflow every PR runs (byob-release.11), and the
   `goreleaser` job `needs:` it, so a tag on a red commit never
-  publishes. A called workflow's jobs get at most what the calling
-  job grants, so `checks` grants what `checks.yml`'s jobs request
-  and no more; only `goreleaser` gets write scopes
-  (byob-security.5).
+  publishes. The calling job must grant every scope the called
+  jobs request, so `checks` grants exactly those; only `goreleaser`
+  gets write scopes (byob-security.5).
 - **Upload project-specific assets in separate steps** after
   goreleaser, to the same release. Don't make goreleaser manage them.
 
@@ -72,7 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write  # publish the release
-      # plus id-token: write to sign keyless (byob-security.3)
+      # signing adds id-token: write and two install steps (byob-security.3)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -84,11 +84,13 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}  # only with a tap
 
-      # A project-specific asset, in its own step (here byob's own
-      # decision export). Delete it if you have none.
-      - name: upload byob issues.jsonl
-        run: make export && gh release upload ${{ github.ref_name }} .beads/issues.jsonl
+      # A project-specific asset, in its own step. Delete it if you
+      # have none. The tag comes from the environment, never from a
+      # ${{ }} expansion inside the script.
+      - name: upload extra asset
+        run: gh release upload "$GITHUB_REF_NAME" dist/extra-asset.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```

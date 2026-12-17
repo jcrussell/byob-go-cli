@@ -20,8 +20,10 @@ Idea: every persistent state file outside a DB (JSON, TOML, any
 format) carries a top-level `schema_version` integer. Writers stamp
 the current version. Readers:
 
-- **`stored > current`**: refuse. The error names both versions and
-  says to update the tool. Don't touch the file.
+- **`stored > current`**: refuse with the one `ErrTooNew` sentinel
+  every versioned file shares (byob-storage.8's manifest too). The
+  error names both versions and hints to update the tool
+  (byob-errors.2). Don't touch the file.
 - **`stored < current`**: upgrade on read through per-version
   migrations (`v1 → v2 → v3`). Don't write back; the next normal save
   does.
@@ -35,6 +37,9 @@ for pure cache: ignore an unreadable file and regenerate.
 ## Design
 
 ```go
+// internal/state/state.go
+var ErrTooNew = errors.New("written by a newer version of mytool")
+
 type State struct {
     SchemaVersion int    `json:"schema_version"`
     LastRepo      string `json:"last_repo,omitempty"`
@@ -53,13 +58,18 @@ func Load(path string) (*State, error) {
         return nil, fmt.Errorf("parsing state version: %w", err)
     }
     if probe.SchemaVersion > CurrentSchemaVersion {
-        return nil, fmt.Errorf(
-            "state file version %d is newer than tool version %d; upgrade the tool",
-            probe.SchemaVersion, CurrentSchemaVersion)
+        return nil, hint.With(
+            fmt.Errorf("%s: %w: schema %d, this build reads %d", path,
+                ErrTooNew, probe.SchemaVersion, CurrentSchemaVersion),
+            "update mytool")
     }
 
     for v := probe.SchemaVersion; v < CurrentSchemaVersion; v++ {
-        data, err = migrations[v](data)
+        fn, ok := migrations[v] // absent for 0 (no schema_version) or a gap
+        if !ok {
+            return nil, fmt.Errorf("state file %s: no migration from schema version %d", path, v)
+        }
+        data, err = fn(data)
         if err != nil { return nil, fmt.Errorf("migrating state v%d→v%d: %w", v, v+1, err) }
     }
 

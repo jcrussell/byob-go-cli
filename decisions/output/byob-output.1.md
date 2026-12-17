@@ -24,7 +24,9 @@ Idea: one table printer, two render paths, chosen by
 
 - **TTY:** colored headers, auto-width columns, fuzzy timestamps
   ("2h ago").
-- **Non-TTY:** tab-separated columns, RFC3339 timestamps, no color.
+- **Non-TTY:** tab-separated columns, no header row, RFC3339
+  timestamps, no color. A tab or newline inside a cell becomes a
+  space, or it shifts the consumer's columns.
 - **Measure, pad and truncate by rune, never byte.** `len("José")` is
   5, so byte padding misaligns every later column, and `s[:w-1] +
   "…"` can split a character into invalid UTF-8. Use one shared
@@ -57,9 +59,27 @@ func padRight(s string, w int) string {
     return s + strings.Repeat(" ", max(0, w-utf8.RuneCountInString(s)))
 }
 
+// truncate cuts s to w runes ending in "…"; s[:w] can split a
+// character.
+func truncate(s string, w int) string {
+    r := []rune(s)
+    if len(r) <= w || w < 1 {
+        return s
+    }
+    return string(r[:w-1]) + "…"
+}
+
+var tsvCell = strings.NewReplacer("\t", " ", "\n", " ")
+
 func (t *Table) renderTSV() error {
     for _, r := range t.rows {
-        fmt.Fprintln(t.io.Out, strings.Join(r, "\t"))
+        cells := make([]string, len(r))
+        for i, c := range r {
+            cells[i] = tsvCell.Replace(c)
+        }
+        if _, err := fmt.Fprintln(t.io.Out, strings.Join(cells, "\t")); err != nil {
+            return err
+        }
     }
     return nil
 }

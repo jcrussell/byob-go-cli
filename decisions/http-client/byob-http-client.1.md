@@ -14,8 +14,7 @@ labels:
 Problem: `hashicorp/go-retryablehttp`, `go-resty/resty` and similar
 wrappers bundle retry, logging, auth and ergonomics into one opaque
 surface that fights you when one layer needs customizing. It's also
-a dep byob-release.10's stdlib-first posture can replace with 60
-lines.
+a dep byob-release.10's stdlib-first posture can replace.
 
 Idea: compose `http.RoundTripper` middlewares over
 byob-http-client.2's tuned `*http.Transport`, one per concern, each
@@ -32,17 +31,21 @@ UserAgent → Retry → Logging → *http.Transport (byob-http-client.2)
 - **Logging innermost**, so it records wire events before retry
   interprets them.
 - **Auth, when added, goes between UserAgent and Retry** (401
-  triggers refresh-then-retry). A disk cache goes outermost so hits
-  skip the chain (byob-http-client.6).
+  triggers refresh-then-retry). It attaches credentials only when
+  `req.URL.Host` is the configured API host; otherwise it re-adds
+  the header `http.Client` just stripped on a cross-host redirect.
+  A disk cache goes outermost so hits skip the chain
+  (byob-http-client.6).
 - **Every middleware clones the request before mutating** and
   propagates `ctx.Err()` from the inner transport.
 - **Logging redacts secrets on request and response**:
   `Authorization`, `Cookie`, `Proxy-Authorization`,
   `Proxy-Authenticate`, `Set-Cookie`, via a `safeHeaders` helper (an
   allowlist is safer still). Response-side is the easy miss: it
-  leaks `Set-Cookie` whenever a server mints a session. Body logging
-  is off by default; if opted in, redact `password`, `token`,
-  `api_key`.
+  leaks `Set-Cookie` whenever a server mints a session. Log
+  `URL.Redacted()`, and never put a secret in a query string: it
+  is logged as is. Body logging is off by default; if opted in,
+  redact `password`, `token`, `api_key`.
 
 Tradeoffs: you write each transport yourself, ~30–50 lines apiece.
 Redaction is easy to forget on a new header, so keep the helper
@@ -90,7 +93,7 @@ func (t *loggingRT) RoundTrip(r *http.Request) (*http.Response, error) {
     start := time.Now()
     resp, err := t.next.RoundTrip(r)
     attrs := []any{
-        "method", r.Method, "url", r.URL.String(),
+        "method", r.Method, "url", r.URL.Redacted(),
         "reqHeaders", safeHeaders(r.Header),
         "status", statusOf(resp), "err", err,
         "dur", time.Since(start),

@@ -41,19 +41,41 @@ root.PersistentFlags().CountVarP(&verbose, "verbose", "v",
 root.PersistentFlags().StringVar(&logLevel, "log-level", "",
     "explicit log level (warn|info|debug); overrides -v")
 
-// In PersistentPreRunE. verbose == 0 means no -v was passed, so
-// MYTOOL_LOG applies.
-lvl := slog.LevelWarn
-switch {
-case logLevel != "":
-    lvl = parseLevel(logLevel) // warn|info|debug
-case verbose >= 2:
-    lvl = slog.LevelDebug
-case verbose == 1:
-    lvl = slog.LevelInfo
-case os.Getenv("MYTOOL_LOG") != "":
-    lvl = parseLevel(os.Getenv("MYTOOL_LOG"))
+// In PersistentPreRunE:
+lvl, err := resolveLevel(logLevel, verbose)
+if err != nil {
+    return err
 }
 f.LogLevel.Set(lvl) // the LevelVar f.Logger's handler reads (byob-logging.1)
+
+// resolveLevel applies the precedence. verbose == 0 means no -v was
+// passed, so MYTOOL_LOG applies.
+func resolveLevel(logLevel string, verbose int) (slog.Level, error) {
+    switch {
+    case logLevel != "":
+        return parseLevel("--log-level", logLevel)
+    case verbose >= 2:
+        return slog.LevelDebug, nil
+    case verbose == 1:
+        return slog.LevelInfo, nil
+    }
+    if env := os.Getenv("MYTOOL_LOG"); env != "" {
+        return parseLevel("MYTOOL_LOG", env)
+    }
+    return slog.LevelWarn, nil
+}
+
+// An unknown level is a usage error (exit 2, byob-errors.1).
+func parseLevel(source, s string) (slog.Level, error) {
+    switch strings.ToLower(s) {
+    case "warn":
+        return slog.LevelWarn, nil
+    case "info":
+        return slog.LevelInfo, nil
+    case "debug":
+        return slog.LevelDebug, nil
+    }
+    return 0, cmdutil.FlagErrorf("%s: unknown level %q, want warn, info or debug", source, s)
+}
 ```
 

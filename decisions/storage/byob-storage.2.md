@@ -69,10 +69,6 @@ DB_DSN=state.db
 # postgres
 DB_DRIVER=pgx
 DB_DSN=postgres://user:pass@host:5432/appdb?sslmode=require
-
-# cockroachdb (postgres wire, different port + params)
-DB_DRIVER=pgx
-DB_DSN=postgres://user:pass@cockroach.host:26257/appdb?sslmode=require
 ```
 
 Factory exposes the `Store` via a lazy, ctx-taking memoized closure

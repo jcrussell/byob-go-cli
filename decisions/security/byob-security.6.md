@@ -8,6 +8,11 @@ parent: byob-security
 labels:
   - http
   - security
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The validator wrapped url.Parse's error, which quotes the whole raw URL, userinfo and query included - return a fixed message
+    check: in the SSRF URL validator, look for url.Parse's error wrapped with %w or printed with %v
 ---
 
 ## Description
@@ -56,7 +61,9 @@ the boundary and redirect version.
 ```go
 func ValidatePublicHTTPURL(ctx context.Context, urlStr string) error {
     u, err := url.Parse(urlStr)
-    if err != nil { return fmt.Errorf("parse url: %w", err) }
+    // Not %w: url.Parse's error quotes the raw URL, which may carry
+    // a credential (byob-input-validation.5).
+    if err != nil { return errors.New("url does not parse") }
     if u.Scheme != "http" && u.Scheme != "https" {
         return fmt.Errorf("scheme %q is not http or https", u.Scheme)
     }

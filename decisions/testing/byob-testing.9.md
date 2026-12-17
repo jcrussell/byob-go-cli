@@ -17,8 +17,12 @@ revisions:
     summary: Every test that skips without a prerequisite has a CI job that provides it and whose -run filter selects the test; an optional build input makes two products and both are tested; fixtures hold one of every file kind the real build ships
   - version: v0.5.0
     kind: correction
-    summary: A suite that needs something only some machines have (the network, Docker, node_modules, a release build) is switched on by a build tag named for that need, not an env var or -short; CI vets and lints with every tag so the tagged files keep building
-    check: find a test that calls t.Skip unless an env var is set to switch its suite on (names like *_E2E_NETWORK, *_RELEASE_CHECK, TEST_*_DSN), or golangci-lint / go vet running without build-tags while //go:build test files exist
+    summary: A suite that needs something only some machines have (the network, Docker, node_modules, a release build) is switched on by a build tag named for that need, not an env var or -short
+    check: find a test that calls t.Skip unless an env var is set to switch its suite on (names like *_E2E_NETWORK, *_RELEASE_CHECK, TEST_*_DSN)
+  - version: v0.5.0
+    kind: correction
+    summary: CI vets and lints with every build tag, so tagged test files keep compiling and stay linted
+    check: grep test files for //go:build lines; for each tag found, golangci's run.build-tags and CI's go vet -tags must list it
 ---
 
 ## Description
@@ -32,7 +36,8 @@ Idea: one top-level `integration/` package (tests and helpers, no
 production code) is the e2e tier, and the only place that:
 
 - **wires the whole pipeline**: real commands through the real
-  Factory (`root.NewCmdRoot(f)` or each `runF`) and a real store
+  Factory (`root.NewCmdRoot(f)` or each command's `xxxRun`) and a
+  real store
   under `t.TempDir()` with migrations, foreign keys and indexes live,
   not byob-testing.5's fakes. Assert what each stage hands the next.
 - **checks whole output as properties**: totals reconcile across
@@ -40,9 +45,10 @@ production code) is the e2e tier, and the only place that:
   document validates against its consumer's schema. Byte identity
   only as "build twice, `cmp`" (byob-output.4). No goldens
   (byob-testing.8).
-- **isolates the host**: `t.Setenv` points `HOME` and every `XDG_*`
-  directory at temp dirs, and the test asserts the database landed
-  there. Subprocesses get an environment with `GIT_*` removed: a
+- **isolates the host**: `t.Setenv` points `HOME`, every `XDG_*`
+  directory and their Windows counterparts at temp dirs, and the
+  test asserts the database landed in the state directory the tool's
+  own resolver returns. Subprocesses get an environment with `GIT_*` removed: a
   hook's exported `GIT_DIR` beats `git -C`, and
   `t.Setenv("GIT_DIR", "")` sets an empty value rather than unsetting
   it.
@@ -52,13 +58,10 @@ production code) is the e2e tier, and the only place that:
   Point any release smoke test at a shipped example, not a config
   invented in the workflow: a tag-only job rots between releases.
 
-`integration/` is named for its scope and is never gated: plain `go
-test ./...` and `make test` run it. A suite that needs something only
-some machines have (the network, Docker, `node_modules`, a release
-build) sits behind a build tag named for that need, never an env var
-or `-short`; byob-testing.10 has the tags and their conventions. A
-tagged file may live in `integration/` (a `release` smoke test, a
-`network` run of the pipeline) without making the package gated.
+`integration/` is a scope, never a gate: plain `go test ./...` and
+`make test` run it. A suite that needs something only some machines
+have sits behind a build tag (byob-testing.10); such a file may live
+in `integration/` without gating the package.
 
 A check nobody ran proves nothing. Three rules, for this tier and
 for any test:
@@ -92,14 +95,27 @@ recompile-on-most-changes cost out of every unit test binary.
 // passes every package's tests but breaks the chain between stages.
 package integration
 
-func isolate(t *testing.T) (state string) {
+// isolate points every directory the tool resolves at a temp dir
+// and returns them, so a test can assert where the database landed.
+func isolate(t *testing.T) *paths.Paths {
     t.Helper()
     home := t.TempDir()
     t.Setenv("HOME", home)
-    for _, k := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+    t.Setenv("USERPROFILE", home) // Windows
+    for _, k := range []string{
+        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
+        "AppData", "LocalAppData", // Windows
+    } {
         t.Setenv(k, filepath.Join(home, k))
     }
-    return filepath.Join(home, "XDG_STATE_HOME") // byob-runtime-directories.1
+    p, err := paths.Resolve("mytool") // byob-runtime-directories.1
+    if err != nil {
+        t.Fatal(err)
+    }
+    if !strings.HasPrefix(p.State, home) {
+        t.Fatalf("state dir %s is outside the temp home %s", p.State, home)
+    }
+    return p
 }
 
 // gitCmd never inherits a hook's GIT_DIR / GIT_INDEX_FILE.

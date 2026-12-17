@@ -15,7 +15,7 @@ revisions:
     check: find a committed file that a test compares its own output or verdicts against (under testdata/ or integration/; often named *.golden, expected-* or committed-*, and often beside an -update flag or a failure message that prints a cp to regenerate it), or a test whose want values are many-digit figures a legitimate model change makes you re-paste; a helper merely named golden* that builds its input in memory is not one
   - version: v0.5.0
     kind: extension
-    summary: Our own wording is captured output too - assert the state, structure or value a sentence stands for; pin only interface text and doc-quoted messages, once, in the owning package
+    summary: Our own wording is captured output too - assert the state, structure or value a sentence stands for; pin only interface text and doc-quoted messages, once, in the owning package; data the product embeds is refreshed by a maintainer command and reviewed in the diff, never by a failing test, and no generator writes regions of a doc
 ---
 
 ## Description
@@ -23,38 +23,33 @@ revisions:
 Problem: a golden (captured output compared forever) asserts that
 nothing changed, not that anything is right. Every legitimate edit
 turns it red, the fix is always "regenerate", and nobody reads the
-diff. Downstream, goldens churned through 155 commits in ten weeks
-before every one was deleted; the planted-fixture suite that
-replaced them found five defects they had missed.
+diff.
 
 Idea: test what output must satisfy, never what it happened to be.
 An expected value comes from one of four places, never from the
 code's own earlier output:
 
 1. **A planted input a person can work through**: a 10 m by 10 m
-   square has 100 m² of area; three rows in, three rows out.
-2. **An invariant**: sums preserved, nothing lost, references
-   resolve.
-3. **An outside figure, with a tolerance**: a city's published
-   area, an RFC's test vectors, an audited figure a backtest must
-   land near.
-4. **The build itself, twice**: byte identity as "build twice and
-   `cmp`".
+   square has 100 m² of area; three rows in, three rows out. A
+   small helper package (`internal/foo/footest`) plants each shape
+   a test needs, in memory, and says why.
+2. **An invariant or binding**: sums preserved, nothing lost or
+   duplicated, sorted, unique; the document validates against its
+   schema, every key the consumer reads exists, every referenced ID
+   resolves. This is byob-testing.3 for generators.
+3. **An outside figure, with a tolerance**: a published total, an
+   RFC's test vectors, an audited figure a backtest must land near.
+4. **The build itself, twice**: byte identity is "build twice and
+   `cmp`", once, in e2e (byob-output.4 has the mechanisms). CI's
+   rebuild-and-compare of a committed generated file is a freshness
+   check, not a golden.
 
 The tell: if a legitimate change makes you edit an expected value
 you didn't work out, the test is a golden, however it is spelled
-(`-update`, a `cp` to accept new output, numbers pasted from a run).
+(`-update`, `testdata/*.golden`, a "summary-shaped" file, a `cp` to
+accept new output, numbers pasted from a run). No tier keeps one,
+e2e included (byob-testing.9).
 
-- **Test mechanisms and their properties.** Invariants (sums
-  preserved, nothing lost or duplicated, sorted, unique), schema
-  validity, and bindings (every key the consumer reads exists, every
-  referenced ID resolves). This is byob-testing.3 for generators.
-- **Plant inputs in memory.** A small helper package
-  (`internal/foo/footest`) plants each shape a test needs and says
-  why. Never read captured output back as the expected value.
-- **No goldens in any tier**, e2e included (byob-testing.9). No
-  `-update` flag, no `testdata/*.golden`, no "summary-shaped"
-  golden.
 - **Don't pin your own wording.** Assert what a sentence stands for:
   the state it reports (fake call counts, rows saved, structured log
   attributes), a report's parsed structure, a value through the
@@ -65,21 +60,16 @@ you didn't work out, the test is a golden, however it is spelled
   other test builds that text from the owning function or sentinel
   rather than retyping it.
 - **Real-data suites check against the world.** On a real
-  database, assert invariants (totals reconcile, nothing truncated,
-  references resolve, no panic) and outside figures within a
-  tolerance (a computed area within 10% of the one the city
-  publishes, a backtest's error under its bound). Never the tool's
-  own figures or counts: if a legitimate data change breaks the
-  test, it pins the data.
+  database, assert the invariants, that nothing panics, and outside
+  figures within a tolerance (a computed total within 10% of the
+  published one). Never the tool's own figures or counts: if a
+  legitimate data change breaks the test, it pins the data.
 - **Data the product embeds is refreshed by a command, not a
   test.** A reference table derived from a real database is
   regenerated by a maintainer command at release (byob-release.3),
   reviewed in the diff, and committed. No test fails because the
   data moved. Docs quote its figures as prose (byob-user-docs.7);
   never generate regions of a doc.
-- **Byte identity is "build twice and `cmp`"**, once, in e2e
-  (byob-output.4 has the mechanisms). CI's rebuild-and-compare of a
-  committed generated file is a freshness check, not a golden.
 - **Fixtures can't drift.**
   - A test matches the fixture list in code to the directory on
     disk, both ways.

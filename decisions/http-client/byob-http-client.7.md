@@ -55,16 +55,11 @@ that omit the signal.
   deletes and reinserts a source's rows from this fetch, a partial
   success destroys the good rows. Anything you can't prove complete
   returns an error, never `(partialRows, nil)`.
-- **Cross-check a total count when the API offers one** (unproven
-  in the field). Compare it to the unique pre-filter IDs you saw:
-  not summed raw page counts, which double-count mid-clamp
-  re-fetches, and not post-filter counts, which make every filtered
-  source look truncated.
-- **Batch lookups get the same instinct.** Count requested against
-  resolved, warn loudly when the ratio collapses, and record both
-  numbers. Downstream code defaults every miss, so a lookup that
-  resolved 2% (wrong key prefix or field) looks like 98% absent
-  upstream.
+- **Cross-check a total count when the API offers one.** Compare
+  it to the unique pre-filter IDs you saw: not summed raw page
+  counts, which double-count mid-clamp re-fetches, and not
+  post-filter counts, which make every filtered source look
+  truncated.
 
 Tradeoffs: parsing the signal is per-API work. The repeat rule needs
 stable row IDs; IDs synthesized from the offset always look new, and

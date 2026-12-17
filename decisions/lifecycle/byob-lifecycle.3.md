@@ -12,7 +12,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A worker goroutine's panic kills the process and a recover on the waiting goroutine never sees it; recover inside each worker, keep the first panic with its stack, start no further work, re-panic on the waiter
+    summary: A worker goroutine's panic kills the process and a recover on the waiting goroutine never sees it; recover inside each worker, keep the first panic with its stack, start no further work, re-panic on the waiter after writing the worker's stack to stderr
 ---
 
 ## Description
@@ -40,7 +40,9 @@ own goroutine, so a guard around the whole fan-out never fires.
 - **Start no further work** once any worker has panicked; let the
   running ones finish.
 - **Re-panic on the goroutine that waits**, after every worker has
-  returned. There a deferred recover works: the per-item loop makes
+  returned, and write the worker's stack to stderr first: with no
+  guard up-stack the runtime prints only the value and the waiter's
+  stack. There a deferred recover works: the per-item loop makes
   it that item's failure (byob-errors.6), and an owner of a
   half-written result discards it (byob-storage.4).
 
@@ -102,9 +104,9 @@ type Panic struct {
 // Error makes a re-raised panic read as its value.
 func (p *Panic) Error() string { return fmt.Sprint(p.Value) }
 
-// PanicStack is the worker's stack, for a guard to print in place
-// of its own (byob-errors.6).
-func (p *Panic) PanicStack() []byte { return p.Stack }
+// PanicStack tells byob-errors.6's guard what to print in place of
+// its own stack: nothing, since Repanic already printed the worker's.
+func (p *Panic) PanicStack() []byte { return nil }
 
 // Catcher keeps the first panic recovered on any of a group's
 // goroutines. The zero value is ready to use.
@@ -119,9 +121,12 @@ func (c *Catcher) Recover() {
 
 func (c *Catcher) Panicked() bool { return c.p.Load() != nil }
 
-// Repanic raises the kept panic on the calling goroutine.
+// Repanic raises the kept panic on the calling goroutine. It is
+// the one place the worker's stack is printed: uncaught, the runtime
+// shows only Error() and the waiter's stack.
 func (c *Catcher) Repanic() {
     if p := c.p.Load(); p != nil {
+        fmt.Fprintf(os.Stderr, "panic in worker: %v\n%s\n", p.Value, p.Stack)
         panic(p)
     }
 }

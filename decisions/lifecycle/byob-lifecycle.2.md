@@ -31,9 +31,9 @@ cancels on the signal.
   registration is live, Go diverts every SIGINT into the context, so
   with only `defer stop()` no further Ctrl-C does anything until the
   command returns. A goroutine that waits on `ctx.Done()` and calls
-  `stop()` restores the default, and the next Ctrl-C exits 130. Keep
-  the `defer stop()` for paths that return from `main` (`os.Exit`
-  skips defers); calling it twice is harmless.
+  `stop()` restores the default, and the next Ctrl-C exits 130. No
+  `defer stop()`: `main` leaves through `os.Exit`, which skips
+  defers.
 - **Check `ctx.Err()` once per item in any loop whose length depends
   on the data.** A directory walk, cache sweep or compute pass that
   never checks it runs to completion after the first Ctrl-C.
@@ -52,7 +52,6 @@ func main() {
     ctx, stop := signal.NotifyContext(
         context.Background(), os.Interrupt, syscall.SIGTERM,
     )
-    defer stop()
     // The first signal cancels ctx. Unregister right away so the next
     // one gets the default handler and kills the process; otherwise
     // NotifyContext swallows every further Ctrl-C until main returns.
@@ -61,8 +60,8 @@ func main() {
         stop()
     }()
 
-    root := pkgcmd.NewCmdRoot(mytoolcmd.NewFactory())
-    os.Exit(cmdutil.Run(ctx, root, os.Args[1:])) // byob-errors.1
+    cmd := root.NewCmdRoot(mytoolcmd.NewFactory())
+    os.Exit(cmdutil.Run(ctx, cmd, os.Args[1:])) // byob-errors.1
 }
 ```
 

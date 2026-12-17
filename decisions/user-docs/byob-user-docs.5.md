@@ -49,14 +49,15 @@ Tradeoffs: one more page to maintain, paid back in support load.
 # Troubleshooting
 
 <!-- A heading is the error text; its slug is the anchor. Do not
-     reword a heading an ErrHint links to; older releases link to it. -->
+     reword a heading an ErrHint links to; older releases link to it.
+     The byob IDs in comments below are for you; leave them out. -->
 
 ## No credentials configured
 
 **Symptom.** `error: no credentials configured`
 
 **Cause.** `mytool` found no token in `$MYTOOL_TOKEN` or in the OS
-keyring under the `mytool` service name (see byob-security.4).
+keyring under the `mytool` service name. <!-- byob-security.4 -->
 
 **Recovery.**
 
@@ -77,7 +78,7 @@ than a long-lived secret.
     mytool workspaces list
 
 **Prevention.** Use tab completion — `mytool --workspace <TAB>`
-enumerates valid names (byob-command-shape.4).
+enumerates valid names. <!-- byob-command-shape.4 -->
 ```
 
 Paired with the source-side `ErrHint`:

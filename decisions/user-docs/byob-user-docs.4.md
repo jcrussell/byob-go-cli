@@ -39,9 +39,11 @@ Idea: no CHANGELOG. Write
 notes come from the subjects.
 
 - **Generate the notes.** goreleaser's `changelog` block groups
-  commits since the last tag into the release body (and a
-  `CHANGELOG.md` inside the archive, a build artifact). Without
-  goreleaser, use GitHub's generated notes via `.github/release.yml`.
+  commits since the last tag into the release body (and
+  `dist/CHANGELOG.md`, a build artifact). Without goreleaser, use
+  GitHub's generated notes via `.github/release.yml`; those group
+  PRs by label, so the label carries what the subject rules below
+  do.
 - **Subjects are release notes.** "fix widgets list crash on empty
   workspace" is one; "fix" is not. Enforce it in review or with a
   linter.
@@ -87,8 +89,8 @@ notes come from the subjects.
   changes and not as a string of internal `refactor:` subjects.
 - **Judge breaking against the last tag** (as byob-storage.3 does).
   Renaming something added since the tag reaches no user: no `!`.
-- **Read unmarked commits before tagging.** A commit-msg hook checks
-  shape, not whether a change breaks anything. List commits since the
+- **Read unmarked commits before tagging.** A commit-msg hook, if
+  you have one, checks shape, not whether a change breaks anything. List commits since the
   tag that touched config, schema or flag files without `!` and read
   each.
 

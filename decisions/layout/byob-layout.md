@@ -10,5 +10,5 @@ labels:
 
 ## Description
 
-Conventional directory split and cobra command grouping.
+Conventional directory split and which way imports point.
 

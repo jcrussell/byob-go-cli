@@ -16,9 +16,7 @@ Problem: a generated artifact (a static site, a report, a committed
 data file) that differs between runs on the same input makes every
 regen a diff, so review stops reading diffs. Go's defaults leak
 nondeterminism in small ways: map order, unstable sorts, SQL ties,
-in-place mutation of shared values. Downstream, a case-folded
-`sort.Slice` over map-gathered tags changed `index.html` between
-regens of unchanged data.
+in-place mutation of shared values.
 
 Idea: determinism is a handful of mechanisms, each placed once.
 
@@ -28,8 +26,8 @@ Idea: determinism is a handful of mechanisms, each placed once.
 - **Comparators are total.** Return 0 only for identical items.
   Chain keys with `cmp.Or` and end on a unique field (the ID, or the
   raw string after a case-folded compare). Neither `slices.SortFunc`
-  nor `sort.Slice` is stable, so a tie is a coin flip; a stable sort
-  wouldn't fix it either.
+  nor `sort.Slice` is stable, and under a stable sort ties keep
+  input order, which here is map order.
 - **SQL ends with a unique tiebreak.** Every `ORDER BY` feeding output
   or a "newest" decision: `ORDER BY computed_at DESC, id DESC`.
   Same-second ties can make a prune delete the newest row.
@@ -41,9 +39,9 @@ Idea: determinism is a handful of mechanisms, each placed once.
   for binaries).
 - **CI rebuilds committed generated files and compares.** Regenerate
   beside the file, `cmp`, print the head of `diff -u` on failure.
-  Same shape for `gofmt -l` (prints nothing) and `go mod tidy
-  -diff` (exits non-zero on drift), never a rewrite-in-place that
-  exits 0. Mark generated text `eol=lf` in
+  Same shape for `test -z "$(gofmt -l .)"` (it exits 0 even when
+  it lists files) and `go mod tidy -diff`, never a rewrite-in-place
+  that exits 0. Mark generated text `eol=lf` in
   `.gitattributes`. This is a freshness check, not a test oracle
   (byob-testing.8).
 - **Unit-test each mechanism.** Feed a comparator case-differing

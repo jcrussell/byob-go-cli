@@ -16,8 +16,7 @@ Problem: `if x < 0 || x > 100 { reject }` admits NaN, because every
 ordered comparison with NaN is false. TOML (`nan`, `inf`), YAML
 (`.nan`, `.inf`) and `strconv.ParseFloat` (so every pflag `Float64`
 flag and env override) accept non-finite values with a nil error.
-Downstream, six float knobs loaded NaN cleanly, and a report printed
-"NaN" in every column and exited 0.
+The report then prints "NaN" in every column and exits 0.
 
 Idea: check finiteness first, everywhere a float enters.
 
@@ -30,14 +29,14 @@ Idea: check finiteness first, everywhere a float enters.
   overrides, flags, API and file input. Resolve env and flags into
   the same struct and run one `Validate` over the resolved values
   (byob-config.2). Where env must resolve separately (a tool with no
-  config file), its resolver calls the same guard function, and its
-  "invalid env, ignored" warning moves in step so silence still means
-  the value was honored.
+  config file), its resolver calls the same guard function and
+  warns whenever it ignores a value.
 - **Floor knobs whose cost has no upper bound.** Sampling resolution,
   concurrency, page size and retries multiply work, so a typo (`0.01`
   for `10`) becomes an OOM. Set a floor or ceiling with headroom past
-  the smallest legitimate value and reject outside it as a config
-  error (exit 2). Zero can stay legal as "unset, use the default".
+  the smallest legitimate value and reject outside it (exit 1;
+  byob-errors.1 maps only `FlagError` to 2). Zero can stay legal as
+  "unset, use the default".
 - **Exported numeric APIs guard too**, since callers can skip the
   config layer.
 - **Test through the real loader and resolver.** A table test drives
@@ -64,14 +63,11 @@ func (c *ModelConfig) Validate() error {
             errs = append(errs, fmt.Errorf("model.tiers[%d].cost %g: want a finite number > 0", i, t.Cost))
         }
     }
-    // Cost grows as 1/interval; the floor turns a typo into exit 2, not an OOM.
+    // Cost grows as 1/interval; the floor turns a typo into an error, not an OOM.
     if c.Interval != 0 && (!finite(c.Interval) || c.Interval < MinInterval) {
         errs = append(errs, fmt.Errorf("model.interval %g: want 0 (default) or a finite number >= %g", c.Interval, MinInterval))
     }
-    if len(errs) > 0 {
-        return errors.Join(append([]error{ErrInvalidConfig}, errs...)...)
-    }
-    return nil
+    return errors.Join(errs...) // nil when errs is empty
 }
 
 // An env override resolver carries the same guard; ParseFloat accepts "Infinity".

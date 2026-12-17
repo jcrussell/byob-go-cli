@@ -60,23 +60,18 @@ per project-specific resource, such as a large local database.
 
 - Line 1 is `//go:build <tag>`, then a blank line; the file is
   `*_<tag>_test.go`; its tests are `Test<Tag>_…`.
-- An env var may say *where* a resource is (a database path) and
-  `TestMain` exits early when it is unset. It never switches a suite
+- An env var may say *where* a resource is (a database path).
+  When it is unset `TestMain` fails with a message naming it: the
+  tag already said the suite was wanted. It never switches a suite
   on.
 - CI runs `go vet -tags <every tag> ./...` and golangci's
   `run.build-tags` lists every tag, so tagged files keep compiling
-  and stay linted. Downstream, golangci built only untagged files,
-  and nothing checked the tagged suites.
-- Each tag runs in some CI job that has its resource, except
-  `network` and project tags for resources on one machine, which the
-  release checklist names (byob-testing.9).
+  and stay linted. Otherwise golangci builds only untagged files and
+  nothing checks the tagged suites.
+- Each tag runs in a CI job that has its resource; byob-testing.9
+  has the exceptions.
 - `-short` keeps the meaning `go help testflag` gives it: shorten a
   slow test that stays in the default suite. It is not a gate.
-
-This follows the standard library, which names a gate after what a
-test needs (`testenv.MustHaveExternalNetwork`, `MustHaveExec`), and
-gh, whose `acceptance` tag and `acceptance/` directory gate the same
-tests.
 
 Tradeoffs: a captured response goes stale silently between `network`
 runs, so the release checklist runs them. testcontainers needs
@@ -99,17 +94,19 @@ func TestMain(m *testing.M) {
     pg, err := tcpostgres.Run(ctx, "postgres:17-alpine",
         tcpostgres.WithDatabase("test"),
         tcpostgres.BasicWaitStrategies())
+    if err == nil {
+        dsn, err = pg.ConnectionString(ctx, "sslmode=disable")
+    }
+    code := 1
     if err != nil {
         fmt.Fprintln(os.Stderr, "start postgres:", err)
-        os.Exit(1)
+    } else {
+        code = m.Run()
     }
-    dsn, err = pg.ConnectionString(ctx, "sslmode=disable")
-    if err != nil {
-        fmt.Fprintln(os.Stderr, err)
-        os.Exit(1)
+    // Run can fail and still return a container: always terminate.
+    if err := testcontainers.TerminateContainer(pg); err != nil {
+        fmt.Fprintln(os.Stderr, "terminate postgres:", err)
     }
-    code := m.Run()
-    _ = testcontainers.TerminateContainer(pg)
     os.Exit(code)
 }
 
@@ -124,7 +121,8 @@ func TestMain(m *testing.M) {
 package ingest
 
 func TestNetwork_OverpassShape(t *testing.T) {
-    body, err := fetchBBox(t.Context(), http.DefaultClient, DefaultOverpassURL, smallBBox)
+    client := &http.Client{Timeout: 30 * time.Second} // a stall fails, not hangs
+    body, err := fetchBBox(t.Context(), client, DefaultOverpassURL, smallBBox)
     if err != nil {
         t.Fatal(err)
     }

@@ -11,6 +11,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: New agent hazards - revert test mutations from a backup, never git restore/checkout/stash; make CLAUDE.md just @AGENTS.md; put a no-push override above bd's generated block; bd update --notes replaces, not appends
+  - version: v0.5.0
+    kind: extension
+    summary: The tests and lints a decision itself prescribes are exempt from the build-nothing-that-fails-on-a-byob-violation rule
 ---
 
 ## Description
@@ -60,12 +63,13 @@ the decision before you build the thing it covers.
 
 ### Hazards that have cost real work
 
-- **Revert a test mutation from a backup, never with git.**
-  `git restore`, `git checkout -- <path>` and `git reset --hard`
-  discard every uncommitted change in the paths they touch, with no
-  reflog entry, and `git stash` sweeps them away. In a shared
-  worktree that includes other agents' work; downstream, a
-  path-level restore destroyed a parallel agent's uncommitted files.
+- **Revert a test mutation (byob-testing.7) from a backup, never
+  with git.** `git restore`, `git checkout -- <path>` and
+  `git reset --hard` discard every uncommitted change in the paths
+  they touch, with no reflog entry, and `git stash` sweeps them
+  away. In a shared worktree that includes other agents' work;
+  downstream, a path-level restore destroyed a parallel agent's
+  uncommitted files.
   `cp -f` the target to a temp file before mutating and `cp -f` it
   back, or mutate in memory inside the test. Forbid the behavior,
   not one spelling: a brief that banned only `git checkout` got
@@ -99,6 +103,7 @@ the decision before you build the thing it covers.
 - Tasks are what's unique to this project; byob beads are what's
   shared across every project that installs byob.
 
-`CREDITS.md` gives the upstream lineage (gh CLI, Go stdlib, Effective
-Go, cobra) for the provenance of these ideas.
+`CREDITS.md` in the byob-go-cli repo gives the upstream lineage (gh
+CLI, Go stdlib, Effective Go, cobra) for the provenance of these
+ideas.
 

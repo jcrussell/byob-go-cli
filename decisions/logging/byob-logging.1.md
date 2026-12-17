@@ -7,6 +7,11 @@ status: open
 parent: byob-logging
 labels:
   - logging
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The Factory's handler reads a shared slog.LevelVar that PersistentPreRunE sets, and a handler swapped in for --log-file or --log-format is assigned back to f.Logger - a constant Level, or a rebuilt logger left in a local, means -v never reaches the logger commands use
+    check: grep slog.HandlerOptions for a constant Level (slog.LevelWarn) on the Factory's handler, and PersistentPreRunE for a slog.New result that is never assigned to f.Logger
 ---
 
 ## Description
@@ -17,8 +22,8 @@ maintenance comes and goes.
 
 Idea: use stdlib `log/slog`. It ships `TextHandler` and
 `JSONHandler`, a pluggable `Handler` interface (redaction, routing,
-tests), `LogAttrs` for a zero-alloc hot path, and context-aware calls
-like `slog.InfoContext`.
+tests), `LogAttrs` for a zero-alloc hot path, and context-aware
+`InfoContext` methods.
 
 Tradeoffs: fewer pre-built handlers (OTLP, Sentry, file rotation).
 You'll occasionally write one, but `Handler` is four methods.
@@ -38,7 +43,7 @@ f.Logger = slog.New(slog.NewTextHandler(f.IOStreams.ErrOut,
     &slog.HandlerOptions{Level: lvl}))
 slog.SetDefault(f.Logger)
 
-// In command code:
-slog.InfoContext(ctx, "fetching items", "count", len(ids), "host", cfg.Host)
+// In command code, through the per-run logger (byob-logging.2):
+logs.From(ctx).InfoContext(ctx, "fetching items", "count", len(ids), "host", cfg.Host)
 ```
 

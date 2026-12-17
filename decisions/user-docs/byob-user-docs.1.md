@@ -21,7 +21,7 @@ revisions:
 
 Problem: a README that lists every flag, subcommand and exit code
 duplicates `--help` (which byob-output.3 regenerates as Markdown and
-man pages each release). The copy drifts, and the length makes new
+man pages on every build). The copy drifts, and the length makes new
 readers bounce.
 
 Idea: the README gets a new reader from "never heard of it" to "ran
@@ -56,6 +56,7 @@ naturally converge.
 ## Design
 
 ```markdown
+<!-- byob IDs below are for you; leave them out of the README. -->
 # mytool
 
 Short sentence on what it does and for whom.
@@ -75,9 +76,9 @@ Other install methods: [releases page](…/releases) and `go install`.
 ## Where to look next
 
 - `mytool help <command>` documents every command and flag; the same
-  text is published at <https://mytool.dev/reference/>
-  (byob-user-docs.2).
+  text is published at <https://mytool.dev/reference/>.
+  <!-- byob-user-docs.2 -->
 - [docs/troubleshooting.md](docs/troubleshooting.md) — failure modes
-  and recovery (byob-user-docs.5).
+  and recovery. <!-- byob-user-docs.5 -->
 ```
 

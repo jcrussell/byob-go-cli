@@ -18,8 +18,9 @@ Idea: `Out` carries only the command's data, the thing a user pipes
 into jq, awk or grep. Status, progress, prompts and warnings go to
 `ErrOut`, which `|` doesn't redirect, so humans still see them. If
 removing a print would change the meaning of piped output, it goes to
-`Out`. Prompts always go to `ErrOut`: they read stdin, and stdin is
-usually the pipe.
+`Out`. Prompts always go to `ErrOut`: stdout may be piped
+(`mytool rm | tee log`) and the question must still reach the
+terminal.
 
 Tradeoffs: authors must decide which stream each message belongs on.
 

@@ -67,6 +67,7 @@ func IsTempName(name string) bool {
     return ok && rest != "" && strings.Trim(rest, "0123456789") == ""
 }
 
+// perm is 0o600 for state and config (byob-runtime-directories.1).
 func Write(path string, data []byte, perm os.FileMode) error {
     dir := filepath.Dir(path)
     tmp, err := os.CreateTemp(dir, TempPrefix+"*")
@@ -100,14 +101,17 @@ func Write(path string, data []byte, perm os.FileMode) error {
 //go:build unix
 
 func WithLock(path string, fn func() error) error {
-    f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+    f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
     if err != nil { return err }
     defer f.Close()
-    if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil { return err }
-    // Explicit unlock. f.Close() would also release the flock on
-    // exit; keeping LOCK_UN makes the release point visible and
-    // survives a refactor that defers close elsewhere.
-    defer unix.Flock(int(f.Fd()), unix.LOCK_UN)
+    // The wait can't be cancelled: hold the lock only for the
+    // read-compute-write cycle.
+    for {
+        err = unix.Flock(int(f.Fd()), unix.LOCK_EX)
+        if err != unix.EINTR { break }
+    }
+    if err != nil { return err }
+    defer unix.Flock(int(f.Fd()), unix.LOCK_UN) // explicit: the release point stays visible
     return fn()
 }
 
@@ -140,7 +144,8 @@ for _, it := range items {
 }
 
 // record writes the row first, then puts in place the file whose
-// presence says the item is done.
+// presence says the item is done. putRow upserts: an item redone
+// after a kill writes its row twice.
 func record(l Layout, row Row) error {
     if err := putRow(l.Table(), row); err != nil {
         return err
@@ -151,7 +156,4 @@ func record(l Layout, row Row) error {
     return os.Rename(l.Pending(row.Name), l.Output(row.Name))
 }
 ```
-
-Pairs with the `atomic-rename-samedir` memory — one-line rule,
-always-on.
 

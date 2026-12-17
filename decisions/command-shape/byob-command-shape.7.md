@@ -16,10 +16,10 @@ lists, URLs, key=value pairs) captured as `string` and parsed in
 runFunc report errors late, repeat the parse in every command, and
 show `string` in `--help`.
 
-Idea: implement `pflag.Value` (or stdlib `flag.Value`) on a custom
-type and register it with `cmd.Flags().Var`. Errors surface at parse
-time, `--help` shows the type name, every command reuses the type,
-and tests call `Set()` directly.
+Idea: implement `pflag.Value` on a custom type and register it with
+`cmd.Flags().Var`. Errors surface at parse time, `--help` shows the
+type name, every command reuses the type, and tests call `Set()`
+directly.
 
 Tradeoffs: a few extra lines per type.
 
@@ -48,7 +48,7 @@ func (f *Format) Set(s string) error {
     return fmt.Errorf("must be one of json|yaml|text")
 }
 
-func NewCmdGet(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
+func NewCmdGet(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{Format: FormatText}
     cmd := &cobra.Command{Use: "get"}
     cmd.Flags().Var(&opts.Format, "format", "output format (json|yaml|text)")

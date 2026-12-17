@@ -10,6 +10,11 @@ labels:
   - context
   - lifecycle
   - progress
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The TUI worker's panic is recovered, carried to the waiter and re-raised there with the worker's stack printed (byob-lifecycle.3) - flattening it into a result error loses the stack and reports a crash as an ordinary failure
+    check: grep the goroutine that runs the work beside the TUI for a recover() that sends an error on the result channel (often worded "worker panicked")
 ---
 
 ## Description
@@ -37,9 +42,9 @@ Idea: keep exactly one cancellation path.
   the TUI blocks the foreground. When `Run` returns, cancel the
   context (a no-op if the worker finished), then drain the channel
   so the process never exits mid-operation. The worker recovers a
-  panic, which the waiter re-raises with the worker's stack
-  (byob-lifecycle.3), and always marks the UI done, so a dead worker
-  can't hang the screen.
+  panic, which the waiter re-raises after printing the worker's
+  stack (byob-lifecycle.3), and always marks the UI done, so a dead
+  worker can't hang the screen.
 - **Gate the TUI on stdin and stderr both being TTYs**, not stdout,
   with a `--no-tui` escape hatch. Render to ErrOut: the TUI is
   chatter (byob-iostreams.3).
@@ -70,7 +75,7 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
     ctx, cancel := context.WithCancel(ctx)
     defer cancel()
 
-    var catch Catcher                // byob-lifecycle.3: keeps the worker's stack
+    var catch Catcher                // byob-lifecycle.3
     resultCh := make(chan result, 1) // buffered: worker never blocks on it
     go func() {
         defer ui.Done() // LIFO: fires last, so a panic still unblocks the UI
@@ -86,7 +91,7 @@ func orchestrate(ctx context.Context, ui liveUI, work workFn, realErr io.Writer)
     }
     cancel()          // quit → cancel: unwind a still-running worker
     res := <-resultCh // → wait: never exit mid-operation
-    catch.Repanic()   // a worker panic, re-raised here with its stack
+    catch.Repanic()   // prints a worker panic's stack, then re-raises it
 
     if uiErr != nil || res.err != nil {
         for _, line := range ui.Tail() { // inline frame cleared on quit;

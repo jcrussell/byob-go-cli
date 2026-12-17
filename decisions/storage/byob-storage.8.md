@@ -29,25 +29,27 @@ file.
   tear a line.
 - **Keyed records fold by newest `written_at`, never file
   position.** A forced refresh appends a second row for a key, and a
-  log merged with `merge=union` reorders lines by merge direction.
-  Compare parsed times or a fixed-width UTC layout: `RFC3339Nano`
-  trims trailing zeros, so its strings don't sort chronologically.
+  log merged by git's `merge=union` driver reorders lines by merge
+  direction. Compare parsed times or a fixed-width UTC layout:
+  `RFC3339Nano` trims trailing zeros, so its strings don't sort
+  chronologically.
 - **Data before index.** Append a result before recording it in a
   ledger or index. A crash between leaves an unindexed result that
   `verify` can report (byob-command-shape.8), not an index entry
   pointing at nothing.
-- **Run IDs are flat UTC timestamps**, so `ReadDir` plus a sort is
-  the index and "latest" is the last entry. Create with `os.Mkdir`,
-  not `MkdirAll`, which silently merges two same-second runs. On
-  `ErrExist`, retry with a fixed-width suffix (`-01`), which keeps
-  the order chronological.
-- **Tolerate only a torn final line.** A file not ending in `\n`
-  is everything before the fragment; corruption on an earlier line
-  is a hard error. The writer repairs the tear on open by truncating
+- **Run IDs are flat UTC timestamps**, so `ReadDir`, which sorts by
+  name, is the index and "latest" is the last entry. Create with
+  `os.Mkdir`, not `MkdirAll`, which silently merges two same-second
+  runs. On `ErrExist`, retry with a fixed-width suffix (`-01`),
+  which keeps the order chronological.
+- **Tolerate only a torn final line.** Readers of a file not ending
+  in `\n` drop the final fragment; corruption on an earlier line is
+  a hard error. The writer repairs the tear on open by truncating
   after the last `\n`, or the next append glues onto the fragment
   and every later read fails.
-- **Raise `bufio.Scanner`'s 64KB cap** in one shared constructor;
-  free-text records otherwise fail with `bufio.ErrTooLong`.
+- **Raise `bufio.Scanner`'s 64KB cap** in the one shared constructor
+  that also drops the fragment; free-text records otherwise fail
+  with `bufio.ErrTooLong`.
 
 Tradeoffs: no queries, readers scan; graduate to the sqlite Store
 (byob-storage.1) for cross-run aggregation, upserts or filtering.
@@ -64,13 +66,17 @@ type JSONL struct {
 }
 
 func OpenJSONL(path string) (*JSONL, error) {
-    if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil { return nil, err }
-    f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
+    // State modes: byob-runtime-directories.1.
+    if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return nil, err }
+    // Repair through its own handle: Windows refuses Truncate on an
+    // O_APPEND one.
+    r, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
     if err != nil { return nil, err }
-    if err := dropTornTail(f); err != nil {
-        _ = f.Close()
-        return nil, err
-    }
+    err = dropTornTail(r)
+    if cerr := r.Close(); err == nil { err = cerr }
+    if err != nil { return nil, err }
+    f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+    if err != nil { return nil, err }
     return &JSONL{f: f}, nil
 }
 
@@ -104,12 +110,22 @@ func (j *JSONL) Write(v any) error {
     return err
 }
 
-// internal/log/scanner.go — shared read-side setup with a raised cap.
+// internal/log/scanner.go — shared read-side setup: a raised cap,
+// and a final line with no '\n' (a torn write) is dropped.
 const lineMax = 4 * 1024 * 1024
 
 func NewLineScanner(r io.Reader) *bufio.Scanner {
     sc := bufio.NewScanner(r)
     sc.Buffer(make([]byte, 64*1024), lineMax)
+    sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+        if i := bytes.IndexByte(data, '\n'); i >= 0 {
+            return i + 1, data[:i], nil
+        }
+        if atEOF {
+            return len(data), nil, nil // the torn tail
+        }
+        return 0, nil, nil
+    })
     return sc
 }
 
@@ -139,25 +155,31 @@ const idLayout = "20060102T150405Z"
 // means a same-second run, never "reuse it".
 func Create(root string, now time.Time) (string, error) {
     runs := filepath.Join(root, "runs")
-    if err := os.MkdirAll(runs, 0o750); err != nil { return "", err }
+    if err := os.MkdirAll(runs, 0o700); err != nil { return "", err }
     base := now.UTC().Format(idLayout)
     for n := range 100 {
         id := base
         if n > 0 { id = fmt.Sprintf("%s-%02d", base, n) }
-        err := os.Mkdir(filepath.Join(runs, id), 0o750)
+        err := os.Mkdir(filepath.Join(runs, id), 0o700)
         if err == nil { return id, nil }
         if !errors.Is(err, fs.ErrExist) { return "", err }
     }
     return "", fmt.Errorf("runs: too many runs in %s", base)
 }
 
-var ErrSchemaTooNew = errors.New("runs: schema newer than this binary supports")
-
+// List needs no sort: os.ReadDir returns entries sorted by name,
+// which is chronological. readManifest refuses a newer schema with
+// state.ErrTooNew (byob-runtime-directories.4).
 func List(root string) ([]Meta, error) {
-    ents, err := os.ReadDir(filepath.Join(root, "runs"))
-    if err != nil { ... }
-    // run IDs sort lexicographically == chronologically
-    slices.SortFunc(metas, func(a, b Meta) int { return cmp.Compare(a.ID, b.ID) })
+    runs := filepath.Join(root, "runs")
+    ents, err := os.ReadDir(runs)
+    if err != nil { return nil, err }
+    metas := make([]Meta, 0, len(ents))
+    for _, e := range ents {
+        m, err := readManifest(filepath.Join(runs, e.Name(), "manifest.json"))
+        if err != nil { return nil, err }
+        metas = append(metas, m)
+    }
     return metas, nil
 }
 ```

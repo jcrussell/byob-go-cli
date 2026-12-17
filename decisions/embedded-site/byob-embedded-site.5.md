@@ -15,8 +15,7 @@ labels:
 Problem: an exported site carries reader prose (About page,
 captions, caveats, meta descriptions), and the same facts need a full
 reference for anyone checking the work. One file trying to be both
-fails both, and caveat copies spread. Downstream, one caveat was
-stated in up to eighteen places.
+fails both, and copies of each caveat spread across pages.
 
 Idea: two kinds of prose, two homes.
 
@@ -28,15 +27,14 @@ Idea: two kinds of prose, two homes.
   declaration.
 - **The About page is short and for readers**: what the site shows,
   where the data comes from, what it can't tell you, at a length a
-  resident will finish. It links to the methodology.
+  reader will finish. It links to the methodology.
 - **The methodology is a reference doc in `docs/`**, not embedded,
   written for someone checking the work, and the one owner of how
   each figure is computed (byob-user-docs.6). A compute change that
   falsifies it fixes it in the same commit.
 - **Claims about the data come from the data.** Whether a source is
   audited, preliminary or estimated is a field on the source that the
-  prose reads, never an adjective typed into a caption. A caveats
-  page fixes repetition; only this fixes the adjective.
+  prose reads, never an adjective typed into a caption.
 
 Tradeoffs: Go strings are harder to edit than Markdown. Long reader
 text can be an embedded Markdown template, as long as Go fills its

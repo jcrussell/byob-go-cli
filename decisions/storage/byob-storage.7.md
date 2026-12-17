@@ -27,7 +27,8 @@ Idea: two tiers over one `*sql.DB`.
 
 - **`RootStore` owns the entity table only:** `EnsureEntity` (an
   idempotent upsert returning the id, so commands never
-  get-or-create), `ListEntities`, `ForEntity(id) Store`, `Close`.
+  get-or-create), `LookupEntity`, `ListEntities`,
+  `ForEntity(id) Store`, `Close`.
 - **The scoped `Store` is the domain interface.** Its struct carries
   `entityID`, set once by `ForEntity` and bound in every query.
   Method signatures never mention it. `ForEntity` is a struct
@@ -42,10 +43,8 @@ Idea: two tiers over one `*sql.DB`.
 - **A reader never upserts.** Reports and every `--dry-run` use
   `ReadEntityDB`. Through `EntityDB`, each one takes a write
   transaction, stores any configured entity it has not seen, and can
-  hit `SQLITE_BUSY` against a running writer. Downstream, `status`,
-  three `list` commands, `forecast` and an import's `--dry-run` all
-  wrote to the database. A reader's test sets `EntityDB` to a
-  closure that errors, so opening it fails the test.
+  hit `SQLITE_BUSY` against a running writer. A reader's test sets
+  `EntityDB` to a closure that errors, so opening it fails the test.
 - **Further pins are `WithX(...) Store` methods** returning a copy
   with one more field set. Pinning a reader to one compute run keeps
   combined outputs from one run, never "whichever run last stored
@@ -61,7 +60,9 @@ When not to use: single-tenant CLIs, which most are.
 ## Design
 
 ```go
-// internal/store/store.go
+// internal/store/sqlite/root.go: the SQL and withTx are the
+// backend's (byob-storage.1). It implements the store.RootStore
+// interface declared beside store.Store (byob-storage.2).
 type RootStore struct{ db *sql.DB }
 
 // If entities are defined by a config file, widen the unique key to
@@ -96,14 +97,14 @@ func (r *RootStore) LookupEntity(ctx context.Context, slug string) (int64, error
 }
 
 // ForEntity returns an entity-scoped Store sharing the pool.
-func (r *RootStore) ForEntity(id int64) Store {
+func (r *RootStore) ForEntity(id int64) store.Store {
     return &scopedStore{db: r.db, entityID: id}
 }
 
 type scopedStore struct {
-    db         *sql.DB
-    entityID   int64
-    snapshotID int64 // 0 = unpinned; set by WithSnapshot
+    db       *sql.DB
+    entityID int64
+    runID    int64 // 0 = unpinned; set by WithRun
 }
 
 func (s *scopedStore) ListItems(ctx context.Context) ([]Item, error) {
@@ -113,18 +114,18 @@ func (s *scopedStore) ListItems(ctx context.Context) ([]Item, error) {
 }
 
 // Further pins compose the same way — copy the handle, set a field:
-func (s *scopedStore) WithSnapshot(id int64) Store {
+func (s *scopedStore) WithRun(id int64) store.Store {
     s2 := *s
-    s2.snapshotID = id
+    s2.runID = id
     return &s2
 }
 ```
 
 ```go
 // Factory wiring — commands depend on the tier they need:
-// Both take the caller's ctx and memoize via onceCtx
+// All three take the caller's ctx and memoize via onceCtx
 // (byob-factory-di.1), so Ctrl-C interrupts a lock wait.
-f.RootDB = onceCtx(func(ctx context.Context) (*store.RootStore, error) { ... })
+f.RootDB = onceCtx(func(ctx context.Context) (store.RootStore, error) { ... })
 // Memoized like RootDB: the current entity is fixed for the
 // invocation, so the EnsureEntity upsert runs once, not per call.
 f.EntityDB = onceCtx(func(ctx context.Context) (store.Store, error) {

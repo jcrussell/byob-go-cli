@@ -20,12 +20,15 @@ Idea: every value goes through `database/sql` placeholders (`?` for
 sqlite and mysql, `$1` for postgres). The driver sends values at
 protocol level, never as SQL text.
 
-- **Any `fmt.Sprintf` near a SQL string is a bug.** Queries are
+- **Any `fmt.Sprintf` of a value into SQL is a bug.** Queries are
   hand-written (byob-storage.1), so review sees it; a linter
   (`semgrep`) can enforce it.
 - **Identifiers can't be placeholders.** When a table or column name
   must be dynamic, check it against an allowlist (a fixed set, or
-  `^[a-zA-Z_][a-zA-Z0-9_]*$`) and reject anything else.
+  `^[a-zA-Z_][a-zA-Z0-9_]*$`) and reject anything else. A flag that
+  picks one (`--sort`) is an enum flag validated at the boundary
+  from the same set (byob-input-validation.7); the query helper
+  re-checks and returns a plain error.
 
 Tradeoffs: only the identifier allowlist, and few queries need it.
 
@@ -57,7 +60,7 @@ var sortableColumns = map[string]bool{
 
 func listItemsSorted(ctx context.Context, db *sql.DB, sortBy string) (*sql.Rows, error) {
     if !sortableColumns[sortBy] {
-        return nil, cmdutil.FlagErrorf("--sort must be one of name|created_at|id")
+        return nil, fmt.Errorf("unknown sort column %q", sortBy)
     }
     // safe: sortBy passed the allowlist
     q := fmt.Sprintf(`SELECT id, name FROM items ORDER BY %s`, sortBy)

@@ -47,9 +47,8 @@ the Factory hands the config out.
   metric that can be missing gets a type that can say so: a pointer
   (`Fund *int`, JSON `null`), or, when the source can also *print* a
   blank (a different claim from omitting the row), an explicit state
-  type decided in one predicate that every consumer asks. Downstream,
-  one `int` fund ID meant both "no fund axis" and "names no fund", so
-  a $13.2M total and a dashed row landed on one key.
+  type decided in one predicate that every consumer asks. One `int`
+  spelling absent, blank and zero merges distinct rows onto one key.
 - **Hand-rolled `Validate()` methods, not struct tags**
   (`go-playground/validator`). The logic stays in Go beside the
   struct, shows in godoc, and composes through substruct calls.
@@ -60,9 +59,6 @@ the Factory hands the config out.
   check sees; the error names the artifact and the schema.
 
 Tradeoffs: a few lines per config struct.
-
-When not to use: config structs with one scalar field; it earns its
-keep at three or more.
 
 ## Design
 

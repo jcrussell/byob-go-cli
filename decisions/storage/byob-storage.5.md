@@ -7,13 +7,19 @@ status: open
 parent: byob-storage
 labels:
   - storage
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The sqlite driver stores a bound time.Time as local-time time.String() text, which does not compare with CURRENT_TIMESTAMP columns - open with _time_format=sqlite and bind UTC
+    check: grep the sqlite DSN for _time_format; without it, a time.Time bound as a query argument is stored in a format that SQL comparisons against CURRENT_TIMESTAMP or other columns get wrong
 ---
 
 ## Description
 
-Problem: setting every timestamp in Go exposes audit ordering to
-client clock skew and NTP jumps; setting every timestamp in DDL
-makes retention and TTL logic untestable.
+Problem: setting every timestamp in Go exposes audit ordering on
+postgres to client clock skew, and lets an insert path forget one;
+setting every timestamp in DDL makes retention and TTL logic
+untestable.
 
 Idea: split by column role.
 
@@ -70,7 +76,10 @@ func (f *Fake) Now() time.Time { return f.T }
 // in the Store: business-logic timestamp (expires_at) is set in Go;
 // audit timestamps (created_at, updated_at) are left to the DB default.
 func (s *Store) CreateItem(ctx context.Context, name string, ttl time.Duration) error {
-    expires := s.clock.Now().Add(ttl)
+    // UTC, and _time_format=sqlite in the DSN (byob-storage.1): the
+    // driver's default writes time.String() in local time, which
+    // does not compare with CURRENT_TIMESTAMP columns in SQL.
+    expires := s.clock.Now().Add(ttl).UTC()
     return withTx(ctx, s.db, func(tx *sql.Tx) error { // byob-storage.4
         _, err := tx.ExecContext(ctx,
             `INSERT INTO items (name, expires_at) VALUES (?, ?)`, name, expires)

@@ -15,10 +15,9 @@ revisions:
 
 ## Description
 
-Problem: a comment is a claim that nothing compiles or tests.
-Downstream, about a third of the false text review passes found
-restated a rule since changed in *another* file, so its author never
-saw the edit that falsified it.
+Problem: a comment is a claim that nothing compiles or tests. One
+that restates a rule from another file goes false when that file
+changes, and the editor never sees it.
 
 Idea: the lint floor (byob-release.7) covers how a doc comment
 starts. These rules cover what any comment says.

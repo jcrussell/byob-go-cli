@@ -8,6 +8,11 @@ parent: byob-prompter
 labels:
   - iostreams
   - prompter
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: A missing --yes off-TTY is a usage error (exit 2), not exit 1
+    check: grep for errors.Is(err, prompt.ErrNotTTY); the branch must return cmdutil.FlagErrorf, not fmt.Errorf or errors.New
 ---
 
 ## Description
@@ -18,8 +23,8 @@ silently skips a destructive action without failing.
 
 Idea: every Prompter method checks `IO.IsStdinTTY()`
 (byob-iostreams.1) first and returns the sentinel `ErrNotTTY` when
-it's false. The caller handles it, usually by failing with a message
-that points at `--yes` (byob-prompter.5).
+it's false. The caller returns a `cmdutil.FlagErrorf` that points
+at `--yes`, exit 2 (byob-prompter.5's `deleteRun`).
 
 Tradeoffs: every caller must handle the non-TTY case. No env-var
 escape hatch is needed: `--yes` already skips prompts.
@@ -34,17 +39,6 @@ func (p *live) Confirm(ctx context.Context, msg string, def bool) (bool, error) 
         return false, ErrNotTTY
     }
     // ...prompt (see byob-prompter.2 for the RunWithContext pattern)
-}
-
-// Caller:
-yes, err := f.Prompter.Confirm(ctx, "Delete all?", false)
-switch {
-case errors.Is(err, prompt.ErrNotTTY):
-    return cmdutil.FlagErrorf("not a TTY; pass --yes to confirm non-interactively")
-case err != nil:
-    return err
-case !yes:
-    return ErrCancel // see byob-errors.1
 }
 ```
 

@@ -34,7 +34,8 @@ commands never see a code.
   `ErrSilent` (already printed), `ErrCancel` (declined prompt),
   `ErrNoResults` (empty, not failure; exit 3).
 - **`cmdutil.FlagErrorf` for bad flag values** (`--port` out of
-  range, unknown `--format`). A plain `fmt.Errorf` lands as exit 1.
+  range, `--since` after `--until`). A plain `fmt.Errorf` lands as
+  exit 1.
   Flag relationships use cobra's declarative helpers, which bypass
   `SetFlagErrorFunc` and need classifying in the runner to reach
   exit 2 (byob-command-shape.6).
@@ -64,9 +65,9 @@ commands never see a code.
   print the error unless it is only context errors (`onlyCancel`),
   and never add a quiet `context.Canceled → 1` arm.
 - **A raw-mode prompt reads Ctrl-C as a keystroke**, so the root ctx
-  never cancels (huh returns `ErrUserAborted`). Map it to
-  `&ExitCodeError{Code: 130}`, never `ErrCancel`; only an explicit
-  "no" declines.
+  never cancels (huh returns `ErrUserAborted`). The prompter returns
+  `prompt.ErrInterrupted` (byob-prompter.2) and the runner maps it to
+  130, never `ErrCancel`; only an explicit "no" declines.
 - **An interrupted run never exits 0**, so `mytool export && deploy`
   can't ship a half-written site. Conversely, a command that returned
   nil exits 0 however late the signal came: check `err != nil`
@@ -111,7 +112,10 @@ const (
 
 // Run uses Policy A. ctx is the root ctx from signal.NotifyContext.
 // Policy B drops the ctx.Err() block and returns 0 for ErrCancel.
+// It prints to the stream NewCmdRoot gave the root (SetErr), so a
+// test reads it from iostreams.Test()'s buffer.
 func Run(ctx context.Context, root *cobra.Command, args []string) int {
+    errOut := root.ErrOrStderr()
     root.SetArgs(args)
     err := classifyUsageError(root.ExecuteContext(ctx)) // byob-errors.4
     if err == nil {
@@ -122,39 +126,41 @@ func Run(ctx context.Context, root *cobra.Command, args []string) int {
         // cancellation decide the code.
         _, coded := errors.AsType[*ExitCodeError](err)
         if !onlyCancel(err) && !errors.Is(err, ErrSilent) && !coded {
-            fmt.Fprintln(os.Stderr, "error:", err)
-            printHint(err)
+            fmt.Fprintln(errOut, "error:", err)
+            printHint(errOut, err)
         }
-        fmt.Fprintln(os.Stderr, "cancelled")
+        fmt.Fprintln(errOut, "cancelled")
         return exitCancel
     }
     switch {
     case errors.Is(err, ErrCancel):
         return exitCancel // Policy B: return 0 (the hybrid never returns ErrCancel)
+    case errors.Is(err, prompt.ErrInterrupted):
+        return exitCancel // Ctrl-C at a raw-mode prompt, under every policy
     case errors.Is(err, ErrSilent):
         return 1
     case errors.Is(err, ErrNoResults):
         return exitNoResults // the command already said what it found
     }
     if _, ok := errors.AsType[*FlagError](err); ok {
-        fmt.Fprintln(os.Stderr, err)
-        printHint(err)
+        fmt.Fprintln(errOut, err)
+        printHint(errOut, err)
         return 2
     }
     if exit, ok := errors.AsType[*ExitCodeError](err); ok {
         return exit.Code // child/outcome already reported; print nothing
     }
     // A child ctx's context.Canceled lands here: an ordinary failure.
-    fmt.Fprintln(os.Stderr, "error:", err)
-    printHint(err)
+    fmt.Fprintln(errOut, "error:", err)
+    printHint(errOut, err)
     return 1
 }
 
 // printHint follows a printed error with its hint (byob-errors.2).
 // Silenced errors never reach it, so no bare "hint:" line appears.
-func printHint(err error) {
+func printHint(w io.Writer, err error) {
     if h, ok := errors.AsType[*hint.ErrHint](err); ok && h.Hint != "" {
-        fmt.Fprintln(os.Stderr, "hint:", h.Hint)
+        fmt.Fprintln(w, "hint:", h.Hint)
     }
 }
 

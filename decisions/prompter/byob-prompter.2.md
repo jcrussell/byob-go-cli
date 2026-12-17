@@ -12,7 +12,7 @@ labels:
 revisions:
   - version: v0.4.0
     kind: correction
-    summary: Replace the leaking goroutine-plus-select around huh Run with Form.RunWithContext, and map huh.ErrUserAborted (Ctrl-C) to exit 130
+    summary: Replace the leaking goroutine-plus-select around huh Run with Form.RunWithContext, and return prompt.ErrInterrupted for huh.ErrUserAborted (Ctrl-C) so the runner exits 130
     check: grep the live prompter for go func() wrapping huh .Run() with a select on ctx.Done(); replace with huh.NewForm(huh.NewGroup(field)).RunWithContext(ctx) and grep for ErrUserAborted handling
   - version: v0.4.0
     kind: extension
@@ -38,11 +38,16 @@ UX and is actively maintained; the narrow interface
   variant; wrap the field as `huh.NewForm(huh.NewGroup(field))`.
 - **Check `ctx.Err()` first.** huh reports parent-context
   cancellation as `huh.ErrTimeout`.
-- **Map `huh.ErrUserAborted` (Ctrl-C) to exit 130**
-  (`&cmdutil.ExitCodeError{Code: 130}`). In raw mode Ctrl-C is a
-  keystroke, so the root ctx never cancels. Not `ErrCancel`, which
-  exits 0 under byob-errors.1's Policy B: only an explicit "no"
-  declines. Esc does not abort.
+- **Return `prompt.ErrInterrupted` for `huh.ErrUserAborted`
+  (Ctrl-C)**; `cmdutil.Run` maps it to exit 130 (byob-errors.1). The
+  sentinel is declared in `prompt` (byob-prompter.1), which must not
+  import `pkg/cmdutil`. In raw mode Ctrl-C is a keystroke, so the
+  root ctx never cancels. Not `cmdutil.ErrCancel`, which exits 0
+  under byob-errors.1's Policy B: only an explicit "no" declines.
+  Esc does not abort.
+- **Give every form `.WithInput(p.io.In).WithOutput(p.io.ErrOut)`.**
+  huh otherwise reads `os.Stdin`, and under `TERM=dumb` prompts on
+  stdout (byob-iostreams.3).
 - **Keep `github.com/charmbracelet/...` out of `go.mod`.** Go treats
   the v1 module as a separate module, so a stray v1 import doesn't
   conflict; it silently compiles a second rendering stack.
@@ -51,11 +56,10 @@ Tradeoffs: huh pulls in bubbletea and lipgloss, a real ask against
 byob-release.10's dependency rule; flag it in `go.mod` review.
 Charm has shipped breaking changes more than once, so pin huh
 deliberately and expect the live impl to need rework on bumps. Under
-`TERM=dumb` huh's accessible mode never wires ctx in;
-byob-prompter.3's TTY gate makes that path near-unreachable. If the
+`TERM=dumb` huh runs a line-mode prompt that ignores ctx. If the
 risks bite, fall back to a stdlib impl (`bufio.Scanner` plus
-`golang.org/x/term`, losing only the arrow-key Select) or survey/v2;
-both satisfy the same interface.
+`golang.org/x/term`, losing only the arrow-key Select), which
+satisfies the same interface.
 
 ## Design
 
@@ -71,7 +75,7 @@ func NewLive(io *iostreams.IOStreams) Prompter { return &live{io: io} }
 
 // mapRunErr translates huh's sentinels into the CLI's error model: parent
 // cancellation is ctx.Err() (huh reports it as ErrTimeout, so ask the
-// context first), and Ctrl-C is an interrupt, never a decline
+// context first), and Ctrl-C is ErrInterrupted, never a decline
 // (byob-errors.1). A declined Confirm returns false, not an error.
 func mapRunErr(ctx context.Context, err error) error {
     switch {
@@ -80,7 +84,7 @@ func mapRunErr(ctx context.Context, err error) error {
     case ctx.Err() != nil:
         return ctx.Err()
     case errors.Is(err, huh.ErrUserAborted):
-        return &cmdutil.ExitCodeError{Code: 130} // 128+SIGINT
+        return ErrInterrupted // cmdutil.Run exits 130
     default:
         return err
     }
@@ -95,7 +99,8 @@ func (p *live) Confirm(ctx context.Context, msg string, def bool) (bool, error) 
             Affirmative("Yes").
             Negative("No").
             Value(&v),
-    )).WithShowHelp(false).WithTheme(huh.ThemeFunc(huh.ThemeBase))
+    )).WithShowHelp(false).WithTheme(huh.ThemeFunc(huh.ThemeBase)).
+        WithInput(p.io.In).WithOutput(p.io.ErrOut)
     if err := mapRunErr(ctx, form.RunWithContext(ctx)); err != nil {
         return false, err
     }
@@ -109,7 +114,7 @@ func (p *live) Select(ctx context.Context, msg string, options []string) (int, e
     var v int
     form := huh.NewForm(huh.NewGroup(
         huh.NewSelect[int]().Title(msg).Options(opts...).Value(&v),
-    )).WithShowHelp(false)
+    )).WithShowHelp(false).WithInput(p.io.In).WithOutput(p.io.ErrOut)
     if err := mapRunErr(ctx, form.RunWithContext(ctx)); err != nil {
         return 0, err
     }

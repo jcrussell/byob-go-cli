@@ -22,8 +22,10 @@ every request, computed once at client construction from
 `debug.ReadBuildInfo()`. No other VCS lookup belongs here.
 
 ```
-<tool>/<version> (<goos>; <goarch>) [commit=<short>]
+<tool>/<version> (<goos>; <goarch>)
 ```
+
+optionally followed by ` commit=<short>`.
 
 Tradeoffs: it couples the HTTP client to the build package. Passing
 the UA into the Factory constructor instead is more flexible, but
@@ -34,12 +36,8 @@ every caller duplicates the formatting.
 ```go
 import (
     "runtime"
-    "myproject/internal/mytoolcmd/build"
+    "mytool/internal/mytoolcmd/build"
 )
-
-// Sentinel values for unknown build metadata. Exported by the build
-// package so every consumer tests against the same string.
-// build.VersionDev = "dev"; build.CommitNone = "none".
 
 func userAgent() string {
     info := build.Info()

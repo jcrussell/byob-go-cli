@@ -43,7 +43,7 @@ findings are ignored.
 
 ```yaml
 # .github/workflows/checks.yml, test job (byob-release.11)
-- run: make ci   # test + lint (byob-release.3)
+- run: make ci   # lint, vet, test, scan (byob-release.3)
 ```
 
 Brown-field sequencing:

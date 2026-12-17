@@ -15,7 +15,7 @@ Problem: `uses: actions/checkout@v4` runs whatever commit the tag
 points at now, and a tag move is invisible in review. A compromised
 action (tj-actions/changed-files, CVE-2025-30066) exfiltrates
 secrets from every workflow that pins it by tag. Workflows also
-inherit the repo's default permissions, usually write-everything.
+inherit the repo's default permissions, which can be write-everything.
 
 Idea:
 
@@ -52,8 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with: { go-version-file: go.mod }
-      # ...install golangci-lint at its pin (byob-release.7)
-      - run: make ci
+      - run: make ci   # tools run from tools/go.mod, nothing to install
 ```
 
 Publishing lives in `release.yml` (byob-release.5), whose publish

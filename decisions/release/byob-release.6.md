@@ -11,6 +11,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: For byte-identical rebuilds pin Date to the commit timestamp via git show --date=format-local rather than the wall clock or GNU date -d
+  - version: v0.5.0
+    kind: extension
+    summary: For byte-identical goreleaser builds stamp Date from CommitDate and set mod_timestamp to CommitTimestamp
 ---
 
 ## Description
@@ -22,7 +25,7 @@ a dev build.
 Idea: split the flag sets, with `CGO_ENABLED=0` on both
 (byob-release.8).
 
-- **Dev builds** (`make build`, `make install`, `go run`):
+- **Dev builds** (`make`, `make install`):
   `-trimpath` only, full symbols.
 - **Release builds** (goreleaser): `-trimpath -ldflags "-s -w"`.
 - **`-trimpath` always.** It only removes local paths, with no
@@ -38,22 +41,16 @@ Idea: split the flag sets, with `CGO_ENABLED=0` on both
   make build DATE="$iso"
   ```
 
+  In goreleaser, stamp `{{ .CommitDate }}` and set `mod_timestamp`.
+
 Tradeoffs: the default flags aren't byte-reproducible, since the
 wall-clock `Date` defeats it. Pin the date only when a distributor or
 audit needs identical rebuilds.
 
 ## Design
 
-```makefile
-# Makefile — dev build keeps symbols. Not named GOFLAGS (that's a
-# reserved Go env var).
-GO_BUILD_FLAGS := -trimpath
-LDFLAGS := -X $(PKG).Version=$(VERSION) \
-           -X $(PKG).Commit=$(COMMIT) \
-           -X $(PKG).Date=$(DATE)
-build:
-	CGO_ENABLED=0 go build $(GO_BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o bin/$(BIN) ./cmd/$(BIN)
-```
+The dev build is byob-release.3's Makefile: `GO_BUILD_FLAGS :=
+-trimpath`, and no `-s -w` in `LDFLAGS`.
 
 ```yaml
 # .goreleaser.yml — release strips symbols:
@@ -63,6 +60,9 @@ builds:
     ldflags:
       - -s -w
       - -X github.com/acme/mytool/internal/mytoolcmd/build.Version={{.Version}}
-      # ...etc
+      # ...Commit as in byob-release.4
+      # Only for byte-identical rebuilds; the default is {{.Date}}.
+      - -X github.com/acme/mytool/internal/mytoolcmd/build.Date={{.CommitDate}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
 ```
 

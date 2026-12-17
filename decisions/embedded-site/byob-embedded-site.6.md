@@ -14,12 +14,10 @@ labels:
 
 Problem: a site exported as static files and also served live by
 the CLI reaches the reader by two paths, and each grows its own
-shortcuts. Downstream, in one release cycle: the static rollup left
-out the "no data" field its per-item files carry, so every item
-missing a layer ranked at zero; `serve`, with no rollup, fired 1,628
-fetches at once and the browser refused them; and `serve` typed every
-asset as JavaScript, so under `nosniff` the browser dropped the
-stylesheet.
+shortcuts. The static export adds a rollup, one file summarising
+every per-item file so a comparison page makes one fetch; when it
+drops the per-item "no data" field, an item that was never measured
+ranks as zero on one path only.
 
 Idea: one page, two deliveries, held together by tests.
 
@@ -34,11 +32,11 @@ Idea: one page, two deliveries, held together by tests.
   same rows, the same order and the same unranked items. It also
   asserts which path ran (no per-item fetch when the rollup is
   read), or it compares one path with itself.
-- **The page falls back, quietly and bounded.** A missing rollup, or
-  one of another format version, falls back to the per-item files
-  with no error banner. That fan-out runs a few fetches at a time
-  through one `mapLimit` helper, never one `Promise.all` over every
-  item.
+- **The page falls back, quietly and bounded.** A missing rollup
+  falls back to the per-item files with no error banner. That
+  fan-out runs a few fetches at a time through one `mapLimit`
+  helper, never one `Promise.all` over every item: a browser
+  refuses thousands of fetches fired at once.
 - **`serve` types each asset by its extension.** Send
   `X-Content-Type-Options: nosniff` on every response, and derive
   Content-Type from the file's extension in one function. Under
@@ -63,8 +61,8 @@ rollup and few enough items that the page fetches them all.
 type compareMeta struct {
     Stats []compareStat `json:"stats"`
     // Missing and Partial are MetaJSON's. The page leaves an item out
-    // of a ranking by them; without them a rollup ranks a layer that
-    // was never fetched as a measured zero.
+    // of a ranking by them; without them a rollup ranks an item
+    // that was never measured as a measured zero.
     Missing []string            `json:"missing,omitempty"`
     Partial map[string][]string `json:"partial,omitempty"`
 }
@@ -87,7 +85,7 @@ func TestCompareMeta_KeepsMissingAndPartial(t *testing.T) {
 
 ```js
 // One page, rendered from the rollup and from the per-item files.
-test("an item missing a layer is unranked from the rollup too", async () => {
+test("an item with no data is unranked from the rollup too", async () => {
   const fromRollup = await render({ ...files, "compare.json": rollup }, "compare");
   const fromFiles = await render(files, "compare"); // no rollup: falls back
   assert.equal(perItemFiles(fromRollup.fetches()).length, 0, "the rollup was not read");
@@ -123,7 +121,7 @@ func assetContentType(name string) string {
         return "text/plain; charset=utf-8"
     case ".js":
         return "application/javascript"
-    default: // an unlisted kind fails loudly under nosniff
+    default: // nosniff drops an unlisted script or stylesheet
         return "application/octet-stream"
     }
 }

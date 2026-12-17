@@ -75,7 +75,7 @@ Rules that keep it honest:
 - **The exit code is a fixed constant, never a count**: 256
   failures would exit 0.
 - **Don't also print each failure.** The runner prints what is
-  returned; a `Warnf` on top prints it twice.
+  returned; a warning line on top prints it twice.
 
 Tradeoffs: a joined error prints several lines, and scripts grepping
 the first see one item. Concurrent fan-out with `errgroup`
@@ -87,7 +87,8 @@ into a per-index slice and aggregate the same way.
 
 ```go
 // ForEach runs fn over items and aggregates per the three outcomes.
-func ForEach[T any](ctx context.Context, items []T,
+// errOut takes a panicking item's stack (Guard, below).
+func ForEach[T any](ctx context.Context, errOut io.Writer, items []T,
     name func(T) string, fn func(context.Context, T) error) error {
     var errs []error
     sawOK, sawEmpty := false, false
@@ -95,7 +96,7 @@ func ForEach[T any](ctx context.Context, items []T,
         if err := ctx.Err(); err != nil {
             return errors.Join(append(errs, err)...)
         }
-        err := fn(ctx, it)
+        err := Guard(errOut, func() error { return fn(ctx, it) })
         if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
             // Cut off by the parent: err already carries ctx.Err()
             // (and a nested ForEach's failures). Report it once.
@@ -135,18 +136,18 @@ func Guard(errOut io.Writer, fn func() error) (err error) {
     defer func() {
         if r := recover(); r != nil {
             stack := debug.Stack()
-            // A panic carried from a worker has the worker's stack.
+            // A panic carried from a worker says what to print
+            // instead: nothing, Repanic already printed the
+            // worker's stack (byob-lifecycle.3).
             if s, ok := r.(interface{ PanicStack() []byte }); ok {
                 stack = s.PanicStack()
             }
-            fmt.Fprintf(errOut, "panic: %v\n%s\n", r, stack)
+            fmt.Fprintf(errOut, "panic: %v\n%s", r, stack)
             err = fmt.Errorf("panic: %v", r)
         }
     }()
     return fn()
 }
-
-// in ForEach: err := Guard(errOut, func() error { return fn(ctx, it) })
 
 var ErrTooManyFailed = errors.New("too many items failed")
 
@@ -160,8 +161,8 @@ if err != nil && ctx.Err() == nil { // an item cut off by the stop is not a fail
     }
 }
 // after the wait:
-if err := context.Cause(ctx); err != nil && !errors.Is(err, context.Canceled) {
-    return stats, err // the budget's reason, not a bare "context canceled"
+if cause := context.Cause(ctx); errors.Is(cause, ErrTooManyFailed) {
+    return stats, cause // the budget's reason, not a bare "context canceled"
 }
 return stats, ctx.Err()
 ```

@@ -24,6 +24,9 @@ green run says nothing about the postgres backend.
 
 Idea: one shared `Store` suite in `internal/store/storetest/`,
 run by each backend's test file through a `newStore(t)` factory.
+Those files are external test packages (`package sqlite_test`): an
+in-package test would import `storetest`, which imports `store`,
+which imports the backend, a cycle.
 
 - **sqlite always runs**, in memory, with no setup.
 - **postgres runs behind the `docker` build tag**
@@ -72,6 +75,8 @@ func RunSuite(t *testing.T, newStore StoreFactory) {
 
 ```go
 // internal/store/sqlite/store_test.go
+package sqlite_test
+
 func TestStore(t *testing.T) {
     storetest.RunSuite(t, func(t *testing.T) store.Store {
         s, err := sqlite.Open(t.Context(), ":memory:")
@@ -87,16 +92,29 @@ func TestStore(t *testing.T) {
 
 // internal/store/postgres/store_docker_test.go. TestMain starts the
 // container and sets dsn (byob-testing.10 has it).
+package postgres_test
+
 func TestDocker_Store(t *testing.T) {
     storetest.RunSuite(t, func(t *testing.T) store.Store {
         s, err := postgres.Open(t.Context(), dsn)
         if err != nil { t.Fatal(err) }
         t.Cleanup(func() {
-            // the container is shared by the package: truncate per test
-            _ = s.Close()
+            _ = s.Close() // test teardown
+            truncate(t)   // the package shares one container
         })
         return s
     })
+}
+
+func truncate(t *testing.T) {
+    db, err := sql.Open("pgx", dsn)
+    if err != nil { t.Fatal(err) }
+    defer db.Close()
+    // t.Context() is already cancelled during Cleanup.
+    if _, err := db.ExecContext(context.Background(),
+        `TRUNCATE items RESTART IDENTITY CASCADE`); err != nil {
+        t.Error(err)
+    }
 }
 ```
 

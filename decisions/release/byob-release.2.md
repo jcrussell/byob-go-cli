@@ -8,6 +8,11 @@ parent: byob-release
 labels:
   - command-shape
   - release
+revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The version subcommand printed the raw Commit, which drops the -dirty and +unknown markers, and --version printed the bare version - print info.ShortCommit(), and set root.Version from info.String()
+    check: grep the version command and the root.Version assignment for build.Commit, Info().Commit or Info().Version used directly instead of ShortCommit() and String()
 ---
 
 ## Description
@@ -30,8 +35,8 @@ mytool <version>                      # mytool version (long)
   os:     <goos>/<goarch>
 ```
 
-Tradeoffs: two code paths for the same data, kept consistent by
-routing both through one formatter over that accessor.
+Tradeoffs: two code paths for the same data. Both read `build.Info()`
+and render the commit through `ShortCommit()`.
 
 ## Design
 
@@ -42,7 +47,7 @@ root.SetVersionTemplate("mytool {{.Version}}\n")
 root.AddCommand(cmdversion.NewCmdVersion(f))
 
 // pkg/cmd/version/version.go
-func NewCmdVersion(f *Factory) *cobra.Command {
+func NewCmdVersion(f *cmdutil.Factory) *cobra.Command {
     return &cobra.Command{
         Use:   "version",
         Short: "Print version, commit, and build info",

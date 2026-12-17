@@ -14,9 +14,6 @@ revisions:
     check: 'in the govulncheck job''s setup-go step, look for a floating go-version (''1.24'', ''1.x'', check-latest: true) or one that differs from the build and release jobs; either way the scan uses a different Go than CI builds with'
   - version: v0.5.0
     kind: extension
-    summary: The go.mod language floor is Go 1.26 (errors.AsType, byob-errors.1); the pre-1.26 fallbacks are gone
-  - version: v0.5.0
-    kind: extension
     summary: Also run the scan weekly from its own scheduled workflow - a push-only scan reports nothing new while the repo is quiet
 ---
 
@@ -25,10 +22,11 @@ revisions:
 Problem: CVEs in dependencies and the standard library go unnoticed
 without a scanner in CI.
 
-Idea: run `govulncheck ./...` in CI on every push and fail on any
-finding. It reports only vulnerable code reachable from your entry
-points, so false positives are near zero, and an entry means a fix
-exists.
+Idea: `make ci` runs `govulncheck ./...` on every push, from the pin
+in `tools/go.mod` (byob-release.3), and fails on any finding. It
+reports only vulnerable code reachable from your entry points, so
+false positives are near zero. Most findings name a fixed version;
+for one that doesn't, drop the call path or the dependency.
 
 - **Scan the Go you build with.** govulncheck reports stdlib CVEs
   against the Go running it, so a floating `go-version` (`'1.24'`,
@@ -52,7 +50,8 @@ exists.
   schedule doesn't re-run all of CI, with `workflow_dispatch` for a
   manual run. GitHub pauses scheduled workflows after 60 days
   without repository activity.
-- **Pin this job's actions by SHA too** (byob-security.5).
+- **Pin the scheduled workflow's actions by SHA too**
+  (byob-security.5).
 
 Either way, a stdlib finding is fixed by bumping one line.
 
@@ -61,12 +60,27 @@ backlog; after that it's quiet. Adds ~10s to CI.
 
 ## Design
 
+```make
+# Makefile (byob-release.3): one pin, the tool line in tools/go.mod.
+ci:
+	go tool -modfile=tools/go.mod govulncheck ./...
+```
+
 ```yaml
-# .github/workflows/checks.yml: one more job (byob-release.11).
-# Actions pinned by SHA (byob-security.5); the trailing comment is
-# the human-readable tag.
+# .github/workflows/vuln.yml: the same scan, weekly. checks.yml
+# already runs it on every push through make ci (byob-release.11).
+name: vuln
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # off the hour; :00 runs are delayed
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
   vuln:
     runs-on: ubuntu-latest
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -75,10 +89,7 @@ backlog; after that it's quiet. Adds ~10s to CI.
           # other job. A shipped binary uses go-version-file: go.mod,
           # which reads the toolchain line, instead.
           go-version: '1.26.4'
-      - name: govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
-          govulncheck ./...
+      - run: go tool -modfile=tools/go.mod govulncheck ./...
 ```
 
 ```
@@ -89,22 +100,5 @@ toolchain go1.26.4  // the toolchain CI builds and scans; bump on a stdlib findi
 // go.mod of a go install / go run tool: the floor only, no toolchain
 // line, so users on Go 1.26 build with their own Go
 go 1.26.0
-```
-
-```yaml
-# .github/workflows/vuln.yml — the same scan, weekly
-on:
-  schedule:
-    - cron: "17 9 * * 1"   # off the hour; :00 runs are delayed
-  workflow_dispatch:
-# ...the vuln job above
-```
-
-Locally, `make ci` runs the same scan from the pin in `tools/go.mod`
-(byob-release.3):
-
-```make
-ci: lint
-	go tool -modfile=tools/go.mod govulncheck ./...
 ```
 

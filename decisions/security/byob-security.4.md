@@ -1,6 +1,6 @@
 ---
 id: byob-security.4
-title: Secrets from env or OS keyring only; never as flag values
+title: Secrets from env, a file or the OS keyring; never as flag values
 type: byob
 priority: 2
 status: open
@@ -26,10 +26,12 @@ Idea: never accept a secret as a flag value. Secrets come from:
 - **`--token-file=<path>`**: a path, not content. The CLI reads the
   file itself so the secret never passes through the shell.
 
+Precedence: `--token-file`, then the environment, then the keyring.
 Config files store references (`token_keyring_key: mytool-token`),
 never values. With no token, fail fast with an `ErrHint`
-(byob-errors.2) pointing at `<tool> auth login`; never fall back to
-reading the token from a TTY prompt.
+(byob-errors.2) pointing at `<tool> auth login`; only `auth login`
+prompts for one (`Prompter.Password`, byob-prompter.1), never a
+command that merely needs it.
 
 Tradeoffs: one more abstraction, ~200 lines with go-keyring.
 
@@ -40,11 +42,20 @@ Tradeoffs: one more abstraction, ~200 lines with go-keyring.
 type TokenSource struct {
     KeyringService string // e.g. "mytool"
     EnvVar         string // e.g. "MYTOOL_TOKEN"
+    File           string // --token-file; empty when not passed
 }
 
 var ErrNoToken = errors.New("no credentials configured")
 
-func (s *TokenSource) Load(ctx context.Context) (string, error) {
+// Load tries the file, then the environment, then the keyring.
+func (s *TokenSource) Load() (string, error) {
+    if s.File != "" {
+        b, err := os.ReadFile(s.File)
+        if err != nil {
+            return "", fmt.Errorf("reading token file: %w", err)
+        }
+        return strings.TrimSpace(string(b)), nil
+    }
     if v := os.Getenv(s.EnvVar); v != "" {
         return v, nil
     }
@@ -52,11 +63,15 @@ func (s *TokenSource) Load(ctx context.Context) (string, error) {
     if err == nil && v != "" {
         return v, nil
     }
-    if errors.Is(err, keyring.ErrNotFound) || err == nil {
-        return "", hint.With(ErrNoToken,
-            "run `mytool auth login` to store credentials")
+    // Not found, or no keyring at all (a headless box): the user's
+    // next step is the same, so the hint is too.
+    if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+        err = fmt.Errorf("%w: reading keyring: %w", ErrNoToken, err)
+    } else {
+        err = ErrNoToken
     }
-    return "", fmt.Errorf("reading keyring: %w", err)
+    return "", hint.With(err,
+        "run `mytool auth login`, or set MYTOOL_TOKEN where there is no keyring")
 }
 
 // pkg/cmd/foo/foo.go — flag registration explicitly lacks a --token flag:

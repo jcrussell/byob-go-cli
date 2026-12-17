@@ -23,10 +23,12 @@ symlinks, and an absolute path bypasses it entirely.
 Idea: at every entry point where a path crosses the trust boundary
 (flag value, config value, CLI arg), in this order:
 
-1. **Resolve.** `filepath.EvalSymlinks(filepath.Join(base, input))`
-   follows symlinks and normalizes.
-2. **Containment-check.** If `filepath.Rel(base, path)` errors or
-   starts with `..`, the target escaped `base`: reject.
+1. **Resolve.** `filepath.EvalSymlinks` on `base`, then on
+   `filepath.Join(base, input)`: it follows symlinks and normalizes.
+   An unresolved `base` behind a symlink (macOS `/tmp`) rejects
+   every path.
+2. **Containment-check.** If `filepath.Rel(base, path)` errors, is
+   `..` or starts with `../`, the target escaped `base`: reject.
 
 Wrap both in one helper (`safejoin.Resolve(base, input)`), use only
 it, and reject with `FlagErrorf` (byob-errors.1) for exit 2. For a
@@ -57,8 +59,11 @@ var ErrEscapesBase = errors.New("path escapes allowed base directory")
 // Resolve joins input onto base, follows symlinks, and refuses to
 // return a path outside base.
 func Resolve(base, input string) (string, error) {
-    joined := filepath.Join(base, input)
-    resolved, err := filepath.EvalSymlinks(joined)
+    base, err := filepath.EvalSymlinks(base) // or Rel compares real to symlinked
+    if err != nil {
+        return "", err
+    }
+    resolved, err := filepath.EvalSymlinks(filepath.Join(base, input))
     if err != nil {
         return "", err
     }
@@ -73,9 +78,9 @@ func Resolve(base, input string) (string, error) {
 The `os.Root` form:
 
 ```go
-root, err := os.OpenRoot(base)   // refuses to escape
+root, err := os.OpenRoot(base)
 if err != nil { return err }
 defer root.Close()
-f, err := root.Open(input)       // any ../ or absolute path fails here
+f, err := root.Open(input)       // a path that escapes base fails here
 ```
 

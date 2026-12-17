@@ -42,12 +42,9 @@ func validate(flags Flags) error {
     return nil  // untyped nil — nil interface
 }
 
-// Caller unwraps when they need type-specific fields.
-if err := validate(opts.Flags); err != nil {
-    if ferr, ok := errors.AsType[*FlagError](err); ok {
-        return ferr  // exit code 2 path in byob-errors.1
-    }
-    return err
+// A caller that needs a field unwraps for it.
+if exit, ok := errors.AsType[*ExitCodeError](err); ok {
+    code = exit.Code
 }
 ```
 

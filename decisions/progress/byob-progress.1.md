@@ -27,8 +27,9 @@ per operation by a Factory method (byob-interfaces.1), not a field:
   `Update`s; a second terminal call is a no-op.
 - **The impl hides the TTY decision** (byob-progress.2), so callers
   never branch on it.
-- **The impl watches `ctx`** and calls its own `Stop()` on cancel,
-  so a spinner never renders under a dead command. The happy-path
+- **The impl watches `ctx`** (the spinner hands it to
+  `tea.WithContext`; nothing stores it) and stops on cancel, so a
+  spinner never renders under a dead command. The happy-path
   terminal call is still the caller's, usually `defer p.Stop()`
   right after `p.Start()`.
 
@@ -69,6 +70,6 @@ for i, id := range ids {
 
 For known-total progress bars, a sibling method:
 `f.ProgressBar(ctx context.Context, label string, total int)
-progress.Progress`. Same interface, different constructor,
-different library underneath.
+progress.Progress`. Same interface, where each `Update` advances
+the bar by one; different constructor, different library underneath.
 

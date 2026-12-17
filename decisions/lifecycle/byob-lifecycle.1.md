@@ -58,11 +58,11 @@ audit.
 // pkg/cmd/list/list.go
 type Options struct {
     IO    *iostreams.IOStreams
-    Store func(context.Context) (Store, error)
+    Store func(context.Context) (store.Store, error)
     Limit int
 }
 
-func NewCmdList(f *Factory, runF func(ctx context.Context, opts *Options) error) *cobra.Command {
+func NewCmdList(f *cmdutil.Factory, runF func(ctx context.Context, opts *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams, Store: f.Store}
     cmd := &cobra.Command{
         Use: "list",

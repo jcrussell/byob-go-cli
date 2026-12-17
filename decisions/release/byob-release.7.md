@@ -14,6 +14,9 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: The one pin is now a tool line in tools/go.mod - CI and make lint both run go tool -modfile=tools/go.mod golangci-lint, so there is no install step, no .golangci-version file and no drift warning (byob-release.3)
+  - version: v0.5.0
+    kind: extension
+    summary: run.build-tags lists every test tag so tagged files are linted; noctx is enabled, since its _test.go exclusion did nothing without it; the _test.go govet exclusion is narrowed to composites so nilness and shadow still run on tests
 ---
 
 ## Description
@@ -26,8 +29,8 @@ Idea: ship a recommended `.golangci.yml` with a small allowlist of
 overrides (`noctx` off in `_test.go`, where helpers legitimately use
 a background context).
 
-- **Enable at minimum:** `errcheck`; `staticcheck`, including the ST
-  naming rules; `revive` with `exported`, `var-naming`,
+- **Enable at minimum:** `errcheck`; `noctx`; `staticcheck`,
+  including the ST naming rules; `revive` with `exported`, `var-naming`,
   `receiver-naming`, `unused-receiver`; `gocritic`; `govet` with
   `nilness` and `shadow` (backing byob-errors.5); `ineffassign`,
   `unused`; and the `goimports` formatter for stdlib / third-party /
@@ -48,6 +51,8 @@ a background context).
   punctuation, because they get wrapped into longer sentences. No
   embedded newlines or tabs either (review only); multi-line
   remediation belongs in a hint (byob-errors.2).
+- **List every build tag under `run.build-tags`** (byob-testing.10),
+  or tagged test files are never linted.
 - **Exclude vendored non-Go trees.** npm packages can ship stray
   `.go` files. `ignore ./node_modules` in `go.mod` fixes every
   `./...` tool at once.
@@ -62,14 +67,11 @@ a background context).
 - **One version pin, read everywhere.** A `tool` line in
   `tools/go.mod` (byob-release.3) pins golangci-lint, and `make lint`
   and CI both run `go tool -modfile=tools/go.mod golangci-lint run`.
-  Nothing to install and nothing to drift: two hard-coded versions
-  drift, and a local install drifts from both. `make ci` runs it
+  Nothing to install and nothing to drift. `make ci` runs it
   (byob-release.11).
 
 Tradeoffs: friction when porting legacy code, small at
-template-instantiation time. Removing the floor means removing
-`golangci-lint` from `make lint` too, or the target lies about what
-it checks.
+template-instantiation time. To opt out, see byob-release.9.
 
 ## Design
 
@@ -79,10 +81,14 @@ it checks.
 
 version: "2"
 
+run:
+  build-tags: [network, docker, node, release]  # every tag (byob-testing.10)
+
 linters:
   default: none
   enable:
     - errcheck
+    - noctx
     - staticcheck
     - revive
     - gocritic
@@ -109,11 +115,14 @@ linters:
   exclusions:
     rules:
       # Test helpers legitimately use context.Background() and unkeyed
-      # struct literals for fakes — silence those classes in _test.go.
+      # struct literals for fakes. nilness and shadow still run.
       - path: _test\.go
         linters:
           - noctx
+      - path: _test\.go
+        linters:
           - govet
+        text: "composite"
       # golangci-lint flags a nondeterministic subset of
       # `if x == nil { t.Fatal() }` guards; see the SA5011 note above.
       - path: _test\.go

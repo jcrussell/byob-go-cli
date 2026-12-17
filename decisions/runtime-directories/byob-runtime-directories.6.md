@@ -14,13 +14,14 @@ labels:
 
 Problem: `mytool export --output DIR [--clean]` writes into a
 directory the user names and deletes what's stale, and neither half
-can guess what's safe. Downstream, an export overwrote an uncommitted
-source edit and exited 0, and a marker-trusting `--clean` ran
-`RemoveAll` over committed inputs.
+can guess what's safe: one wrong `--output` overwrites or deletes
+the user's files.
 
 Idea: write only into a directory the tool can prove it owns, and
-delete only what it can prove it wrote. Writing never deletes
-(Hugo's rule); a record of what was written scopes cleaning.
+delete only what it can prove it wrote. Writing never deletes; a
+record of what was written scopes cleaning. The check is
+`outdir.RefuseForeignDir`, in the leaf package `internal/outdir`
+(byob-layout.1).
 
 - **Resolve, then refuse catastrophic targets.** `filepath.Abs`,
   resolve symlinks on the longest existing prefix, then refuse the
@@ -54,9 +55,10 @@ delete only what it can prove it wrote. Writing never deletes
   the same function.
 - **Recognize your own litter by exact name.** A crash strands the
   atomic-write temp file (byob-runtime-directories.3); give it a
-  `.mytool-tmp-<digits>` prefix and match that shape exactly. Ignore
-  such a regular file when judging emptiness and let `--clean`
-  remove it; a directory or symlink so named is still foreign.
+  `.mytool-tmp-` prefix and match `.mytool-tmp-<digits>` exactly.
+  Ignore such a regular file when judging emptiness and let
+  `--clean` remove it; a directory or symlink so named is still
+  foreign.
 
 Tradeoffs: several hundred lines plus tests, and the manifest is a
 versioned format (byob-runtime-directories.4). Publishing into a
@@ -67,6 +69,7 @@ to remove and re-export.
 ## Design
 
 ```go
+// internal/outdir/outdir.go
 const manifestName, manifestHeader = ".mytool-output", "mytool output manifest 1"
 
 var ErrForeignDir = errors.New("output directory is not one mytool may write into")

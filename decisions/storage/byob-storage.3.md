@@ -18,8 +18,11 @@ revisions:
     summary: Edit a migration only while no DB you care about (your dev DB, any tagged install) has applied it; never repeat a column across migrations
   - version: v0.5.0
     kind: correction
-    summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - edit or squash later migrations in place; a test pins each released migration's sha256 and the runner refuses a DB from an earlier draft
-    check: list the migrations added since the last tag (git diff --name-only --diff-filter=A <last-tag> -- '*migrations/*.sql') and flag two or more that adjust the same table or column, then grep for sha256 in the schema_version DDL and for TestReleasedMigrations_Unchanged and flag either one missing
+    summary: The runner records each migration's sha256 and refuses a DB built from an earlier draft; a test pins every released migration's hash
+    check: grep for sha256 in the schema_version DDL and for TestReleasedMigrations_Unchanged; either one missing means an edited migration reaches only fresh databases, silently
+  - version: v0.5.0
+    kind: extension
+    summary: The release tag is the line, superseding v0.4.0's "your dev DB counts" - migrations added since the last tag are drafts to edit or squash in place
 ---
 
 ## Description
@@ -59,10 +62,10 @@ directory per backend, embedded with `go:embed`, numeric prefixes
   `TestReleasedMigrations_Unchanged` checks every shipped file's hash
   against a committed table. Add a row when a tag first ships a
   migration; never change one. Squashing released migrations is
-  deliberate: update the table, bump a schema generation constant
-  that `Open` refuses older DBs against, and ship a `!` breaking
-  commit. `Open` checks the generation before the runner compares
-  hashes, so an older DB gets that message, not "earlier draft".
+  deliberate: update the table, bump `schemaGeneration` and ship a
+  `!` breaking commit. `migrate` checks the generation before it
+  compares hashes, so an older DB gets that message, not "earlier
+  draft".
 - **Each column lives in exactly one migration.** Repeating it in
   `001` and an `ALTER TABLE` in `003` fails one path with "duplicate
   column". Test the upgrade path: build a DB at the previous
@@ -88,6 +91,9 @@ type migration struct {
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
+    if err := checkGeneration(ctx, db); err != nil {
+        return err
+    }
     // In withTx like every write, so a process racing a first open
     // waits (byob-storage.4).
     if err := withTx(ctx, db, func(tx *sql.Tx) error {
@@ -174,6 +180,34 @@ func migrate(ctx context.Context, db *sql.DB) error {
     }
     return nil
 }
+
+// schemaGeneration is bumped only when released migrations are
+// squashed. It lives in PRAGMA user_version; 0 is a file no build
+// has stamped. Ship the constant a release before the first squash,
+// so every installed DB is stamped by then.
+const schemaGeneration = 1
+
+func checkGeneration(ctx context.Context, db *sql.DB) error {
+    return withTx(ctx, db, func(tx *sql.Tx) error {
+        var got int
+        if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&got); err != nil {
+            return err
+        }
+        switch got {
+        case schemaGeneration:
+            return nil
+        case 0:
+            _, err := tx.ExecContext(ctx,
+                fmt.Sprintf(`PRAGMA user_version = %d`, schemaGeneration))
+            return err
+        }
+        err := fmt.Errorf("database generation %d, this build needs %d", got, schemaGeneration)
+        if got > schemaGeneration {
+            return hint.With(err, "update mytool")
+        }
+        return hint.With(err, "export what you need, delete the database and run again")
+    })
+}
 ```
 
 The freeze test, with one row per migration a tag has shipped:
@@ -202,6 +236,7 @@ func TestReleasedMigrations_Unchanged(t *testing.T) {
 ```
 
 This is the sqlite runner. The postgres one lives in
-`internal/store/postgres/migrations.go` with `$1` placeholders and
-its own catalog query; each backend owns its runner.
+`internal/store/postgres/migrations.go` with `$1` placeholders, its
+own catalog query and the generation in a one-row table; each
+backend owns its runner.
 

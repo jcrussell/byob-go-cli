@@ -21,10 +21,10 @@ revisions:
 ## Description
 
 Problem: a CLI that supports sqlite (zero-setup default) and
-postgres/cockroachdb (shared deployments) must decide where dialect
-differences live. ORMs hide SQL, query builders add a DSL, and
-shared SQL with placeholder rebinding drifts as dialect-specific
-syntax (upsert, JSON operators, RETURNING) lands on one side only.
+postgres (shared deployments) must decide where dialect differences
+live. ORMs hide SQL, query builders add a DSL, and shared SQL with
+placeholder rebinding drifts as dialect-specific syntax (upsert, JSON
+operators, RETURNING) lands on one side only.
 
 Idea: one consumer-scoped `Store` interface per feature
 (byob-interfaces.1), implemented per backend under
@@ -76,9 +76,10 @@ type Store struct{ db *sql.DB }
 // _txlock=immediate: BEGIN takes the write lock, so a racing writer
 // waits at BEGIN instead of failing mid-transaction (byob-storage.3):
 // busy_timeout covers short waits, withTx's retry the long ones
-// (byob-storage.4).
+// (byob-storage.4). _time_format=sqlite: a bound time.Time is stored
+// in the text form CURRENT_TIMESTAMP uses (byob-storage.5).
 const pragmas = "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)" +
-    "&_txlock=immediate"
+    "&_txlock=immediate&_time_format=sqlite"
 
 func Open(ctx context.Context, path string) (*Store, error) {
     // The driver splits on the first '?': a '?' in the path would
@@ -88,8 +89,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
     }
     db, err := sql.Open("sqlite", path+pragmas)
     if err != nil { return nil, err }
-    db.SetMaxOpenConns(1) // sqlite serializes writes anyway
-    return &Store{db: db}, migrate(ctx, db)
+    // One conn: :memory: is per-conn. Never call s.db inside a tx
+    // (byob-storage.4).
+    db.SetMaxOpenConns(1)
+    if err := migrate(ctx, db); err != nil {
+        _ = db.Close() // the open failed; its error is the one to report
+        return nil, err
+    }
+    return &Store{db: db}, nil
 }
 
 func (s *Store) ListItems(ctx context.Context) ([]Item, error) {
@@ -105,7 +112,11 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
     db, err := sql.Open("pgx", dsn)
     if err != nil { return nil, err }
     // driver defaults for pool sizing; tune if needed
-    return &Store{db: db}, migrate(ctx, db)
+    if err := migrate(ctx, db); err != nil {
+        _ = db.Close() // the open failed; its error is the one to report
+        return nil, err
+    }
+    return &Store{db: db}, nil
 }
 
 func (s *Store) ListItems(ctx context.Context) ([]Item, error) {

@@ -21,8 +21,9 @@ flag is added or a subcommand renamed.
 
 Idea: generate reference docs from the cobra tree with
 `github.com/spf13/cobra/doc` (Markdown, man, reStructuredText, YAML),
-one page per subcommand. Run it as a `go generate` target or CI step.
-Each command's `Short`, `Long` and `Example` become the doc body, so
+one page per subcommand. `go generate ./...` runs it, and `make ci`
+and goreleaser's `before.hooks` both start with `go generate ./...`
+(byob-release.3, byob-release.4). Each command's `Short`, `Long` and `Example` become the doc body, so
 writing them well improves both `--help` and the published docs.
 
 The generator owns its output directories and empties each one before
@@ -82,10 +83,13 @@ package mytool
 For man pages:
 
 ```go
+// Without Date cobra stamps time.Now() into every .TH line
+// (byob-output.4). Pass the last commit's date, or export
+// SOURCE_DATE_EPOCH, which cobra reads.
 header := &doc.GenManHeader{
-    Title: "MYTOOL", Section: "1",
+    Title: "MYTOOL", Section: "1", Date: &commitDate,
 }
-// freshDir("./docs/man") first, as above.
-_ = doc.GenManTree(root, header, "./docs/man")
+// freshDir("docs/man") first, as above.
+if err := doc.GenManTree(root, header, "docs/man"); err != nil { panic(err) }
 ```
 

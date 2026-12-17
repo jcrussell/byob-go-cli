@@ -37,7 +37,7 @@ type DeleteOptions struct {
     Yes      bool
 }
 
-func NewCmdDelete(f *Factory, runF func(context.Context, *DeleteOptions) error) *cobra.Command {
+func NewCmdDelete(f *cmdutil.Factory, runF func(context.Context, *DeleteOptions) error) *cobra.Command {
     opts := &DeleteOptions{Prompter: f.Prompter}
     cmd := &cobra.Command{
         Use:   "delete <name>",
@@ -58,7 +58,7 @@ func deleteRun(ctx context.Context, opts *DeleteOptions) error {
             return cmdutil.FlagErrorf("refusing to delete without --yes in non-interactive mode")
         }
         if err != nil { return err }
-        if !ok { return ErrCancel }
+        if !ok { return cmdutil.ErrCancel }
     }
     // ...perform delete
 }

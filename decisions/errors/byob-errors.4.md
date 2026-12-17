@@ -36,15 +36,8 @@ errors itself, so it owns formatting, hints and exit codes.
   prefix ("unknown command ", "accepts ", "requires at least ",
   "invalid argument ", "required flag(s) ") plus the
   "flags in the group [" substring.
-- **Close the typo paths that exit 0.** `mytool help biuld` prints
-  root help, and `mytool cache pruen` under a parent with no `RunE`
-  does too, since cobra returns `flag.ErrHelp` for a non-runnable
-  command before checking args. Wrap the help command to refuse
-  unknown topics, give every parent `Args: cobra.NoArgs` plus a
-  `RunE` that shows help, and pin both with exit-code tests
-  (byob-command-shape.6). The root alone is safe without either:
-  cobra's legacy check rejects `mytool biuld` with "Did you mean",
-  and `Args` on the root without a `RunE` loses that.
+- **Close the typo paths that exit 0** (`mytool help biuld`,
+  `mytool cache pruen`): byob-command-shape.6.
 - **For usage on flag errors only, invert it (gh-cli):** drop
   `SilenceUsage` from the root and set `cmd.SilenceUsage = true` as
   the first line of every `RunE`, at one line of boilerplate per
@@ -56,10 +49,10 @@ Tradeoffs: you print every error yourself, which the runner
 ## Design
 
 ```go
-func NewCmdRoot(f *Factory) *cobra.Command {
+func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
     root := &cobra.Command{
         Use:   "mytool",
-        Short: "do the thing",
+        Short: "Do the thing",
 
         // Don't dump usage on runtime errors; users already know how to invoke it.
         SilenceUsage:  true,
@@ -67,10 +60,6 @@ func NewCmdRoot(f *Factory) *cobra.Command {
         SilenceErrors: true,
 
         // Same Args + RunE as every parent (byob-command-shape.6).
-        // NoArgs needs RunE: a non-runnable command returns help
-        // before checking args. Cobra's legacy check would reject
-        // `mytool biuld` here anyway, with "Did you mean"; NoArgs
-        // trades that for one rule across all parents.
         Args: cobra.NoArgs,
         RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
     }
@@ -78,6 +67,10 @@ func NewCmdRoot(f *Factory) *cobra.Command {
     root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
         return &cmdutil.FlagError{Err: err}
     })
+    // The runner and cobra's help print through IOStreams, so tests
+    // read them from iostreams.Test()'s buffers.
+    root.SetOut(f.IOStreams.Out)
+    root.SetErr(f.IOStreams.ErrOut)
     // ... register groups and subcommands ...
     return root
 }
@@ -113,8 +106,8 @@ func classifyUsageError(err error) error {
 // through classifyUsageError before its switch.
 func main() {
     // ctx is the root ctx from signal.NotifyContext (byob-lifecycle.2).
-    root := pkgcmd.NewCmdRoot(mytoolcmd.NewFactory())
-    os.Exit(cmdutil.Run(ctx, root, os.Args[1:]))
+    cmd := root.NewCmdRoot(mytoolcmd.NewFactory())
+    os.Exit(cmdutil.Run(ctx, cmd, os.Args[1:]))
 }
 ```
 

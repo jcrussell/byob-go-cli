@@ -32,7 +32,7 @@ interfaces stop paying; see byob-testing.5 for the fake that scales.
 ```go
 // pkg/cmd/list/list.go
 type listStore interface {
-    ListItems(ctx context.Context) ([]Item, error)
+    List(ctx context.Context) ([]Item, error)
 }
 
 type Options struct {
@@ -51,11 +51,11 @@ func NewCmdList(f *cmdutil.Factory, runF func(context.Context, *Options) error) 
 
 // pkg/cmd/list/list_test.go
 type fakeStore struct{ items []Item }
-func (f *fakeStore) ListItems(context.Context) ([]Item, error) {
+func (f *fakeStore) List(context.Context) ([]Item, error) {
     return f.items, nil
 }
 
-// The production sqlite.Store satisfies both listStore and createStore
-// structurally, without importing either cmd package.
+// The production sqlite.Store satisfies listStore, and every other
+// command's narrow interface, without importing a cmd package.
 ```
 

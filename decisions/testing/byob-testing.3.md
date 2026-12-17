@@ -10,7 +10,7 @@ labels:
 revisions:
   - version: v0.5.0
     kind: extension
-    summary: A test must be able to fail from a decision this code made - names seven kinds that cannot (a library's flag binding, a language rule, a constant against itself, another package's plumbing, a library's generated output, per-command registration, a test that only logs aggregates, which becomes a command)
+    summary: A test must be able to fail from a decision this code made - names seven kinds that cannot (a library's flag binding, a language rule, a constant against itself, another package's plumbing, a library's generated output, per-command registration, a test that only logs aggregates, which becomes a command); a second view of a figure calls the first view's functions, and a test holds the two equal on one planted fixture
 ---
 
 ## Description
@@ -27,7 +27,7 @@ paginator's cursor, or whether `Store.Get` ran before `Store.List`.
 
 Recorded calls on a fake are a debugging aid, not an assertion
 surface, unless the call is itself the behavior ("dry-run never
-invokes `Store.Write`").
+invokes `Store.SaveItem`").
 
 A test must also be able to fail from a decision this code made.
 Seven kinds cannot; delete them on sight.
@@ -49,17 +49,13 @@ Seven kinds cannot; delete them on sight.
 - **A test that only prints**: a "test" that scans a real corpus
   and `t.Log`s counts or a ledger is a report run through `go
   test`. If its figures are worth reading, make them a command in
-  the tool's noun-verb shape (`mytool roads list --group-by
-  class`, byob-command-shape) and delete the test. Downstream, four
-  such dumps became `list` commands whose counts matched them
-  exactly.
+  the tool's noun-verb shape (`mytool items list --group-by
+  kind`, byob-command-shape) and delete the test.
 
 A new view of a figure the tool already computes calls the same
-functions (the same filter, clip and exclusions), and a test plants
-one fixture and asserts the two views agree. Downstream, the first
-`list` summed Berkeley's roads to 8.06M m² against compute's 4.16M
-m², because it skipped compute's boundary clip, and a helper
-commented "mirrors compute" had reimplemented it and drifted.
+functions (the same filters and exclusions), and a test plants one
+fixture and asserts the two views agree. A reimplemented copy skips
+a step the first applies, and the two figures disagree.
 
 Tradeoffs: internal regressions that don't surface at the boundary
 go unseen. When one matters, widen the boundary: return the new
@@ -73,14 +69,14 @@ proxy for algorithmic complexity.
 
 ```go
 // The Factory's Store is a lazy closure (byob-factory-di.1).
-func lazy(s Store) func(context.Context) (Store, error) {
-    return func(context.Context) (Store, error) { return s, nil }
+func lazy(s store.Store) func(context.Context) (store.Store, error) {
+    return func(context.Context) (store.Store, error) { return s, nil }
 }
 
 // Behavior-focused: assert on what the user sees.
 func TestListPrintsItems(t *testing.T) {
     ios, _, stdout, _ := iostreams.Test()
-    f := &Factory{IOStreams: ios, Store: lazy(fakeStoreWithItems("alpha", "beta"))}
+    f := &cmdutil.Factory{IOStreams: ios, Store: lazy(fakeStoreWithItems("alpha", "beta"))}
 
     if err := NewCmdList(f, nil).Execute(); err != nil {
         t.Fatalf("list: %v", err)
@@ -95,11 +91,17 @@ func TestListPrintsItems(t *testing.T) {
 // user-visible change.
 func TestListCallsStoreGetTwice(t *testing.T) {
     ios, _, _, _ := iostreams.Test()
-    s := &recordingStore{}
-    _ = NewCmdList(&Factory{IOStreams: ios, Store: lazy(s)}, nil).Execute()
+    gets := 0
+    s := &storetest.FakeStore{ // byob-testing.5
+        GetItemFunc: func(context.Context, string) (*store.Item, error) {
+            gets++
+            return &store.Item{}, nil
+        },
+    }
+    _ = NewCmdList(&cmdutil.Factory{IOStreams: ios, Store: lazy(s)}, nil).Execute()
 
-    if len(s.getCalls) != 2 {
-        t.Errorf("Store.Get calls = %d, want 2", len(s.getCalls))
+    if gets != 2 {
+        t.Errorf("Store.GetItem calls = %d, want 2", gets)
     }
 }
 ```
@@ -109,15 +111,17 @@ The exception, where the *absence* of a call is the behavior:
 ```go
 func TestDryRunDoesNotWrite(t *testing.T) {
     ios, _, _, _ := iostreams.Test()
-    s := &recordingStore{}
-    cmd := NewCmdDelete(&Factory{IOStreams: ios, Store: lazy(s)}, nil)
+    saves := 0
+    s := &storetest.FakeStore{
+        SaveItemFunc: func(context.Context, store.Item) error { saves++; return nil },
+    }
+    cmd := NewCmdDelete(&cmdutil.Factory{IOStreams: ios, Store: lazy(s)}, nil)
     cmd.SetArgs([]string{"--dry-run", "item-1"})
     if err := cmd.Execute(); err != nil {
         t.Fatalf("delete --dry-run: %v", err)
     }
-    if len(s.writeCalls) != 0 {
-        t.Errorf("Store.Write called %d times in dry-run, want 0",
-            len(s.writeCalls))
+    if saves != 0 {
+        t.Errorf("Store.SaveItem called %d times in dry-run, want 0", saves)
     }
 }
 ```

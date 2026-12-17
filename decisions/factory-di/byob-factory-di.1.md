@@ -14,7 +14,7 @@ revisions:
   - version: v0.5.0
     kind: correction
     summary: A lazy closure that can block (store open, migrate, lock wait, network) takes the caller's ctx - a func() (Store, error) closure forces the open onto context.Background(), so Ctrl-C can't interrupt it
-    check: grep Factory closure bodies (Store, RootDB, EntityDB, a lock or dialer) for context.Background() or context.TODO(), or for a context.Context read from a Factory field; a hit means Ctrl-C is ignored until that open, migration or lock wait finishes
+    check: grep Factory closure bodies (Store, a DB handle, a lock or dialer) for context.Background() or context.TODO(), or for a context.Context read from a Factory field; a hit means Ctrl-C is ignored until that open, migration or lock wait finishes
 ---
 
 ## Description
@@ -38,8 +38,9 @@ every command constructor. No command touches a global.
   `func() (T, error)` closure forces the open onto
   `context.Background()`, so Ctrl-C can't interrupt it, and threading
   a context in later touches every caller. Closures that read memory
-  or a small local file like `Config` keep `func() (T, error)`. The first call's ctx opens the dependency and later calls
-  reuse the result, which is fine with one root context per process
+  or a small local file like `Config` keep `func() (T, error)`. The
+  first call's ctx opens the dependency and later calls reuse the
+  result, which is fine with one root context per process
   (byob-lifecycle.2). The closure takes ctx as an argument and never
   stores it (see the context-first memory).
 - **Post-parse values are getters.** Values known only after root
@@ -74,6 +75,7 @@ type Factory struct {
     Logger    *slog.Logger                   // eager; reads LogLevel
     LogLevel  *slog.LevelVar                 // set in root's PersistentPreRunE
 
+    Paths      func() (*paths.Paths, error)    // lazy (byob-runtime-directories.2)
     Config     func() (*config.Config, error)  // lazy
     Store      func(context.Context) (store.Store, error) // lazy; open can block
     HTTPClient func() (*http.Client, error)     // lazy
@@ -84,36 +86,41 @@ func NewFactory() *cmdutil.Factory {
     ios := iostreams.System()
     lvl := new(slog.LevelVar)
     lvl.Set(slog.LevelWarn)
+    logger := slog.New(slog.NewTextHandler(ios.ErrOut,
+        &slog.HandlerOptions{Level: lvl}))
+    slog.SetDefault(logger) // bare slog.* calls share the level (byob-logging.1)
+    getPaths := lazyPaths()
     return &cmdutil.Factory{
         IOStreams: ios,
         Prompter:  prompt.NewLive(ios),
-        Logger: slog.New(slog.NewTextHandler(ios.ErrOut,
-            &slog.HandlerOptions{Level: lvl})),
+        Logger:    logger,
         LogLevel:  lvl,
-        Config:    lazyConfig(),
+        Paths:     getPaths,
+        Config:    lazyConfig(getPaths), // byob-config.3
         Store:     lazyStore(),
         HTTPClient: lazyHTTPClient(),
     }
 }
 
-// Every command takes *Factory:
-func NewCmdList(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
-    opts := &Options{IO: f.IOStreams, Store: f.Store}
+// Every command takes the Factory and copies what it uses onto its
+// Options (byob-command-shape.1):
+func NewCmdList(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
+    opts := &Options{IO: f.IOStreams, Config: f.Config, Store: f.Store}
     // ...
 }
 
-// Usage inside a command:
-cfg, err := f.Config()
+// Inside listRun:
+cfg, err := opts.Config()
 if err != nil { return err }
-s, err := f.Store(ctx) // Ctrl-C interrupts a lock wait or migration
+s, err := opts.Store(ctx) // Ctrl-C interrupts a lock wait or migration
 ```
 
 ```go
 // pkg/cmd/root/root_test.go: --help must not pay for what it doesn't use.
-func tripwireFactory(t *testing.T, ios *iostreams.IOStreams) *Factory {
+func tripwireFactory(t *testing.T, ios *iostreams.IOStreams) *cmdutil.Factory {
     t.Helper()
     trip := func(name string) { t.Errorf("%s resolved on a path that should not need it", name) }
-    return &Factory{
+    return &cmdutil.Factory{
         IOStreams:  ios,
         Config:     func() (*config.Config, error) { trip("Config"); return nil, nil },
         Store: func(context.Context) (store.Store, error) {
@@ -143,8 +150,7 @@ a small `onceCtx`: a mutex plus the cached result, never the ctx. It
 must not cache an error from a cancelled call, or a Ctrl-C during the
 first open is memoized for the life of the process. Ask the call's
 `ctx.Err()`, not `errors.Is` on the returned error: a driver's
-interrupt error need not wrap `context.Canceled`, which is why
-byob-errors.1's runner decides on `ctx.Err()` too.
+interrupt error need not wrap `context.Canceled`.
 
 ```go
 // onceCtx memoizes f's first result, unless the call that produced

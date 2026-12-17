@@ -51,17 +51,17 @@ range, format and cross-field checks.
   wrap a sentinel the I/O errors don't match
   (byob-runtime-directories.6); test both directions.
 - **Refusals found later get the same code.** Some surface only once
-  the run inspects the target (no workspace, already seeded, an
-  unreadable recorded version). Decide by what the user does next:
-  one fixed by changing the invocation or the target (pass `--since`,
-  run `init`, use `upgrade`) is exit 2 via `FlagErrorf`; an
+  the run inspects the target (it isn't initialised, or already
+  holds data). Decide by what the user does next: one fixed by
+  changing the invocation or the target (run `init`, pass
+  `--force`) is exit 2 via `FlagErrorf`; an
   environment failure (subprocess, network, permission) is exit 1.
   Write the rule down where the runner maps codes.
 - **Do the lookup that can fail before the first side effect.** A
   loop that runs `MkdirAll(outDir/item)` before asking the store for
   the item's data leaves an empty directory for every item it skips,
-  which a later checker reads as missing data. Hoist the lookup; a
-  future early return forgets a cleanup in the skip branch.
+  which a later checker reads as missing data. Hoist the lookup
+  rather than cleaning up in the skip branch.
 - **Hold a URL flag to an allowlist of what its use needs**, in this
   order:
   1. Refuse any `@` in the raw string, before parsing: userinfo
@@ -75,9 +75,7 @@ range, format and cross-field checks.
 
   A refusal names the rule that failed and never echoes the value,
   which may carry a secret (byob-security.4). If the CLI fetches the
-  URL, byob-security.6's SSRF checks apply too. Downstream, a
-  denylist grown one case at a time took four fixes, and three of
-  them leaked a credential.
+  URL, byob-security.6's SSRF checks apply too.
 
 Tradeoffs: the same field shape recurs across commands. Extract a
 helper (`validate.Port`) and reuse it, like byob-command-shape.7's
@@ -157,12 +155,12 @@ classes apart:
 
 ```go
 // pkg/cmd/export/export.go
-// export.RefuseForeignDir (byob-runtime-directories.6) wraps
-// ErrForeignDir around its refusals and returns stat and ReadDir
-// errors as they are.
+// outdir.RefuseForeignDir (internal/outdir,
+// byob-runtime-directories.6) wraps outdir.ErrForeignDir around its
+// refusals and returns stat and ReadDir errors as they are.
 func (o *Options) Validate() error {
-    if err := export.RefuseForeignDir(o.OutDir); err != nil {
-        if errors.Is(err, export.ErrForeignDir) {
+    if err := outdir.RefuseForeignDir(o.OutDir); err != nil {
+        if errors.Is(err, outdir.ErrForeignDir) {
             return cmdutil.FlagErrorf("%w", err) // the caller named the wrong dir: exit 2
         }
         return err // the environment failed: exit 1
@@ -184,11 +182,11 @@ Lossy-conversion guards:
 
 ```go
 // WRONG: hour 25 normalizes into tomorrow; "1e10d" wraps undefined.
-reset := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, time.UTC)
+reset := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, time.UTC)
 d := time.Duration(n * float64(24*time.Hour))
 
 // RIGHT, in a clock-hint parser: bounds-check before the constructor.
-if hour < 1 || hour > 12 || min > 59 {
+if hour < 1 || hour > 12 || minute < 0 || minute > 59 {
     return 0 // malformed hint; caller falls back
 }
 

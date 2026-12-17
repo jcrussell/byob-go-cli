@@ -29,8 +29,6 @@ concrete value that satisfies it.
 - **Exception:** return an interface when the concrete type is a true
   implementation detail (`crc32.NewIEEE()` returns `hash.Hash32`).
 - **Unexport audits need a sharper test than a reference count.**
-  Downstream, 28 of 104 symbols an analysis scored as unused outside
-  their package were wrong.
   - A `package foo_test` file is an external user. The compiler
     catches this one.
   - A type in an exported signature is API even if no other package

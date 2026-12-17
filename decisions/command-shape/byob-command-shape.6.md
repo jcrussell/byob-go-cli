@@ -1,6 +1,6 @@
 ---
 id: byob-command-shape.6
-title: Cobra flag-group helpers over hand-rolled validation
+title: Declare flag relationships with cobra's helpers; no typo exits 0
 type: byob
 priority: 2
 status: open
@@ -31,15 +31,10 @@ Idea: declare flag relationships, and make every usage error exit 2.
 - **Value checks go in `Options.Validate`**
   (byob-input-validation.5): `--port` must be 1-65535, returned as
   `cmdutil.FlagErrorf` so the runner exits 2, not 1.
-- **Classify helper errors by message.** The group helpers and
+- **Their errors need classifying.** The group helpers and
   `MarkFlagRequired` bypass `SetFlagErrorFunc` and return plain
-  errors, so byob-errors.1's runner exits 1 for them. Until cobra
-  types them, keep every message check in one `classifyUsageError`
-  next to the runner: `strings.Contains(msg, "flags in the group
-  [")` covers all three group helpers, a `"required flag(s) "`
-  prefix covers `MarkFlagRequired`, and cobra's untyped `"unknown
-  command "` (byob-errors.4) belongs there too. A cobra upgrade that
-  rewords them then breaks one function.
+  errors, which exit 1 until `classifyUsageError` (byob-errors.4)
+  maps them to 2 by message.
 - **No typo exits 0.** Two cobra paths turn a typo into a clean
   success that no flag-error hook sees:
   - `mytool help biuld` prints the root help and exits 0. Call
@@ -70,7 +65,7 @@ into helper combinations.
 ## Design
 
 ```go
-func NewCmdExport(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
+func NewCmdExport(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams}
     cmd := &cobra.Command{
         Use: "export",
@@ -102,7 +97,7 @@ func (o *Options) Validate() error {
 }
 
 // pkg/cmd/root/root.go — no typo exits 0.
-func NewCmdRoot(f *Factory) *cobra.Command {
+func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
     root := &cobra.Command{
         Use:  "mytool",
         Args: cobra.NoArgs, // `mytool biuld` → "unknown command" → exit 2
@@ -110,6 +105,8 @@ func NewCmdRoot(f *Factory) *cobra.Command {
         SilenceErrors: true,
         SilenceUsage:  true,
     }
+    root.SetOut(f.IOStreams.Out) // the exit-code test reads both
+    root.SetErr(f.IOStreams.ErrOut)
     // ... AddCommand(...); each parent group gets the same Args + RunE ...
     refuseUnknownHelpTopics(root)
     return root

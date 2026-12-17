@@ -31,14 +31,17 @@ Cache → UserAgent → Retry → Logging → transport
   so caching all POSTs would serve repeated writes from disk without
   reaching the server. Never mark a write.
 - **Key:** `sha256(method + "\n" + url + "\n" + body)`, so POST
-  queries to one URL get separate entries. Buffer and restore
-  `req.Body`, `GetBody` and `ContentLength` before passing inward.
+  queries to one URL get separate entries. Buffer the body into a
+  clone of the request (`Body`, `GetBody`, `ContentLength`) and
+  pass the clone inward.
 - **Freshness:** serve within the TTL (24h is a sane default; match
   how often the upstream changes). Past it, revalidate with the
   stored validators; a 304 bumps the timestamp without a download.
 - **Bypass:** `TTL = 0` disables reads. `cache.WithBypass(ctx)`
   gives commands a `--force` that skips the read but still writes
-  back.
+  back. The cache buffers every response up to `maxBodyBytes`, so
+  send a large or streaming download with `cache.Skip(ctx)`, which
+  passes it straight to `Wrapped`.
 - **Entry layout:** a JSON meta file (status, headers, timestamp)
   and a raw body, each written atomically
   (`atomic-rename-samedir`). Write the body first; meta is the
@@ -59,7 +62,7 @@ Cache → UserAgent → Retry → Logging → transport
   config or unopenable DB can't block reclaiming disk. Delete only
   names the transport mints (64 lowercase hex plus a known suffix),
   skip symlinks and subdirectories, honor `--dry-run`, and confirm
-  like any destructive command. Check `ctx` per entry
+  like any destructive command (byob-prompter.5). Check `ctx` per entry
   (byob-lifecycle.2) and report what a cancelled sweep never reached
   (byob-lifecycle.1).
 
@@ -81,13 +84,16 @@ type CachingTransport struct {
 func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
     // GET by default; POST only when the caller opted in with
     // cache.WithCacheablePOST(ctx). Writes are never marked cacheable.
+    // cache.Skip(ctx) opts a large or streaming download out.
     cacheable := req.Method == http.MethodGet ||
         (req.Method == http.MethodPost && cacheablePOST(req.Context()))
-    if !cacheable {
+    if !cacheable || skipped(req.Context()) {
         return t.Wrapped.RoundTrip(req)
     }
 
-    bodyBytes, err := readAndRestoreBody(req) // buffer + reset Body/GetBody/ContentLength
+    // A clone with Body/GetBody/ContentLength reset over the buffered
+    // bytes; RoundTrip must not mutate the caller's request.
+    req, bodyBytes, err := cloneWithBufferedBody(req)
     if err != nil { return nil, err }
 
     key := cacheKey(req.Method, req.URL.String(), bodyBytes)
@@ -99,14 +105,14 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
         return buildResponse(req, meta, cachedBody), nil
     }
     if haveCache { // past TTL: try a cheap 304 revalidation
-        req = withConditionalValidators(req, meta) // clones; RoundTrip must not mutate
+        setConditionalValidators(req, meta) // on our clone
     }
 
     resp, err := t.Wrapped.RoundTrip(req)
     if err != nil { return nil, err }
 
     if resp.StatusCode == http.StatusNotModified && haveCache {
-        _ = resp.Body.Close()
+        _ = resp.Body.Close() // a 304 has no body to lose
         meta.Timestamp = time.Now()
         t.writeMeta(key, meta) // bump timestamp; body untouched
         return buildResponse(req, meta, cachedBody), nil
@@ -115,7 +121,7 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
     // ReadAllLimit (byob-http-client.2) reads maxBodyBytes+1 and fails
     // with ErrBodyTooLarge, so an oversized body never reaches writeCache.
     body, err := httpio.ReadAllLimit(resp.Body, maxBodyBytes)
-    _ = resp.Body.Close()
+    _ = resp.Body.Close() // fully read or already failed above
     if err != nil { return nil, err }
     if resp.StatusCode == http.StatusOK {
         t.writeCache(key, resp, body) // body first, then meta; both best-effort

@@ -29,7 +29,8 @@ Tradeoffs: you write the fakes. Hand-roll per-test fakes for narrow
 interfaces; for a wide one use one shared func-field fake
 (byob-testing.5), not codegen (`mockery`, `counterfeiter`), whose
 expectation DSLs pull tests toward asserting call sequences. TTY paths
-need an explicit `SetStdoutTTY(true)`, which keeps them deliberate.
+need an explicit `ios.SetStdoutTTY(true)` (byob-iostreams.1), which
+keeps them deliberate.
 
 ## Design
 
@@ -43,11 +44,11 @@ func Test() (ios *IOStreams, stdin, stdout, stderr *bytes.Buffer) {
 // A whole test:
 func TestListTSV(t *testing.T) {
     ios, _, stdout, stderr := iostreams.Test()
-    f := &Factory{
+    f := &cmdutil.Factory{
         IOStreams: ios,
         Prompter:  &prompt.Stub{Confirms: []bool{true}}, // byob-prompter.4
         // Lazy fields are closures (byob-factory-di.1).
-        Store: func(context.Context) (Store, error) { return fakeStore, nil },
+        Store: func(context.Context) (store.Store, error) { return fakeStore, nil },
     }
 
     cmd := NewCmdList(f, nil)
@@ -55,7 +56,7 @@ func TestListTSV(t *testing.T) {
     if err := cmd.Execute(); err != nil {
         t.Fatalf("list --limit 2: %v", err)
     }
-    if got, want := stdout.String(), "item-1\titem-2"; !strings.Contains(got, want) {
+    if got, want := stdout.String(), "item-1\nitem-2\n"; !strings.Contains(got, want) {
         t.Errorf("stdout = %q, want it to contain %q", got, want)
     }
     if got := stderr.String(); got != "" {

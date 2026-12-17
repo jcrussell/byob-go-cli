@@ -16,33 +16,39 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: A cap on the bytes read does not bound what a decoder allocates - check image.DecodeConfig and refuse a declared size above the largest legitimate one before decoding; copy a decompressed stream through a limit
+  - version: v0.5.0
+    kind: correction
+    summary: A Transport built from a literal has no Proxy and, with DialContext set, no HTTP/2 - clone http.DefaultTransport and set the extra timeouts on the clone
+    check: grep for &http.Transport{ with DialContext set and no Proxy or ForceAttemptHTTP2 field; that client ignores HTTPS_PROXY and NO_PROXY and speaks only HTTP/1.1
 ---
 
 ## Description
 
-Problem: `http.DefaultClient` has no timeouts, so a hung TCP
-handshake hangs forever regardless of `ctx.Done()`. Building a
-tuned client eagerly in `main()` costs every command that never
-makes a request.
+Problem: `http.DefaultClient` has no response-header or overall
+timeout, so a server that accepts and never answers hangs any
+request whose ctx has no deadline. Building a tuned client eagerly
+in `main()` costs every command that never makes a request.
 
 Idea:
 
 - **Lazy on the Factory.** `f.HTTPClient() (*http.Client, error)`
   behind `sync.OnceValues` (byob-factory-di.1, byob-config.3).
-- **Explicit transport timeouts.** Set `DialContext`,
-  `TLSHandshakeTimeout`, `ResponseHeaderTimeout`,
-  `ExpectContinueTimeout` and `IdleConnTimeout`; `DefaultTransport`
-  lacks `ResponseHeaderTimeout`. They catch network hangs `ctx`
-  can't. Leave client-wide `Timeout` at 0 so streaming downloads
+- **Clone `http.DefaultTransport` and add what it lacks.** The
+  clone keeps the proxy settings, HTTP/2 and the dial, TLS and idle
+  timeouts; set `ResponseHeaderTimeout` on it. A `&http.Transport{}`
+  literal ignores `HTTPS_PROXY`, and with `DialContext` set it drops
+  HTTP/2. The timeouts bound a hang when the caller's ctx has no
+  deadline. Leave client-wide `Timeout` at 0 so streaming downloads
   and uploads aren't killed mid-transfer; bound total time with
   per-request `ctx`.
 - **Never set `Accept-Encoding` yourself.** The transport adds
   `gzip` and decompresses for you; setting the header disables
   auto-decompression and you read compressed bytes as text.
 - **Cap every untrusted body read**, or a multi-GB body OOMs the
-  client. Use `http.MaxBytesReader` or a `ReadAllLimit` helper (in a
-  small dependency-free package) that reads `max+1` bytes and
-  returns `ErrBodyTooLarge`, never the partial body. Never
+  client. Use `http.MaxBytesReader(nil, resp.Body, max)` or a
+  `ReadAllLimit` helper (in a small dependency-free package) that
+  reads `max+1` bytes and returns `ErrBodyTooLarge`, never the
+  partial body. Never
   `io.ReadAll(io.LimitReader(r, max))`: it truncates with a nil
   error, so the body fails to parse far from the cause or gets
   cached as a good entry. Pick the ceiling per call site.
@@ -61,18 +67,11 @@ for anyone who grabs it for ad-hoc use. Say so in its docstring.
 
 ```go
 func newHTTPClient(ua string) *http.Client {
-    tp := &http.Transport{
-        DialContext: (&net.Dialer{
-            Timeout:   10 * time.Second,
-            KeepAlive: 30 * time.Second,
-        }).DialContext,
-        TLSHandshakeTimeout:   10 * time.Second,
-        ResponseHeaderTimeout: 30 * time.Second,
-        ExpectContinueTimeout: 1 * time.Second,
-        IdleConnTimeout:       90 * time.Second,
-        MaxIdleConns:          100,
-        MaxIdleConnsPerHost:   10,
-    }
+    // Clone keeps Proxy, HTTP/2 and DefaultTransport's dial, TLS and
+    // idle timeouts.
+    tp := http.DefaultTransport.(*http.Transport).Clone()
+    tp.ResponseHeaderTimeout = 30 * time.Second
+    tp.MaxIdleConnsPerHost = 10
     return &http.Client{
         Transport: buildTransport(ua, tp),
         Timeout:   0, // use per-request ctx, not a client-wide timeout

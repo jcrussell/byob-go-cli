@@ -27,8 +27,9 @@ stdlib is genuinely insufficient *and* the dep is pure-Go
   (byob-release.8), `charm.land/huh` (prompts, byob-prompter.2),
   `bubbles/spinner` and `schollz/progressbar` (byob-progress.3),
   `golang.org/x/sync/errgroup` (byob-lifecycle.3),
-  `zalando/go-keyring` (byob-security.4), and goreleaser (build-time
-  only, byob-release.4).
+  `zalando/go-keyring` (byob-security.4), `go.yaml.in/yaml/v3`
+  (test-only, byob-release.11), and goreleaser (build-time only,
+  byob-release.4).
 - **Vet a new dep:** could a small stdlib helper do it? Is it
   pure-Go (else stop)? Is it stdlib-first itself? Which decision
   justifies it?

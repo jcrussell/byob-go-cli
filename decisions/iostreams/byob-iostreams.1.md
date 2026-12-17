@@ -42,6 +42,12 @@ func (s *IOStreams) IsStdoutTTY() bool { return s.stdoutIsTTY }
 func (s *IOStreams) IsStderrTTY() bool { return s.stderrIsTTY }
 func (s *IOStreams) ColorScheme() *ColorScheme { return s.colorScheme }
 
+// For tests: iostreams.Test() (byob-testing.1) starts with all three
+// false, so a TTY path is something a test asks for.
+func (s *IOStreams) SetStdinTTY(v bool)  { s.stdinIsTTY = v }
+func (s *IOStreams) SetStdoutTTY(v bool) { s.stdoutIsTTY = v }
+func (s *IOStreams) SetStderrTTY(v bool) { s.stderrIsTTY = v }
+
 func System() *IOStreams {
     return &IOStreams{
         In:  os.Stdin,

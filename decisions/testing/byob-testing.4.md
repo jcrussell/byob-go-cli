@@ -48,7 +48,7 @@ A new subcommand, step by step:
 // 1. Options + listRun sketch (no real implementation yet).
 type ListOptions struct {
     IO    *iostreams.IOStreams
-    Store func(context.Context) (Store, error)
+    Store func(context.Context) (store.Store, error)
 
     Format string
 }
@@ -62,13 +62,13 @@ func TestListRunTSV(t *testing.T) {
     st := fakeStoreWithItems("alpha", "beta")
     opts := &ListOptions{
         IO:     ios,
-        Store:  func(context.Context) (Store, error) { return st, nil },
+        Store:  func(context.Context) (store.Store, error) { return st, nil },
         Format: "tsv",
     }
     if err := listRun(t.Context(), opts); err != nil {
         t.Fatalf("listRun() error = %v, want nil", err)
     }
-    if got, want := stdout.String(), "alpha\tbeta\n"; got != want {
+    if got, want := stdout.String(), "alpha\nbeta\n"; got != want {
         t.Errorf("listRun() stdout = %q, want %q", got, want)
     }
 }

@@ -67,9 +67,8 @@ func Withf(err error, format string, args ...any) error {
 }
 
 // at a failure site, in a domain package:
-// path is under os.UserConfigDir() (byob-runtime-directories.1).
-if err := openConfig(path); err != nil {
-    return hint.Withf(err, "create %s or set MYTOOL_CONFIG", path)
+if err := os.MkdirAll(dir, 0o700); err != nil {
+    return hint.Withf(err, "check that %s is writable", filepath.Dir(dir))
 }
 
 // or, wrapping a call directly:

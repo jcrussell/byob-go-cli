@@ -30,6 +30,9 @@ Idea: wrap two libraries behind the Progress interface
   byob-prompter.2's huh pick, so take the same charm v2 majors under
   the `charm.land` path; a stray `github.com/charmbracelet/...` v1
   import compiles a second rendering stack.
+- **`Stop` and `Fail` wait for the program to exit.** `Send` only
+  enqueues; returning early lets the caller's next line interleave
+  with the last frame, and a fast exit leaves the cursor hidden.
 - **`schollz/progressbar/v3`** for known totals: pure Go,
   maintained, and keeps trivial progress free of a `tea.Program`.
 - **Graduate when the TUI does.** Once the tool has a real TUI
@@ -39,8 +42,7 @@ Idea: wrap two libraries behind the Progress interface
 Tradeoffs: bubbles/spinner is an `Init`/`Update`/`View` model plus a
 goroutine running `tea.Program.Run()`, heavier than a procedural
 spinner, in exchange for an active maintainer and the prompter's
-rendering stack. It replaced `briandowns/spinner`, which was small
-but went dormant. Both picks stay pure Go (byob-release.8).
+rendering stack. Both picks stay pure Go (byob-release.8).
 
 ## Design
 
@@ -55,6 +57,7 @@ import (
 
 type spinnerImpl struct {
     prog *tea.Program
+    done chan struct{} // closed when Run returns
 }
 
 type spinnerModel struct {
@@ -99,12 +102,26 @@ func NewSpinner(ctx context.Context, out io.Writer, label string) Progress {
     // spinner ignores, and NotifyContext would never fire.
     prog := tea.NewProgram(m, tea.WithOutput(out), tea.WithContext(ctx),
         tea.WithInput(nil), tea.WithoutSignalHandler())
-    return &spinnerImpl{prog: prog}
+    return &spinnerImpl{prog: prog, done: make(chan struct{})}
 }
-func (p *spinnerImpl) Start()            { go func() { _, _ = p.prog.Run() }() }
+
+// Start comes first: Send blocks until the program runs or ctx ends.
+func (p *spinnerImpl) Start() {
+    go func() {
+        defer close(p.done)
+        _, _ = p.prog.Run() // the only error is ctx's, which the command reports
+    }()
+}
 func (p *spinnerImpl) Update(msg string) { p.prog.Send(updateLabelMsg(msg)) }
-func (p *spinnerImpl) Stop()             { p.prog.Send(stopMsg{}) }
-func (p *spinnerImpl) Fail(err error)    { p.prog.Send(stopMsg{final: "✗ " + err.Error() + "\n"}) }
+func (p *spinnerImpl) Stop()             { p.finish("") }
+func (p *spinnerImpl) Fail(err error)    { p.finish("✗ " + err.Error() + "\n") }
+
+// finish waits for the last frame and the terminal restore. After
+// the program has exited, Send is a no-op and done is closed.
+func (p *spinnerImpl) finish(final string) {
+    p.prog.Send(stopMsg{final: final})
+    <-p.done
+}
 
 // pkg/cmd/progress/bar.go uses schollz/progressbar/v3 similarly
 // (standalone, not bubbletea — see tradeoffs above).

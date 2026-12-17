@@ -51,12 +51,12 @@ command, and the run function can't be exported directly.
 ```go
 type Options struct {
     IO    *iostreams.IOStreams
-    Store func(context.Context) (Store, error)
+    Store func(context.Context) (store.Store, error)
     Name  string
     Draft bool
 }
 
-func NewCmdCreate(f *Factory, runF func(context.Context, *Options) error) *cobra.Command {
+func NewCmdCreate(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{IO: f.IOStreams, Store: f.Store}
     cmd := &cobra.Command{
         Use:  "create <name>",

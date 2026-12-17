@@ -25,9 +25,10 @@ revisions:
 Problem: scripters shouldn't have to regex your TTY output.
 
 Idea: commands that print resources accept three opt-in flags:
-`--json <fields>` (a JSON array of the listed fields), `--jq <expr>`
-and `--template <tmpl>` (filter or format that JSON). Resource types
-implement `ExportData(fields) map[string]any`, a stable shape
+`--json <fields>` (a JSON array of objects holding the listed
+fields), `--jq <expr>` and `--template <tmpl>` (filter or format
+that JSON; mutually exclusive, and a usage error without `--json`).
+Resource types implement `ExportData(fields) map[string]any`, a stable shape
 independent of TTY rendering.
 
 Compile `--jq` and `--template` in `PreRunE`, not at write time, so
@@ -56,14 +57,53 @@ type Exporter interface {
     ExportData(fields []string) map[string]any
 }
 
-func AddJSONFlags(cmd *cobra.Command, exp *exportOptions) {
+// pkg/cmdutil/export.go
+type ExportOptions struct {
+    Fields   []string
+    JQ       string
+    Template string
+
+    code *gojq.Code         // set by Compile
+    tmpl *template.Template // text/template
+}
+
+func AddJSONFlags(cmd *cobra.Command, exp *ExportOptions) {
     cmd.Flags().StringSliceVar(&exp.Fields, "json", nil,
         "output JSON with the given fields")
     cmd.Flags().StringVar(&exp.JQ, "jq", "",
         "filter --json output with a jq expression")
     cmd.Flags().StringVar(&exp.Template, "template", "",
         "format --json output with a Go template")
+    cmd.MarkFlagsMutuallyExclusive("jq", "template")
 }
+
+// Compile runs in PreRunE: compile once, fail fast as a usage error.
+func (e *ExportOptions) Compile() error {
+    if e.Fields == nil && (e.JQ != "" || e.Template != "") {
+        return FlagErrorf("--jq and --template require --json")
+    }
+    if e.JQ != "" {
+        q, err := gojq.Parse(e.JQ)
+        if err != nil {
+            return FlagErrorf("invalid --jq expression: %w", err)
+        }
+        // Parse alone accepts undefined funcs/vars.
+        if e.code, err = gojq.Compile(q); err != nil {
+            return FlagErrorf("invalid --jq expression: %w", err)
+        }
+    }
+    if e.Template != "" {
+        var err error
+        if e.tmpl, err = template.New("out").Parse(e.Template); err != nil {
+            return FlagErrorf("invalid --template: %w", err)
+        }
+    }
+    return nil
+}
+
+// Write encodes data as JSON, through the compiled jq program or
+// template when one is set. It never re-parses.
+func (e *ExportOptions) Write(w io.Writer, data any) error { /* ... */ }
 
 // Field is one --json field of row type R. Get's ok is false for a
 // field that does not apply to the row, which is then left out.
@@ -114,17 +154,9 @@ func (w widget) ExportData(fields []string) map[string]any {
     return widgetFields.Export(w, fields)
 }
 
-// in PreRunE: compile once, fail fast as a usage error.
-if exp.JQ != "" {
-    q, err := gojq.Parse(exp.JQ)
-    if err != nil {
-        return cmdutil.FlagErrorf("invalid --jq expression: %w", err)
-    }
-    code, err := gojq.Compile(q) // Parse alone accepts undefined funcs/vars
-    if err != nil {
-        return cmdutil.FlagErrorf("invalid --jq expression: %w", err)
-    }
-    exp.code = code // *gojq.Code; writeJSON runs it, never re-parses
+// in the command's PreRunE:
+if err := exp.Compile(); err != nil {
+    return err
 }
 
 // in runFunc:
@@ -133,7 +165,7 @@ if exp.Fields != nil {
     for _, it := range items {
         data = append(data, it.ExportData(exp.Fields))
     }
-    return writeJSON(opts.IO.Out, data, exp.code, exp.tmpl) // compiled in PreRunE
+    return exp.Write(opts.IO.Out, data)
 }
 // else fall through to table renderer
 ```

@@ -10,5 +10,5 @@ labels:
 
 ## Description
 
-Multi-engine persistent storage for CLI state: sqlite + postgres behind a consumer-scoped Store interface. CockroachDB rides the postgres wire protocol.
+Multi-engine persistent storage for CLI state: sqlite + postgres behind a consumer-scoped Store interface.
 

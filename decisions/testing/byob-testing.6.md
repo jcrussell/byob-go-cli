@@ -35,7 +35,8 @@ a message.
 
 Tradeoffs: the display is quantized to the tick and drifts between
 events: fine for progress, wrong for anything billed or logged
-(source those from domain events, byob-storage.5). Wall-clock reads
+(source those from domain events, stamped through byob-storage.5's
+injected clock). Wall-clock reads
 belong in the producer that stamps the event, never in the view.
 
 ## Design

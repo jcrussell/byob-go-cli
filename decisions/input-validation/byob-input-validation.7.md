@@ -52,9 +52,7 @@ Rules:
   something close.** A key names what it measures, not how it's made
   (`parking_spaces`, not `estimated_spaces`). A value derived
   differently from a stored one gets its own member, even when the
-  two mostly agree. Downstream, a "% paved" map borrowed a key that
-  meant footprint share, and showed the wrong figure under the right
-  label.
+  two mostly agree.
 - **Leave out sets the data decides.** A cell grammar, a free-form
   label or anything users extend in config stays with the code that
   parses it.

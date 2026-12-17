@@ -13,8 +13,8 @@ labels:
 
 Problem: when each control reads and writes the URL, history and DOM
 on its own, every new control adds a way for the page to disagree
-with itself. Downstream, Back across a city switch left the snapshot
-picker on its default, and each fix found another path.
+with itself: Back after changing one control leaves another showing
+its default.
 
 Idea: one plain object is the page's view state; everything else is
 derived from it.
@@ -72,17 +72,23 @@ export const fromQuery = (q) => ({ ...initial, /* parsed, validated */ });
 // site/app.js: the only writer of history and the DOM.
 let state = initial;
 export function dispatch(action, { push = false, fromURL = false } = {}) {
-  state = reduce(state, action);
+  const next = reduce(state, action);
+  try {
+    render(next); // throws before it touches the DOM
+  } catch (err) {
+    showBanner(document.body, err); // state, URL and page still agree
+    return;
+  }
+  state = next;
   // An action that came from the URL already matches it: recording
   // it again would rewrite the entry Back just restored.
   // The router coalesces replaces and flushes on pagehide.
   if (!fromURL) router.record(toQuery(state), { push });
-  render(state);
 }
-const fromURL = () =>
+const syncFromURL = () =>
   dispatch({ type: "url", state: fromQuery(location.search) }, { fromURL: true });
-addEventListener("popstate", fromURL);
-// boot() calls fromURL() too: state starts from the URL, never from
-// a default.
+addEventListener("popstate", syncFromURL);
+// boot() calls syncFromURL() too: state starts from the URL, never
+// from a default.
 ```
 

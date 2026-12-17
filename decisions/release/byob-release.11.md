@@ -35,9 +35,10 @@ and the gate is checked, not trusted.
   outputs also fail on `git diff --exit-code`; skip that diff for
   gitignored outputs, where it always passes.
 - **Render the changelog from real history.** Snapshot mode skips
-  it, so run the release's exclude and group regexes over commits
-  since the last tag (byob-user-docs.4) and fail if anything lands
-  in Other.
+  it, so a `release`-tagged `TestRelease_Changelog` reads the
+  exclude and group regexes from `.goreleaser.yml`, runs them over
+  the subjects since the last tag (byob-user-docs.4) and fails if
+  anything lands in Other.
 - **One verify target.** Per-push CI and the release run the same
   `make ci`. The release may add steps, never drop or soften one (no
   `-short`, no skipped integration tier).
@@ -48,10 +49,9 @@ and the gate is checked, not trusted.
   its called jobs request. A test fails when a gate misses a job or
   a `checks` job calls anything else.
 
-Tradeoffs: minutes on every PR, plus a YAML parser in the test
-build, a new dependency that lands with this decision cited
-(byob-release.10). Don't win the time back with path filters: the
-smoke config went stale through edits to other files.
+Tradeoffs: minutes on every PR, plus `go.yaml.in/yaml/v3` in the
+test build (byob-release.10). Don't win the time back with path
+filters: edits to other files are what make a smoke config stale.
 
 When not to use: a library or CLI with no release workflow or
 deploy.
@@ -72,8 +72,7 @@ jobs:
       - uses: actions/checkout@<sha>
       - uses: actions/setup-go@<sha>
         with: { go-version-file: go.mod }
-      # ...install golangci-lint at its pin (byob-release.7)
-      - run: make ci
+      - run: make ci   # lint and govulncheck run from tools/go.mod
   release-dry:
     runs-on: ubuntu-latest
     permissions: { contents: read }
@@ -88,11 +87,11 @@ jobs:
           version: <exact>
           # --snapshot skips publishing but not signing, and keyless
           # cosign (byob-security.3) has no OIDC token on a PR.
+          # Its before hook runs go generate (byob-release.4); for
+          # gitignored output, generating is the check.
           args: release --snapshot --clean --skip=sign
-      - run: go test -count=1 -tags release -run TestRelease_Smoke ./integration/
-      - run: go generate ./...   # gitignored output: generating it is the check,
-                         # and it clears the directory first (byob-output.3)
-      - run: ./scripts/changelog-check.sh   # regexes over <last-tag>..HEAD
+      # TestRelease_Smoke, and TestRelease_Changelog over <last-tag>..HEAD
+      - run: go test -count=1 -tags release -run '^TestRelease_' ./integration/
 ```
 
 ```yaml
@@ -112,7 +111,7 @@ jobs:
 ```
 
 ```go
-// internal/repotest/workflows_test.go
+// internal/repotest/workflows_test.go (imports go.yaml.in/yaml/v3)
 // Each workflow's publishing job must need every other job in it,
 // and each checks job must call checks.yml.
 func TestPublishJobsNeedEveryJob(t *testing.T) {
@@ -176,5 +175,5 @@ func TestRelease_Smoke(t *testing.T) {
 ```
 
 `make ci` is byob-release.3's verify target; `go generate` runs
-byob-user-docs.2's generator.
+byob-output.3's generator.
 

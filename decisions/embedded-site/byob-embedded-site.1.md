@@ -27,7 +27,7 @@ of rule, and give every rule one implementation.
   calls the *same Go* compiled to WASM. JS never re-derives a default
   or re-implements a formula.
 - **JS owns presentation**: layout, which nodes a chart draws at this
-  width, folding for display, hover and focus. Go doesn't precompute
+  width, collapsing small items into "other", hover and focus. Go doesn't precompute
   presentation, and no Go function replays the client's shaping to
   check it; that's a second implementation.
 - **Write the boundary down** in the agent guide or the export's
@@ -58,7 +58,7 @@ Go (export, or WASM from the same package)   JS (site/)
   forecast.Simulate, tier bounds, defaults  ->  sliders read bounds
   money.Format for published figures        ->  shows strings as given
   classification, totals, which-items rule  ->  draws them
-                                                layout, fold, focus
+                                                layout, collapse, focus
 ```
 
 ```go

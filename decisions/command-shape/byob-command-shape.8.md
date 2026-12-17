@@ -11,8 +11,9 @@ labels:
   - output
 revisions:
   - version: v0.5.0
-    kind: extension
-    summary: Don't pin per-check verdicts over the committed corpus as a golden - CI runs verify --strict over it; tests assert the verdict mechanism on planted subjects (byob-testing.8 carries the check for an existing golden)
+    kind: correction
+    summary: Don't pin per-check verdicts over the committed corpus as a golden (v0.4.0 said to) - CI runs verify --strict over it; tests assert the verdict mechanism on planted subjects
+    check: grep the e2e tier for a committed file that lists verify check IDs with a status and a subject count
 ---
 
 ## Description
@@ -20,7 +21,6 @@ revisions:
 Problem: scripts and CI trust a verify (or doctor, or check)
 command's exit code, and plain pass/fail reports a check that had
 nothing to examine, or compared a figure with itself, as clean.
-Downstream, a verify passed with a quarter of the amounts perturbed.
 A gate that stays red until unrelated work lands gets commented out.
 
 Idea: five statuses, decided in one place, and an exit code that
@@ -39,32 +39,33 @@ different claims.
   subject count, unit, findings and a summary for each outcome; a
   single `result()` picks the status. Findings are tested before
   the count, so findings over zero subjects fail (a bug in the
-  check). Zero subjects is `vacuous`, never `pass`. An unknown
-  status becomes `error`.
-- **A check does no I/O.** It reads a `Subject` loaded once, so each
+  check). Zero subjects is `vacuous`, never `pass`.
+- **A check does no I/O.** It reads data loaded once, so each
   check is unit-testable with a fixture (byob-testing.7: prove each
   can fail).
 - **Say what was examined.** Every result carries the subject count.
   A vacuous summary names what was absent ("no link carries a
   transfer ID"), not "0 subjects".
 - **Vacuous is not green.** It's excluded from the pass count and
-  fails the run under `--strict`. Allow declared exemptions, each
-  naming its reason and the work item that retires it. A
-  declaration whose check now reaches pass or fail is stale and
+  fails the run under `--strict`. A check may be declared vacuous,
+  each declaration naming its reason and the work item that retires
+  it. A declaration whose check now reaches pass or fail is stale and
   fails every run, strict or not. `skipped`, `error` and a check
   missing from a subset run don't make one stale.
 - **Prefer independent witnesses.** Recomputing the producer's
-  figure from its own inputs catches drift, not wrong answers; name
-  such checks as ratchets. Where you can, check against something
-  the producer didn't make, such as re-parsing the verbatim source
-  token or confirming a stored offset still points at it.
+  figure from its own inputs catches drift, not wrong answers; label
+  such a check "drift" in the report. Where you can, check against
+  something the producer didn't make, such as re-parsing the verbatim
+  source token or confirming a stored offset still points at it.
 - **Exit codes are fixed.** 0 clean. A dedicated constant (say 4,
   clear of byob-errors.1's `ErrNoResults` 3) for "report not
   clean": a fail, an error, a stale declaration, or vacuous under
-  `--strict`. 1 when no report could be produced. 2 for bad flags.
-  Never the failure count (byob-errors.6).
-- **The report is data.** `--json` emits the full report on Out
-  (byob-output.2); the human summary goes to ErrOut.
+  `--strict`. Return `&cmdutil.ExitCodeError{Code: exitReportNotClean}`
+  (byob-errors.1). 1 when no report could be produced. 2 for bad
+  flags. Never the failure count (byob-errors.6).
+- **The report is data, on Out.** A bare `--json` (a bool here, not
+  byob-output.2's field list) emits the full report and moves the
+  human summary to ErrOut.
 - **The gate tests the corpus; tests test the gate.** CI runs
   `verify --strict` over the committed corpus, the only place
   real-data verdicts are asserted; don't pin them again in `go
@@ -109,7 +110,7 @@ func (c conclusion) result() Result {
     }
 }
 
-type vacancy struct{ reason, retiredBy string } // retiredBy: the work item, never empty
+type declaration struct{ reason, retiredBy string } // retiredBy: the work item, never empty
 
 const exitReportNotClean = 4 // fixed: a count would wrap at 256; 3 is ErrNoResults
 
