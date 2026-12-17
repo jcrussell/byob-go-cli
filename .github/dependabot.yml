@@ -1,0 +1,19 @@
+# byob-security.1: every ecosystem with a lockfile, dev tooling
+# included. Prefixes follow the Conventional Commits history
+# (byob-user-docs.4).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/", "/tools"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope

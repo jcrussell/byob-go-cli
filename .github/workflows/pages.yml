@@ -26,7 +26,7 @@ jobs:
           # for users of go run/go install and carries no toolchain line
           # (one would make every user on an older Go download it). CI
           # builds, tests and scans with this exact Go (byob-security.2).
-          # Keep it the same in ci.yml, release.yml and pages.yml.
+          # Every workflow pins the same Go (TestWorkflowPinsAgree).
           go-version: '1.27.5'
           cache: true
 

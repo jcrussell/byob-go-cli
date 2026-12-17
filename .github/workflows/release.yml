@@ -31,14 +31,15 @@ jobs:
           # for users of go run/go install and carries no toolchain line
           # (one would make every user on an older Go download it). CI
           # builds, tests and scans with this exact Go (byob-security.2).
-          # Keep it the same in ci.yml, release.yml and pages.yml.
+          # Every workflow pins the same Go (TestWorkflowPinsAgree).
           go-version: '1.27.5'
           cache: true
 
       - name: Install bd
         # Pinned: the release asset is built with this bd, so a new bd
         # release must not change it silently. To bump, update both
-        # values from the release's checksums.txt (and in ci.yml).
+        # values from the release's checksums.txt, in every workflow
+        # (TestWorkflowPinsAgree).
         env:
           BD_VERSION: 1.3.4
           BD_SHA256: 175c26904bde3ff9168d2282ff6b56f17b17f60c22fa5acb3dacc9fb3465303a
