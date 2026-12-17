@@ -212,17 +212,21 @@ as a build artifact, but that file is gitignored — it's not source,
 it's what CI uploads. `make import` pushes the markdown file tree
 back into the DB.
 
-The make targets run the maintainer commands (`join`, `split`,
-`check`, `site`) from a separate binary, `go run ./cmd/byob-dev`.
-`cmd/byob` holds only what target repos run, so `go run …/cmd/byob@vX`
-downloads none of the site renderer's dependencies.
+`make import` and `make export` run `byob-dev import` and `byob-dev
+export`; the maintainer commands live in a separate binary,
+`go run ./cmd/byob-dev`. `cmd/byob` holds only what target repos run,
+so `go run …/cmd/byob@vX` downloads none of the site renderer's
+dependencies. `make ci` runs every check CI runs (lint, vet, the
+tests with `-tags bd` against the `bd` on your PATH, govulncheck,
+`byob-dev check`); `TestCommittedTreesRoundTrip` fails when a hand
+edit isn't in the form `split` writes.
 
 `decisions/.byob-split` and `memories/.byob-split` are manifests
 listing every file `split` wrote; commit them with the trees. `split`
 deletes only files a manifest lists, so a decision you wrote by hand
 and haven't imported yet survives `make export`. When a manifest
 doesn't match its tree (say, a hand-added decision not yet through
-bd), `make check` fails and tells you to run `make import && make
+bd), `byob-dev check` fails and tells you to run `make import && make
 export`.
 
 ### Revision entries
@@ -247,7 +251,7 @@ they show up as "wording only". A newly added decision needs none
 either; it shows up as new. Entries live only in the markdown —
 `join` leaves them out of the JSONL and `split` carries them over
 from the existing file, since bd has nowhere to store them.
-`make check` validates them, and the release workflow fails a tag
+`byob-dev check` validates them, and the release workflow fails a tag
 whose entries name a later version.
 
 Entries describe what changed between releases, not between commits:
@@ -296,7 +300,7 @@ truth this repo tracks.
 The decisions and memories also render as a browsable static site at
 **https://jcrussell.github.io/byob-go-cli/**. The site is built by
 `.github/workflows/pages.yml` on every push to `main`; locally,
-`make site` produces a copy in `_site/`. The build records what it
+`go run ./cmd/byob-dev site` produces a copy in `_site/`. The build records what it
 wrote in `_site/.byob-site` and refuses a non-empty directory
 without that manifest, so a `_site/` from an older build has to be
 removed once.

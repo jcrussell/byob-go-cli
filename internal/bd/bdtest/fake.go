@@ -45,6 +45,9 @@ type Fake struct {
 	OnWrite func(op string)
 	// LateWrites logs each write attempted on a cancelled ctx.
 	LateWrites []string
+
+	// Exported is what Export returns: the test plants bd's JSONL.
+	Exported []byte
 }
 
 // begin gates a write: on a done ctx it logs the attempt and refuses.
@@ -299,4 +302,12 @@ func union(a, b []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Export returns Exported.
+func (f *Fake) Export(context.Context) ([]byte, error) {
+	if err := f.fail("export"); err != nil {
+		return nil, err
+	}
+	return f.Exported, nil
 }

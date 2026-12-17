@@ -39,7 +39,7 @@ type Dependency struct {
 	Type        string `json:"type"`
 }
 
-// Client is every bd operation install and upgrade need.
+// Client is every bd operation byob and byob-dev need.
 type Client interface {
 	// Version returns bd's version as vN.N.N.
 	Version(ctx context.Context) (string, error)
@@ -63,6 +63,9 @@ type Client interface {
 	// other beads' dependency links and rewrites their text mentions.
 	Close(ctx context.Context, ids []string, reason string) error
 	Forget(ctx context.Context, key string) error
+	// Export returns `bd export --include-memories`: every record and
+	// memory as JSONL.
+	Export(ctx context.Context) ([]byte, error)
 }
 
 // MinVersion is the oldest bd byob supports (`bd init --init-if-missing`).
@@ -284,6 +287,11 @@ func (b *Exec) Close(ctx context.Context, ids []string, reason string) error {
 func (b *Exec) Forget(ctx context.Context, key string) error {
 	_, err := b.run(ctx, true, "forget", key)
 	return err
+}
+
+// Export runs `bd export --include-memories`.
+func (b *Exec) Export(ctx context.Context) ([]byte, error) {
+	return b.run(ctx, false, "export", "--include-memories")
 }
 
 // CheckVersion fails when v (as Version returns it) is older than MinVersion.

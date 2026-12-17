@@ -100,7 +100,7 @@ func NewCmdSplit(f *cmdutil.Factory, runF func(context.Context, *Options) error)
 			if runF != nil {
 				return runF(c.Context(), opts)
 			}
-			return splitRun(c.Context(), opts)
+			return Run(c.Context(), opts)
 		},
 	}
 	cmd.Flags().StringVar(&opts.DecisionsDir, "decisions-dir", "decisions", "decisions tree root")
@@ -117,7 +117,9 @@ func plainName(s string) bool {
 		!strings.HasPrefix(s, ".") && filepath.IsLocal(s) && filepath.Base(s) == s
 }
 
-func splitRun(ctx context.Context, opts *Options) error {
+// Run writes the JSONL on opts.IO.In into the trees. Callers run
+// opts.Validate first.
+func Run(ctx context.Context, opts *Options) error {
 	// Parse and check all input before touching either tree.
 	var (
 		beadsList []*beads.Bead

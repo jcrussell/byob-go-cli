@@ -52,7 +52,7 @@ func TestSplitRun_writesDecisionAndMemoryFiles(t *testing.T) {
 		DecisionsDir: filepath.Join(tmp, "decisions"),
 		MemoriesDir:  filepath.Join(tmp, "memories"),
 	}
-	if err := splitRun(t.Context(), opts); err != nil {
+	if err := Run(t.Context(), opts); err != nil {
 		t.Fatalf("splitRun: %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestSplitRun_invalidJSONL(t *testing.T) {
 		DecisionsDir: filepath.Join(t.TempDir(), "decisions"),
 		MemoriesDir:  filepath.Join(t.TempDir(), "memories"),
 	}
-	if err := splitRun(t.Context(), opts); err == nil {
+	if err := Run(t.Context(), opts); err == nil {
 		t.Fatal("expected error on invalid JSONL")
 	}
 }
@@ -120,7 +120,7 @@ func TestSplitRun_preservesRevisions(t *testing.T) {
 		`{"id":"x","title":"X Cat","issue_type":"byob","priority":2,"status":"open","dependencies":[]}`,
 		`{"id":"x.1","title":"First Child","issue_type":"byob","priority":2,"status":"open","description":"New body.","dependencies":[{"issue_id":"x.1","depends_on_id":"x","type":"parent-child","metadata":"{}"}]}`,
 	}, "\n"))
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -157,7 +157,7 @@ func TestSplitRun_refusesEmptyInputBeforeWiping(t *testing.T) {
 	for _, in := range []string{"", `{"_type":"memory","key":"k","value":"v"}` + "\n"} {
 		ios, _, _, _ := iostreams.Test()
 		ios.In = bytes.NewBufferString(in)
-		err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: filepath.Join(tmp, "memories")})
+		err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: filepath.Join(tmp, "memories")})
 		if err == nil || !strings.Contains(err.Error(), "no decision records") {
 			t.Errorf("input %q: err = %v", in, err)
 		}
@@ -265,7 +265,7 @@ func TestSplit_rejectsPathEscape(t *testing.T) {
 		ios, _, _, _ := iostreams.Test()
 		ios.In = bytes.NewBufferString(twoDecisions + line + "\n" + good)
 		o.IO = ios
-		err := splitRun(t.Context(), o)
+		err := Run(t.Context(), o)
 		if err == nil || !strings.Contains(err.Error(), "plain names") {
 			t.Errorf("%s: err = %v, want a plain-name refusal", line, err)
 		}
@@ -278,7 +278,7 @@ func TestSplit_rejectsPathEscape(t *testing.T) {
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions + good)
 	o := &Options{IO: ios, DecisionsDir: filepath.Join(tmp, "decisions"), MemoriesDir: filepath.Join(tmp, "memories")}
-	if err := splitRun(t.Context(), o); err != nil {
+	if err := Run(t.Context(), o); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(filepath.Join(tmp, "memories", "tip.md")) || !exists(filepath.Join(tmp, "memories", man)) || !exists(filepath.Join(tmp, "decisions", man)) {
@@ -301,7 +301,7 @@ func TestSplit_removesOnlyOwnedLeftovers(t *testing.T) {
 
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions + `{"_type":"memory","key":"tip","value":"v"}` + "\n")
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]bool{
@@ -344,7 +344,7 @@ func TestSplit_interruptedRunKeepsOldAndListsBoth(t *testing.T) {
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions +
 		`{"id":"y","title":"Y Cat","issue_type":"byob","priority":2,"status":"open","dependencies":[]}` + "\n")
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err == nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err == nil {
 		t.Fatal("control: the write into the read-only directory should fail")
 	}
 	if !exists(filepath.Join(dec, "x-cat", "x.1.md")) {
@@ -373,7 +373,7 @@ func TestSplit_refusesUnlistedFileInTheWay(t *testing.T) {
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions +
 		`{"id":"y","title":"Y Cat","issue_type":"byob","priority":2,"status":"open","dependencies":[]}` + "\n")
-	err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
+	err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
 	if !errors.Is(err, outdir.ErrRefused) || !errors.As(err, new(*cmdutil.FlagError)) {
 		t.Fatalf("err = %v, want a usage refusal", err)
 	}
@@ -390,7 +390,7 @@ func TestSplit_keepsUnimportedDecision(t *testing.T) {
 	dec, mem := filepath.Join(tmp, "decisions"), filepath.Join(tmp, "memories")
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions)
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
 		t.Fatal(err)
 	}
 	hand := filepath.Join(dec, "x-cat", "x.2.md")
@@ -399,7 +399,7 @@ func TestSplit_keepsUnimportedDecision(t *testing.T) {
 
 	ios, _, _, errOut := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions)
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(hand); string(got) != body {
@@ -429,7 +429,7 @@ func TestSplit_adoptsSameRecordOnly(t *testing.T) {
 	in := twoDecisions + `{"_type":"memory","key":"tip","value":"From bd."}` + "\n"
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(in)
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dec, "x-cat", "x.1.md")); !strings.Contains(string(got), "title: First Child") {
@@ -463,7 +463,7 @@ func TestSplit_adoptsSameRecordOnly(t *testing.T) {
 		}
 		ios, _, _, _ := iostreams.Test()
 		ios.In = bytes.NewBufferString(in)
-		err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
+		err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
 		if !errors.Is(err, outdir.ErrRefused) || !errors.As(err, new(*cmdutil.FlagError)) {
 			t.Errorf("%s: err = %v, want a usage refusal", name, err)
 		}
@@ -518,7 +518,7 @@ func TestSplit_refusesEmptyingMemories(t *testing.T) {
 
 	ios, _, _, _ := iostreams.Test()
 	ios.In = bytes.NewBufferString(twoDecisions)
-	err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
+	err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem})
 	if err == nil || !strings.Contains(err.Error(), "no memory records") {
 		t.Fatalf("err = %v, want a refusal to empty memories", err)
 	}
@@ -527,7 +527,7 @@ func TestSplit_refusesEmptyingMemories(t *testing.T) {
 	}
 	// --allow-empty opts in.
 	ios.In = bytes.NewBufferString(twoDecisions)
-	if err := splitRun(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
+	if err := Run(t.Context(), &Options{IO: ios, DecisionsDir: dec, MemoriesDir: mem, AllowEmpty: true}); err != nil {
 		t.Fatal(err)
 	}
 	if exists(filepath.Join(mem, "tip.md")) {

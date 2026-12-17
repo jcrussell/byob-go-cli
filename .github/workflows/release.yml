@@ -50,14 +50,11 @@ jobs:
           tar -xzf "$archive" -C "$HOME/.local/bin" bd
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Vet, test and scan
+      - name: Lint, vet, test and scan
         # A tag must pass everything main's CI runs before anything is
-        # published (byob-release.11), integration tests included
-        # (-tags bd, with bd on PATH now) and ci.yml's govulncheck job.
-        run: |
-          go vet -tags bd ./...
-          go test -race -tags bd ./...
-          make vuln
+        # published (byob-release.11): the same make ci, integration
+        # tests included (-tags bd, with bd on PATH now).
+        run: make ci
 
       - name: Initialize an empty beads database
         run: |
@@ -65,9 +62,6 @@ jobs:
           # --skip-agents: byob ships its own CLAUDE.md; do not
           # mutate it during the release build.
           BD_NON_INTERACTIVE=1 bd init --prefix byob --skip-agents
-          # Register the custom "byob" type so bd import accepts the
-          # library records on the next step.
-          bd config set types.custom "byob"
 
       - name: Revision entries must not be newer than the tag
         # An entry labelled with a later release would never be shown
@@ -80,7 +74,6 @@ jobs:
           # the empty DB and export a fresh .beads/issues.jsonl to upload.
           make import
           make export
-          make check
 
       - name: Hand the JSONL to the publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

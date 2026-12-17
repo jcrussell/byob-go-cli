@@ -126,9 +126,9 @@ gate that enforces it. When an edit changes a decision's advice (not
 just its wording), add a `revisions:` entry to its frontmatter, and
 when a release drops a shipped memory, append its key to
 `memories/retired.txt` — README's "Revision entries" section says
-how; `make check` validates both. The make targets drive the
-maintainer binary, `go run ./cmd/byob-dev`; `cmd/byob` is only
-install and upgrade. Commit the `.byob-split` manifests that
+how; `byob-dev check` validates both. `make import` and `make
+export` run the maintainer binary, `go run ./cmd/byob-dev`; `cmd/byob`
+is only install and upgrade. `make ci` runs what CI runs. Commit the `.byob-split` manifests that
 `make export` rewrites alongside the trees.
 
 Commits follow byob-user-docs.4: Conventional Commits, with `!` and
