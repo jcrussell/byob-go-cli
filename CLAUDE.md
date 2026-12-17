@@ -131,6 +131,11 @@ maintainer binary, `go run ./cmd/byob-dev`; `cmd/byob` is only
 install and upgrade. Commit the `.byob-split` manifests that
 `make export` rewrites alongside the trees.
 
+Commits follow byob-user-docs.4: Conventional Commits, with `!` and
+`old -> new` in the subject for a breaking change. Decision and memory
+text is the product: a new decision is `feat(decisions)`, changed
+advice `fix(decisions)`, wording only `docs(decisions)`.
+
 After cloning byob fresh, initialize a local beads database with
 `--skip-agents` so `bd init` doesn't re-inject its boilerplate into
 this file:
