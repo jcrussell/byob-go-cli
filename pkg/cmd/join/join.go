@@ -3,6 +3,7 @@
 package join
 
 import (
+	"context"
 	"github.com/spf13/cobra"
 
 	"github.com/jcrussell/byob-go-cli/internal/corpus"
@@ -16,7 +17,7 @@ type Options struct {
 	MemoriesDir  string
 }
 
-func NewCmdJoin(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdJoin(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
 		Use:   "join",
@@ -28,9 +29,9 @@ func NewCmdJoin(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if runF != nil {
-				return runF(opts)
+				return runF(c.Context(), opts)
 			}
-			return joinRun(opts)
+			return joinRun(c.Context(), opts)
 		},
 	}
 	cmd.Flags().StringVar(&opts.DecisionsDir, "decisions-dir", "decisions", "decisions tree root")
@@ -38,7 +39,7 @@ func NewCmdJoin(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 	return cmd
 }
 
-func joinRun(opts *Options) error {
+func joinRun(ctx context.Context, opts *Options) error {
 	c, err := corpus.LoadDir(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
 		return cmdutil.CorpusRefusal(err)

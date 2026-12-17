@@ -1,6 +1,7 @@
 package site
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,19 +15,27 @@ import (
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
 
-func TestNewCmdSite_runFOverride(t *testing.T) {
-	var captured *Options
-	cmd := NewCmdSite(&cmdutil.Factory{IOStreams: iostreams.System()}, func(o *Options) error {
-		captured = o
+// The defaults pages.yml relies on: site with no flags renders the
+// committed trees with the README intro and credits into _site/, and
+// tolerates unknown references unless --strict.
+func TestNewCmdSite_defaults(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var got *Options
+	cmd := NewCmdSite(&cmdutil.Factory{IOStreams: iostreams.System()}, func(_ context.Context, o *Options) error {
+		got = o
 		return nil
 	})
-	out := filepath.Join(t.TempDir(), "s")
-	cmd.SetArgs([]string{"--out", out, "--base-url", "/x", "--strict"})
+	cmd.SetArgs(nil)
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if captured.OutDir != out || captured.BaseURL != "/x" || !captured.Strict {
-		t.Errorf("flags not wired: %+v", captured)
+	want := Options{
+		IO: got.IO, DecisionsDir: "decisions", MemoriesDir: "memories",
+		ReadmePath: "README.md", CreditsPath: "CREDITS.md", OutDir: "_site",
+		RepoURL: "https://github.com/jcrussell/byob-go-cli",
+	}
+	if *got != want {
+		t.Errorf("defaults:\n got %+v\nwant %+v", *got, want)
 	}
 }
 

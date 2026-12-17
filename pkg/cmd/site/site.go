@@ -3,6 +3,7 @@
 package site
 
 import (
+	"context"
 	"github.com/spf13/cobra"
 
 	"github.com/jcrussell/byob-go-cli/internal/outdir"
@@ -35,7 +36,7 @@ func (o *Options) Validate() error {
 	return cmdutil.OutDirRefusal(err, "build into a new or empty directory, or remove "+o.OutDir+" and build again")
 }
 
-func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdSite(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
 		Use:   "site",
@@ -52,9 +53,9 @@ func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 				return err
 			}
 			if runF != nil {
-				return runF(opts)
+				return runF(c.Context(), opts)
 			}
-			return siteRun(opts)
+			return siteRun(c.Context(), opts)
 		},
 	}
 	cmd.Flags().StringVar(&opts.DecisionsDir, "decisions-dir", "decisions", "decisions tree root")
@@ -68,7 +69,7 @@ func NewCmdSite(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 	return cmd
 }
 
-func siteRun(opts *Options) error {
+func siteRun(ctx context.Context, opts *Options) error {
 	s, err := sitepkg.Walk(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
 		return cmdutil.CorpusRefusal(err)

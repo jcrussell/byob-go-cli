@@ -4,6 +4,7 @@ package split
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,7 +71,7 @@ func within(path, dir string) bool {
 	return err == nil && (rel == "." || filepath.IsLocal(rel))
 }
 
-func NewCmdSplit(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdSplit(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
 		Use:   "split",
@@ -94,9 +95,9 @@ func NewCmdSplit(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
 				return err
 			}
 			if runF != nil {
-				return runF(opts)
+				return runF(c.Context(), opts)
 			}
-			return splitRun(opts)
+			return splitRun(c.Context(), opts)
 		},
 	}
 	cmd.Flags().StringVar(&opts.DecisionsDir, "decisions-dir", "decisions", "decisions tree root")
@@ -113,7 +114,7 @@ func plainName(s string) bool {
 		!strings.HasPrefix(s, ".") && filepath.IsLocal(s) && filepath.Base(s) == s
 }
 
-func splitRun(opts *Options) error {
+func splitRun(ctx context.Context, opts *Options) error {
 	// Parse and check all input before touching either tree.
 	var (
 		beadsList []*beads.Bead

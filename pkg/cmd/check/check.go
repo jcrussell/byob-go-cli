@@ -4,6 +4,7 @@
 package check
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -29,7 +30,7 @@ func (o *Options) Validate() error {
 	return nil
 }
 
-func NewCmdCheck(f *cmdutil.Factory, runF func(*Options) error) *cobra.Command {
+func NewCmdCheck(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
 	opts := &Options{IO: f.IOStreams}
 	cmd := &cobra.Command{
 		Use:   "check",
@@ -50,9 +51,9 @@ to this release would ever be shown it.`,
 				return err
 			}
 			if runF != nil {
-				return runF(opts)
+				return runF(c.Context(), opts)
 			}
-			return checkRun(opts)
+			return checkRun(c.Context(), opts)
 		},
 	}
 	cmd.Flags().StringVar(&opts.DecisionsDir, "decisions-dir", "decisions", "decisions tree root")
@@ -61,7 +62,7 @@ to this release would ever be shown it.`,
 	return cmd
 }
 
-func checkRun(opts *Options) error {
+func checkRun(ctx context.Context, opts *Options) error {
 	c, err := corpus.LoadDir(opts.DecisionsDir, opts.MemoriesDir)
 	if err != nil {
 		return cmdutil.CorpusRefusal(err)
