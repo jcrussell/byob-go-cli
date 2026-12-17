@@ -90,7 +90,7 @@ jobs:
           # cosign (byob-security.3) has no OIDC token on a PR.
           args: release --snapshot --clean --skip=sign
       - run: go test -count=1 -tags release -run TestRelease_Smoke ./integration/
-      - run: make docs   # gitignored output: generating it is the check,
+      - run: go generate ./...   # gitignored output: generating it is the check,
                          # and it clears the directory first (byob-output.3)
       - run: ./scripts/changelog-check.sh   # regexes over <last-tag>..HEAD
 ```
@@ -175,6 +175,6 @@ func TestRelease_Smoke(t *testing.T) {
 }
 ```
 
-`make ci` is byob-release.3's verify target; `make docs` is
+`make ci` is byob-release.3's verify target; `go generate` runs
 byob-user-docs.2's generator.
 

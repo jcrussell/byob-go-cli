@@ -100,10 +100,11 @@ on:
 # ...the vuln job above
 ```
 
-For a local pre-commit / Makefile target:
+Locally, `make ci` runs the same scan from the pin in `tools/go.mod`
+(byob-release.3):
 
 ```make
-vuln:
-	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+ci: lint
+	go tool -modfile=tools/go.mod govulncheck ./...
 ```
 

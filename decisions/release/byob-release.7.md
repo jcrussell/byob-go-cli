@@ -11,6 +11,9 @@ revisions:
   - version: v0.4.0
     kind: extension
     summary: Lint floor adds a text-scoped SA5011 _test.go exclusion (flaky under golangci-lint), ignore ./node_modules, one .golangci-version pin
+  - version: v0.5.0
+    kind: extension
+    summary: The one pin is now a tool line in tools/go.mod - CI and make lint both run go tool -modfile=tools/go.mod golangci-lint, so there is no install step, no .golangci-version file and no drift warning (byob-release.3)
 ---
 
 ## Description
@@ -56,10 +59,12 @@ a background context).
   dereference after `t.Errorf`, so guard nils with `t.Fatal`. On
   each linter bump, retry without the exclusion over at least three
   consecutive full runs.
-- **One version pin, read everywhere.** `.golangci-version` feeds
-  CI's install step and `make lint`, which warns when the installed
-  binary differs. Two hard-coded versions drift. CI installs the
-  linter only; `make ci` runs it (byob-release.11).
+- **One version pin, read everywhere.** A `tool` line in
+  `tools/go.mod` (byob-release.3) pins golangci-lint, and `make lint`
+  and CI both run `go tool -modfile=tools/go.mod golangci-lint run`.
+  Nothing to install and nothing to drift: two hard-coded versions
+  drift, and a local install drifts from both. `make ci` runs it
+  (byob-release.11).
 
 Tradeoffs: friction when porting legacy code, small at
 template-instantiation time. Removing the floor means removing
@@ -128,26 +133,20 @@ formatters:
       - node_modules
 ```
 
-```
-# .golangci-version — the one pin; CI and the Makefile both read it.
-v2.11.4
+```sh
+# Pin or bump: adds the tool line to tools/go.mod (byob-release.3).
+go get -modfile=tools/go.mod -tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
 ```
 
 ```yaml
-# .github/workflows/checks.yml, test job (byob-release.11)
-      - name: Install golangci-lint at the pin
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$(cat .golangci-version)"
+# .github/workflows/checks.yml, test job (byob-release.11): no
+# install step; go tool builds the pinned version and caches it.
       - run: make ci   # runs the lint
 ```
 
 ```make
-# Makefile — CI is the gate; a drifted local install only warns.
 lint:
-	@pin=$$(cat .golangci-version); have=$$(golangci-lint --version 2>/dev/null | awk '{print $$4}'); \
-	if [ -n "$$have" ] && [ "v$$have" != "$$pin" ]; then \
-		echo "warning: golangci-lint v$$have installed, pinned $$pin (.golangci-version)"; \
-	fi
-	golangci-lint run
+	go tool -modfile=tools/go.mod golangci-lint run
 ```
 
 Replace `<your-org>/<bin>` with the module path so project imports

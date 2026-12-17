@@ -37,7 +37,7 @@ can't say.
   "previously", no dated run results, no tables of superseded ones.
   This is byob-comments.1's rule 3 applied to prose. History is in
   the commits and the release notes (byob-user-docs.4).
-- **Don't list what a tool prints.** `ls`, `--help`, `make help`, the
+- **Don't list what a tool prints.** `ls`, `--help`, the
   migrations directory and a registry file are already their own
   lists.
 - **Open each page with what it covers and for whom**, then the

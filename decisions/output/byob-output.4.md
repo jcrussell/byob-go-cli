@@ -41,9 +41,9 @@ Idea: determinism is a handful of mechanisms, each placed once.
   for binaries).
 - **CI rebuilds committed generated files and compares.** Regenerate
   beside the file, `cmp`, print the head of `diff -u` on failure.
-  Same shape for `gofmt -l` (prints nothing) and `go mod tidy && git
-  diff --quiet -- go.mod go.sum`, since `make fmt`/`make tidy`
-  rewrite in place and exit 0. Mark generated text `eol=lf` in
+  Same shape for `gofmt -l` (prints nothing) and `go mod tidy
+  -diff` (exits non-zero on drift), never a rewrite-in-place that
+  exits 0. Mark generated text `eol=lf` in
   `.gitattributes`. This is a freshness check, not a test oracle
   (byob-testing.8).
 - **Unit-test each mechanism.** Feed a comparator case-differing

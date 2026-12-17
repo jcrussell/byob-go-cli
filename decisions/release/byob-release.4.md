@@ -19,8 +19,8 @@ Idea: `.goreleaser.yml` owns the release matrix: linux, darwin and
 windows on amd64 and arm64; tar.gz archives (zip on windows); one
 `SHA256SUMS`; optional `brews` and `nfpms`; and `-X` ldflags on the
 same build package as the Makefile (byob-release.1). The tag
-workflow runs it (byob-release.5); `make snapshot` is the local
-dry-run.
+workflow runs it (byob-release.5); `goreleaser release --snapshot
+--clean` is the local dry-run.
 
 Tradeoffs: one more YAML schema to learn and one more tool in the CI
 runner.

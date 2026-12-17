@@ -42,7 +42,7 @@ docs style that doesn't map to one page per command.
 ## Design
 
 ```go
-// tools/gendocs/main.go — invoked via `go run ./tools/gendocs`
+// internal/gen/refdocs/main.go, run by go generate from the module root
 package main
 
 import (
@@ -73,8 +73,10 @@ func freshDir(dir string) error {
 ```
 
 ```go
-//go:generate go run ./tools/gendocs
-package root
+// generate.go, at the module root, so every path is from the root.
+package mytool
+
+//go:generate go run ./internal/gen/refdocs
 ```
 
 For man pages:

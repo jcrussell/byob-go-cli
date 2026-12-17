@@ -31,9 +31,10 @@ Idea: one static binary.
   fails with `pattern x.wasm: no matching files found`, so every CI
   job that compiles the package builds it first, including
   later-added unrelated jobs. A stale local copy embeds old bytes
-  with no warning: make the artifact a prerequisite of `make build`,
-  say in the agent docs and README that bare `go build` can ship
-  stale bytes, and add a manifest test or version stamp to make
+  with no warning: build the artifact from a `//go:generate` line
+  beside the embed, which `make` runs before compiling
+  (byob-release.3), say in the agent docs and README that bare `go
+  build` can ship stale bytes, and add a manifest test or version stamp to make
   staleness loud.
 - **Write the patterns out.** A directory pattern skips files
   starting with `.` or `_`, so `.nojekyll` vanishes silently. Name
@@ -75,9 +76,9 @@ builds it first:
 
 ```yaml
 - name: Build WASM (required by go:embed)
-  run: make wasm
-- name: Test JS
-  run: make test-js
+  run: go generate ./...
+- name: Test JS (byob-testing.10's node tag)
+  run: npm ci && go test -tags node ./internal/export/
 ```
 
 Build with CGO off, cross-compile by setting `GOOS`/`GOARCH`:

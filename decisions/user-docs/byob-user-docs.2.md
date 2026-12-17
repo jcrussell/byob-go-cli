@@ -48,10 +48,11 @@ docs/
     └── mytool_widgets_list.md
 ```
 
-Generation step (wired into `make docs` and the release workflow):
+Generation step (a `//go:generate` line, run by `make`, CI and the
+release workflow, byob-release.3):
 
 ```go
-// tools/gendocs/main.go
+// internal/gen/refdocs/main.go
 package main
 
 import (
@@ -74,9 +75,11 @@ func main() {
 }
 ```
 
-```make
-docs:
-	go run ./tools/gendocs
+```go
+// generate.go, at the module root (byob-output.3)
+package mytool
+
+//go:generate go run ./internal/gen/refdocs
 ```
 
 A docs site (MkDocs, Hugo) includes `docs/reference/` verbatim.

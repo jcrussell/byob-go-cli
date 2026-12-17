@@ -52,7 +52,7 @@ When not to use: a repo no agent works in.
 
 ## Never
 - Push, or pull with rebase: the owner pushes.
-- Edit generated files (docs/reference/, site/data/); run `make docs`.
+- Edit generated files (docs/reference/, site/data/); run `go generate ./...`.
 
 ## Workflow
 Track work in bd (`bd ready`, `bd show <id>`). One commit per bead.
