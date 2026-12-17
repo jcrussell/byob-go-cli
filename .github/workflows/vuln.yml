@@ -1,0 +1,30 @@
+name: vuln
+
+# byob-security.2: a scan that runs only on push reports nothing new
+# while the repo is quiet, so it also runs weekly.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # The same pin as ci.yml, so the scan covers the standard
+          # library CI builds with (TestWorkflowPinsAgree).
+          go-version: '1.27.5'
+          cache: true
+
+      - name: govulncheck
+        # Pinned in tools/go.mod.
+        run: go tool -modfile=tools/go.mod govulncheck ./...
