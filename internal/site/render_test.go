@@ -240,3 +240,12 @@ func TestRender_nonStrictTolerantOfUnknown(t *testing.T) {
 		t.Fatalf("non-strict Render unexpectedly failed: %v", err)
 	}
 }
+
+func TestRepoLinks_relativeLinkPointsAtRepo(t *testing.T) {
+	s := &Site{RepoURL: "https://example.com/r/"}
+	got := s.repoLinks("see [CLAUDE.md](./CLAUDE.md#x) and [web](https://a.b/c)\n")
+	want := "see [CLAUDE.md](https://example.com/r/blob/main/CLAUDE.md#x) and [web](https://a.b/c)\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

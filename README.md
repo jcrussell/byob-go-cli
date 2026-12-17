@@ -42,7 +42,7 @@ any category label) drills in.
 
 > **Agents:** if you've been asked to apply byob to an existing
 > repo, see
-> [CLAUDE.md](https://github.com/jcrussell/byob-go-cli/blob/main/CLAUDE.md#applying-byob-to-an-existing-repo)
+> [CLAUDE.md](./CLAUDE.md#applying-byob-to-an-existing-repo)
 > first. The workflow is "seed the target's beads DB from the
 > release, then file task beads" — not "review and fix."
 

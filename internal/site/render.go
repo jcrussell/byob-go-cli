@@ -53,7 +53,7 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 		if err != nil {
 			return fmt.Errorf("read README: %w", err)
 		}
-		s.IntroHTML = renderMarkdown(md, readmeIntro(string(intro)))
+		s.IntroHTML = renderMarkdown(md, s.repoLinks(readmeIntro(string(intro))))
 	}
 
 	// Resolve credits body if provided. Run through rewriteRefs so any
@@ -63,7 +63,7 @@ func Render(s *Site, outDir, readmePath, creditsPath string, strict bool, log io
 		if err != nil {
 			return fmt.Errorf("read CREDITS: %w", err)
 		}
-		s.CreditsHTML = renderMarkdown(md, s.rewriteRefs(string(body), refLog))
+		s.CreditsHTML = renderMarkdown(md, s.rewriteRefs(s.repoLinks(string(body)), refLog))
 	}
 
 	// Render decision and memory bodies.
@@ -289,6 +289,18 @@ func uniqueSorted(xs []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+var repoRelLinkRE = regexp.MustCompile(`\]\(\./`)
+
+// repoLinks points the repo-relative links in a repo document ("](./X)",
+// which GitHub resolves beside the file) at the file on the default
+// branch, since the site serves the text from another origin.
+func (s *Site) repoLinks(text string) string {
+	if s.RepoURL == "" {
+		return text
+	}
+	return repoRelLinkRE.ReplaceAllLiteralString(text, "]("+strings.TrimSuffix(s.RepoURL, "/")+"/blob/main/")
 }
 
 // readmeIntro returns the README content from the start through (but not
