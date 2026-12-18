@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jcrussell/byob-go-cli/internal/corpus"
+	"github.com/jcrussell/byob-go-cli/internal/site"
 	"github.com/jcrussell/byob-go-cli/pkg/cmd/split"
 	"github.com/jcrussell/byob-go-cli/pkg/iostreams"
 )
@@ -40,6 +41,23 @@ func TestCommittedTreesRoundTrip(t *testing.T) {
 	sameTree(t, "memories", mem)
 	if again := join(t, dec, mem); !bytes.Equal(again, jsonl) {
 		t.Error("join → split → join changed the JSONL")
+	}
+}
+
+// The committed trees render as the site with --strict, the way the
+// release workflow builds it: a byob-* reference to a decision that is
+// gone fails here, on main, not after a tag has published its asset.
+func TestCommittedSiteRendersStrict(t *testing.T) {
+	s, err := site.Walk("decisions", "memories")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.BaseURL = "/byob-go-cli"
+	s.RepoURL = "https://github.com/jcrussell/byob-go-cli"
+	var unknown bytes.Buffer
+	out := filepath.Join(t.TempDir(), "_site")
+	if err := site.Render(s, out, "README.md", "CREDITS.md", true, &unknown); err != nil {
+		t.Errorf("strict render: %v\n%s", err, unknown.String())
 	}
 }
 
