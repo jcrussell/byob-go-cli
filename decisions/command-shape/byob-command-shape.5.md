@@ -84,10 +84,7 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
         "increase log verbosity (-v=info, -vv=debug)")
     root.PersistentFlags().StringVar(&logLevel, "log-level", "",
         "explicit log level (warn|info|debug); overrides -v")
-    // Run and cobra's own help print where tests can read them.
-    root.SetOut(f.IOStreams.Out)
-    root.SetErr(f.IOStreams.ErrOut)
-    // add children...
+    // SetOut/SetErr, children: byob-errors.4 has the rest of the root.
     return root
 }
 ```

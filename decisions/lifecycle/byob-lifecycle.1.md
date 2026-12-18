@@ -46,9 +46,6 @@ its runFunc. Cancellation is a failure, never a finished run:
 
 Mapping the resulting error to an exit code is byob-errors.1's job.
 
-Tradeoffs: every blocking call must accept and pass ctx, a one-time
-audit.
-
 ## Design
 
 ```go

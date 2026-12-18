@@ -96,21 +96,13 @@ func (o *Options) Validate() error {
     return nil
 }
 
-// pkg/cmd/root/root.go — no typo exits 0.
-func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
-    root := &cobra.Command{
-        Use:  "mytool",
-        Args: cobra.NoArgs, // `mytool biuld` → "unknown command" → exit 2
-        RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
-        SilenceErrors: true,
-        SilenceUsage:  true,
-    }
-    root.SetOut(f.IOStreams.Out) // the exit-code test reads both
-    root.SetErr(f.IOStreams.ErrOut)
-    // ... AddCommand(...); each parent group gets the same Args + RunE ...
-    refuseUnknownHelpTopics(root)
-    return root
-}
+// No typo exits 0. The root (byob-errors.4's NewCmdRoot) and every
+// parent group get the same two fields:
+//
+//     Args: cobra.NoArgs, // `mytool biuld` → "unknown command" → exit 2
+//     RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
+//
+// and NewCmdRoot calls refuseUnknownHelpTopics(root) after AddCommand.
 
 // refuseUnknownHelpTopics makes `mytool help <typo>` a usage error while
 // leaving cobra's help text and completion untouched.

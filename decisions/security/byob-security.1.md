@@ -41,9 +41,6 @@ you.
   or integrity hash) **has a test** that compares it with the
   lockfile and fails until a `go generate` step updates it.
 
-Tradeoffs: pins need periodic refreshing, which Dependabot or
-Renovate does.
-
 ## Design
 
 ```bash

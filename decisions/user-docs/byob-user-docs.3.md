@@ -33,9 +33,6 @@ Don't restate a flag's default in `Long`: cobra prints it beside the
 flag. `ErrHint` messages (byob-errors.2) point at the troubleshooting
 page (byob-user-docs.5) for non-obvious failures.
 
-Tradeoffs: good Long text takes real effort, but it's the one doc
-certain to reach the user.
-
 ## Design
 
 ```go

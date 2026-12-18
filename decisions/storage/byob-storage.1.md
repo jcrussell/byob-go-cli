@@ -34,9 +34,6 @@ Idea: one consumer-scoped `Store` interface per feature
   pool sizing, SQL text, placeholder style, upsert syntax. The
   `Store` interface is the only shared surface; the factory picks
   the backend at startup (byob-storage.2).
-- **Multi-tenant CLIs** may use `RootStore.ForEntity(id) Store` so
-  the tenant ID doesn't thread through every method
-  (byob-storage.7). Most CLIs are single-tenant; skip it.
 - **Graduate to sqlc** when the schema passes ~10 tables, the same
   method diverges across backends twice, or a second contributor
   edits SQL. Until then hand-written SQL is smaller and has no

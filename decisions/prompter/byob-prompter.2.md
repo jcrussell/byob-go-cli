@@ -124,6 +124,6 @@ func (p *live) Select(ctx context.Context, msg string, options []string) (int, e
 // Input/Password/MultiSelect follow the same RunWithContext shape.
 ```
 
-Tests never instantiate `live` — they use `prompt.Stub` (byob-prompter.4),
+Tests never instantiate `live` — they use `prompt.Stub` (byob-prompter.1),
 so huh never runs in the test path.
 

@@ -57,9 +57,6 @@ Idea: emit attestations from the goreleaser release (byob-release).
   Read the identity from a published bundle and run the command once
   against a real release before documenting it.
 
-Tradeoffs: ~30 seconds per release. Users who don't verify pay
-nothing.
-
 When not to use: projects that never cut releases.
 
 ## Design
@@ -85,7 +82,7 @@ signs:
 ```
 
 ```yaml
-# .github/workflows/release.yml, the goreleaser job (byob-release.5)
+# .github/workflows/release.yml, the goreleaser job (byob-release.4)
   goreleaser:
     needs: [checks]
     runs-on: ubuntu-latest

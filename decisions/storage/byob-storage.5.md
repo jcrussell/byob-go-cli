@@ -33,9 +33,6 @@ Idea: split by column role.
 The test: "when did we write this row?" is DDL; "when should a
 future action fire?" is Go.
 
-Tradeoffs: two rules instead of one, so each new column needs a
-moment's thought about its bucket.
-
 ## Design
 
 ```sql

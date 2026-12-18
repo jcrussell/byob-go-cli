@@ -46,7 +46,7 @@ lvl, err := resolveLevel(logLevel, verbose)
 if err != nil {
     return err
 }
-f.LogLevel.Set(lvl) // the LevelVar f.Logger's handler reads (byob-logging.1)
+f.LogLevel.Set(lvl) // the LevelVar f.Logger's handler reads (byob-logging.2)
 
 // resolveLevel applies the precedence. verbose == 0 means no -v was
 // passed, so MYTOOL_LOG applies.

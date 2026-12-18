@@ -44,9 +44,9 @@ Idea: check finiteness first, everywhere a float enters.
   `Infinity`, each case first shown to fail unguarded
   (byob-testing.7).
 
-Tradeoffs: one helper and an extra clause per float. Where NaN means
-"missing", use a pointer or an explicit optional instead.
-byob-input-validation.5 covers lossy float-to-integer conversions.
+Tradeoffs: where NaN means "missing", use a pointer or an explicit
+optional instead. byob-input-validation.5 covers lossy
+float-to-integer conversions.
 
 ## Design
 

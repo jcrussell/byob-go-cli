@@ -48,8 +48,6 @@ own goroutine, so a guard around the whole fan-out never fires.
 
 This holds for any pool: errgroup, `sync.WaitGroup`, hand-rolled.
 
-Tradeoffs: one `golang.org/x` line in `go.mod`.
-
 When not to use:
 - Process-lifetime background workers: plain ctx, `select` and a
   parent shutdown channel.

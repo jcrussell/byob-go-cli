@@ -31,8 +31,6 @@ drift.
   wiring bug (a typoed flag name, a double registration), so the
   test suite catches it instead of completion silently vanishing.
 
-Tradeoffs: users wire the `eval` into their shell rc once.
-
 When not to use: a tool with two subcommands and a few flags.
 
 ## Design

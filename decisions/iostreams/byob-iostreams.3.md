@@ -22,8 +22,6 @@ removing a print would change the meaning of piped output, it goes to
 (`mytool rm | tee log`) and the question must still reach the
 terminal.
 
-Tradeoffs: authors must decide which stream each message belongs on.
-
 ## Design
 
 ```go

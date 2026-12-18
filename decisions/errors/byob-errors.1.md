@@ -43,6 +43,11 @@ commands never see a code.
   multi-way outcomes: it carries a child's exit code verbatim, or a
   domain outcome's documented one. The runner checks it with
   `errors.AsType` after the sentinels and prints nothing.
+- **Signatures return `error`, never a concrete error type**, even
+  when the only failure is one sentinel. A `func validate() *FlagError`
+  that returns `nil` hands a caller holding `var err error` a non-nil
+  interface around a typed-nil pointer, so `err != nil` is always
+  true. Callers that need a field use `errors.AsType`.
 - **Cancellation never shares exit 2 with usage errors.** Pick one
   policy, write it down where the runner maps codes, and pin it with
   tests:
@@ -86,6 +91,8 @@ type FlagError struct{ Err error }
 func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
 
+// Returns error, not *FlagError: a nil *FlagError assigned to an
+// error variable is non-nil.
 func FlagErrorf(format string, args ...any) error {
     return &FlagError{Err: fmt.Errorf(format, args...)}
 }

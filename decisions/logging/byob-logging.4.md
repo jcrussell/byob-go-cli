@@ -32,9 +32,6 @@ Idea: if the user hasn't asked for logs, print none.
   `slog` call needs it. If the tool grows a daemon mode, close it in
   the root's shutdown hook, not with a `defer` beside the open.
 
-Tradeoffs: new developers see no logs until they learn `-v`, which
-is the standard Unix reflex anyway.
-
 ## Design
 
 ```go

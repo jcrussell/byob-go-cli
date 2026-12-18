@@ -30,8 +30,6 @@ protocol level, never as SQL text.
   from the same set (byob-input-validation.7); the query helper
   re-checks and returns a plain error.
 
-Tradeoffs: only the identifier allowlist, and few queries need it.
-
 ## Design
 
 ```go

@@ -1,6 +1,6 @@
 ---
 id: byob-release.7
-title: 'Recommended .golangci.yml: pin the lint floor byob idioms assume'
+title: 'Recommended .golangci.yml: the lint floor lands first and findings break the build'
 type: byob
 priority: 2
 status: open
@@ -27,12 +27,13 @@ so without a pinned `.golangci.yml` the rules byob's idioms assume
 
 Idea: ship a recommended `.golangci.yml` with a small allowlist of
 overrides (`noctx` off in `_test.go`, where helpers legitimately use
-a background context).
+a background context). It lands in the first commit, with the cobra
+scaffold, and its findings break the build from then on.
 
 - **Enable at minimum:** `errcheck`; `noctx`; `staticcheck`,
   including the ST naming rules; `revive` with `exported`, `var-naming`,
   `receiver-naming`, `unused-receiver`; `gocritic`; `govet` with
-  `nilness` and `shadow` (backing byob-errors.5); `ineffassign`,
+  `nilness` and `shadow` (backing byob-errors.1); `ineffassign`,
   `unused`; and the `goimports` formatter for stdlib / third-party /
   project import groups. No linter checks a `Get` prefix, so
   `no-get-prefix` stays a memory enforced by review.
@@ -69,9 +70,26 @@ a background context).
   and CI both run `go tool -modfile=tools/go.mod golangci-lint run`.
   Nothing to install and nothing to drift. `make ci` runs it
   (byob-release.11).
+- **Run `make lint` before every commit**, with `make test`
+  (byob-testing.4 has the gate).
+- **New findings are build breakage.** Fix the code or the config;
+  never `//nolint` without a comment naming why it's right for that
+  line.
+- **A new or tightened linter lands in its own commit** with its
+  findings fixed in the same commit.
+- **Brown-field: config, fixes and CI enforcement land together**,
+  in the first commit after importing the byob beads and before any
+  task bead. If the fixes are too large for one PR, narrow the floor
+  (drop a linter, add an exclusion) until they fit. Never land the
+  config now and the cleanup weeks later, and no "TODO clean this up
+  later".
 
 Tradeoffs: friction when porting legacy code, small at
-template-instantiation time. To opt out, see byob-release.9.
+template-instantiation time, and growing with deferral.
+
+When not to use: if lint isn't worth it for this project, remove
+`golangci-lint` from `make lint` rather than keep a target whose
+findings are ignored.
 
 ## Design
 

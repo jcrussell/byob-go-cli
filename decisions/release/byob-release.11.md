@@ -31,7 +31,7 @@ and the gate is checked, not trusted.
   version line or hide it. The workflow step is one `go test` line;
   logic in YAML or a Makefile recipe has no tests and no linter.
 - **Run every generator in CI**, not only in the release hook: CLI
-  reference (byob-user-docs.2), man pages, completions. Committed
+  reference (byob-output.3), man pages, completions. Committed
   outputs also fail on `git diff --exit-code`; skip that diff for
   gitignored outputs, where it always passes.
 - **Render the changelog from real history.** Snapshot mode skips
@@ -61,7 +61,7 @@ deploy.
 ```yaml
 # .github/workflows/checks.yml (excerpt): every check, called by
 # ci.yml and release.yml. Pin every action by SHA and goreleaser to
-# an exact version, as byob-release.5 does.
+# an exact version, as byob-release.4 does.
 on: { workflow_call: }
 permissions: {}
 jobs:
@@ -117,7 +117,7 @@ jobs:
 func TestPublishJobsNeedEveryJob(t *testing.T) {
     for file, gate := range map[string]string{
         "ci.yml":      "deploy",
-        "release.yml": "goreleaser", // byob-release.5
+        "release.yml": "goreleaser", // byob-release.4
     } {
         path := filepath.Join("..", "..", ".github", "workflows", file)
         b, err := os.ReadFile(path)

@@ -31,7 +31,7 @@ func System() *IOStreams {
 
 // IsStdinTTY reports whether In is a terminal. A character-device
 // check is not enough: /dev/null is one, and a prompt reading EOF there
-// would decline silently instead of refusing (byob-prompter.3).
+// would decline silently instead of refusing (byob-prompter.5).
 func (s *IOStreams) IsStdinTTY() bool {
 	if s.stdinTTY != nil {
 		return *s.stdinTTY

@@ -18,7 +18,7 @@ revisions:
 ## Description
 
 Problem: once a config file or flag can set an endpoint URL (and
-byob-config.1 loads project configs from any directory), a hostile
+byob-config.3 loads project configs from any directory), a hostile
 or shared config can aim the CLI's client at whatever the user can
 reach: `localhost` admin ports, cloud metadata at
 `169.254.169.254`, RFC 1918 services behind the firewall. In CI

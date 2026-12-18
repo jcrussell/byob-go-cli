@@ -43,9 +43,6 @@ errors itself, so it owns formatting, hints and exit codes.
   the first line of every `RunE`, at one line of boilerplate per
   command.
 
-Tradeoffs: you print every error yourself, which the runner
-(byob-errors.1) already does.
-
 ## Design
 
 ```go
@@ -72,6 +69,7 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
     root.SetOut(f.IOStreams.Out)
     root.SetErr(f.IOStreams.ErrOut)
     // ... register groups and subcommands ...
+    refuseUnknownHelpTopics(root) // byob-command-shape.6
     return root
 }
 

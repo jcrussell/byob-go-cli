@@ -29,9 +29,6 @@ Idea:
 - **Use OIDC federation for cloud credentials** (AWS, GCP,
   registries), not long-lived keys in GitHub secrets.
 
-Tradeoffs: SHA pins make uglier diffs; the trailing comment keeps
-the version readable in review.
-
 ## Design
 
 ```yaml
@@ -55,7 +52,7 @@ jobs:
       - run: make ci   # tools run from tools/go.mod, nothing to install
 ```
 
-Publishing lives in `release.yml` (byob-release.5), whose publish
+Publishing lives in `release.yml` (byob-release.4), whose publish
 job opts into `contents: write` and `id-token: write` (OIDC for
 cosign, byob-security.3). Inside a called workflow `github.ref` is
 the caller's tag, so a tag-gated job here would publish from the

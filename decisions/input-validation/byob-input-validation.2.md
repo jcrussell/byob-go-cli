@@ -58,8 +58,6 @@ the Factory hands the config out.
   every emitter. It catches a missing or misspelled JSON tag no type
   check sees; the error names the artifact and the schema.
 
-Tradeoffs: a few lines per config struct.
-
 ## Design
 
 ```go

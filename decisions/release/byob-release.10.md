@@ -35,9 +35,6 @@ stdlib is genuinely insufficient *and* the dep is pure-Go
   justifies it?
 - **A new dep lands with its decision bead** in the same PR.
 
-Tradeoffs: writing it yourself is slower than `go get`; the payoff
-is a smaller `go.sum` and a codebase that survives upstream churn.
-
 When not to use: prototypes and spikes. Re-vet every dep before the
 prototype becomes the real thing.
 

@@ -46,9 +46,6 @@ can't say.
   (byob-user-docs.1), CONTRIBUTING owns the workflow, and the agent
   guide holds agent-only rules (byob-user-docs.8).
 
-Tradeoffs: more links to follow, thinner pages, and an ownership
-argument once per topic.
-
 When not to use: docs that are only the README and `--help`.
 
 ## Design

@@ -55,9 +55,6 @@ for one that doesn't, drop the call path or the dependency.
 
 Either way, a stdlib finding is fixed by bumping one line.
 
-Tradeoffs: the first run on an existing codebase can surface a
-backlog; after that it's quiet. Adds ~10s to CI.
-
 ## Design
 
 ```make

@@ -28,14 +28,11 @@ or in the commit just before it.
   `cmd.Execute()` integration test. Testing and implementing may swap
   order; the diff always holds both.
 - **Gate every commit** on `make test` and `make lint`
-  (byob-release.9).
+  (byob-release.7).
 - **The gate must be able to stop the commit.** In
   `make test | tail -1 && git commit`, the pipeline's status is
   `tail`'s, so a red suite commits. Use `set -o pipefail`, or don't
   pipe a gate.
-
-Tradeoffs: Options and `xxxRun` get named before the implementation,
-and the API may change after the test exists.
 
 When not to use: spikes and experiments, kept on a branch and never
 merged.

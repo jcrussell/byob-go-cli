@@ -24,7 +24,7 @@ the file or the default? Without provenance users can't debug
 config.
 
 Idea: resolve through a documented order, env (`MYTOOL_FOO`) >
-the config file (byob-config.1) > built-in default, and keep each
+the config file (byob-config.3) > built-in default, and keep each
 value's source
 (`env:MYTOOL_FOO`, `file:/path.toml`, `default`).
 `config get --show-source` prints it.
@@ -43,8 +43,6 @@ value's source
 - **Includes merge per field**, not by replacing sections.
   Provenance then names the file that set each field, which also
   owns identity fields like `config_id` (byob-config.4).
-
-Tradeoffs: more machinery than a flat struct.
 
 ## Design
 

@@ -46,7 +46,7 @@ func TestListTSV(t *testing.T) {
     ios, _, stdout, stderr := iostreams.Test()
     f := &cmdutil.Factory{
         IOStreams: ios,
-        Prompter:  &prompt.Stub{Confirms: []bool{true}}, // byob-prompter.4
+        Prompter:  &prompt.Stub{Confirms: []bool{true}}, // byob-prompter.1
         // Lazy fields are closures (byob-factory-di.1).
         Store: func(context.Context) (store.Store, error) { return fakeStore, nil },
     }

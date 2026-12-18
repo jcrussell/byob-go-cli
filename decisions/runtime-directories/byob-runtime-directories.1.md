@@ -6,6 +6,7 @@ priority: 2
 status: open
 parent: byob-runtime-directories
 labels:
+  - factory-di
   - state
 revisions:
   - version: v0.4.0
@@ -50,6 +51,11 @@ nest them under cache or state by regenerability.
 `MkdirAll` each directory on first use, not at startup, so
 `mytool --version` touches nothing. Directories are `0o700` and
 state and config files `0o600`: state holds auth.
+
+**`Paths` is a lazy Factory closure** (`sync.OnceValues`,
+byob-factory-di.1), so no command repeats the lookup and no package
+global holds it. A test sets `f.Paths` to a closure returning
+`t.TempDir()` subdirectories.
 
 **Reject relative roots in the hand-rolled resolver.** The stdlib
 already errors on a relative `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME`,
@@ -144,5 +150,29 @@ func stateDir(goos string, getenv func(string) string, isAbs func(string) bool) 
 // about to write runs paths.EnsureDir(p.State), then
 // atomicfile.Write(...) (byob-runtime-directories.3).
 func EnsureDir(p string) error { return os.MkdirAll(p, 0o700) }
+```
+
+On the Factory, and in a test:
+
+```go
+// NewFactory: resolved once, on first use.
+Paths: sync.OnceValues(func() (*paths.Paths, error) {
+    return paths.Resolve("mytool")
+}),
+
+// A command:
+p, err := f.Paths()
+if err != nil { return err }
+if err := paths.EnsureDir(p.Cache); err != nil { return err }
+
+// A test Factory keeps all three under one temp dir:
+dir := t.TempDir()
+f.Paths = func() (*paths.Paths, error) {
+    return &paths.Paths{
+        Config: filepath.Join(dir, "config"),
+        Cache:  filepath.Join(dir, "cache"),
+        State:  filepath.Join(dir, "state"),
+    }, nil
+}
 ```
 

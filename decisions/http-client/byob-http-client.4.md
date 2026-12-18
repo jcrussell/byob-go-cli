@@ -42,10 +42,6 @@ Idea:
 - **Never compare client output to a recorded live response.** That
   pins one day's data, not a mechanism (byob-testing.8).
 
-Tradeoffs: a bit more code per test than `gock`'s
-`Mock().Get().Reply()`, in exchange for catching unclosed bodies,
-Content-Type parsing and retry bugs a mock hides.
-
 ## Design
 
 ```go

@@ -33,8 +33,6 @@ never values. With no token, fail fast with an `ErrHint`
 prompts for one (`Prompter.Password`, byob-prompter.1), never a
 command that merely needs it.
 
-Tradeoffs: one more abstraction, ~200 lines with go-keyring.
-
 ## Design
 
 ```go

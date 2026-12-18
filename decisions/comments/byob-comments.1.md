@@ -52,7 +52,7 @@ A comment is for the surprise and the invariant this seam upholds. A
 guard's proving mutation (byob-testing.7) goes in the commit message,
 and in a comment only if the guard's purpose is non-obvious. A
 comment that grows into an essay belongs in `docs/`
-(byob-user-docs.2); leave the claim.
+(byob-user-docs.6); leave the claim.
 
 **If review isn't holding rule 3, the owner may opt into a check on
 added lines.** It fails a diff's new lines on mechanical markers

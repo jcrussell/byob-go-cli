@@ -50,7 +50,7 @@ every command constructor. No command touches a global.
   snapshot them.
 - **The logger is eager but mutable.** It must exist before any lazy
   closure runs so factory errors have somewhere to go; its level
-  stays adjustable via the shared `LevelVar` (byob-logging.1,
+  stays adjustable via the shared `LevelVar` (byob-logging.2,
   byob-logging.3).
 - **Pin laziness with a tripwire test.** One `PersistentPreRunE` that
   resolves config "to be safe" silently reopens the database on
@@ -75,7 +75,7 @@ type Factory struct {
     Logger    *slog.Logger                   // eager; reads LogLevel
     LogLevel  *slog.LevelVar                 // set in root's PersistentPreRunE
 
-    Paths      func() (*paths.Paths, error)    // lazy (byob-runtime-directories.2)
+    Paths      func() (*paths.Paths, error)    // lazy (byob-runtime-directories.1)
     Config     func() (*config.Config, error)  // lazy
     Store      func(context.Context) (store.Store, error) // lazy; open can block
     HTTPClient func() (*http.Client, error)     // lazy
@@ -88,7 +88,7 @@ func NewFactory() *cmdutil.Factory {
     lvl.Set(slog.LevelWarn)
     logger := slog.New(slog.NewTextHandler(ios.ErrOut,
         &slog.HandlerOptions{Level: lvl}))
-    slog.SetDefault(logger) // bare slog.* calls share the level (byob-logging.1)
+    slog.SetDefault(logger) // bare slog.* calls share the level (byob-logging.2)
     getPaths := lazyPaths()
     return &cmdutil.Factory{
         IOStreams: ios,

@@ -55,24 +55,17 @@ production code) is the e2e tier, and the only place that:
 - **loads every shipped example at PR time** through the real loader,
   which follows includes, and asserts the examples that docs or the
   release workflow name *by name*, since a count survives a rename.
-  Point any release smoke test at a shipped example, not a config
-  invented in the workflow: a tag-only job rots between releases.
+  The release smoke test runs one of them (byob-release.11).
 
 `integration/` is a scope, never a gate: plain `go test ./...` and
 `make test` run it. A suite that needs something only some machines
 have sits behind a build tag (byob-testing.10); such a file may live
 in `integration/` without gating the package.
 
-A check nobody ran proves nothing. Three rules, for this tier and
-for any test:
+A check nobody ran proves nothing: every tagged suite runs in some
+CI job (byob-testing.10). Two more rules, for this tier and for any
+test:
 
-- **Every tagged or skip-unless-X test runs in some CI job that has
-  X**, that job builds with its tag, and any `-run` filter selects
-  it. A check that skips without `node_modules`, in a suite whose
-  one job that installs them filters it out, never runs. Only
-  `network` and a project's own tags for resources that live
-  on one machine may stay manual, and the release checklist names
-  them.
 - **An optional build input makes two products.** If the binary
   embeds assets when they are present and falls back when they are
   not, CI builds and tests both. An assertion like "no warnings" must

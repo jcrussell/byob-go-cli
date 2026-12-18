@@ -1,12 +1,13 @@
 ---
 id: byob-output.3
-title: Generate reference docs (Markdown, man pages) from the cobra tree
+title: Generate reference docs from the cobra tree; hand-written docs never restate them
 type: byob
 priority: 2
 status: open
 parent: byob-output
 labels:
   - output
+  - user-docs
 revisions:
   - version: v0.5.0
     kind: correction
@@ -23,8 +24,20 @@ Idea: generate reference docs from the cobra tree with
 `github.com/spf13/cobra/doc` (Markdown, man, reStructuredText, YAML),
 one page per subcommand. `go generate ./...` runs it, and `make ci`
 and goreleaser's `before.hooks` both start with `go generate ./...`
-(byob-release.3, byob-release.4). Each command's `Short`, `Long` and `Example` become the doc body, so
-writing them well improves both `--help` and the published docs.
+(byob-release.3, byob-release.4). Each command's `Short`, `Long`
+and `Example` become the doc body (byob-user-docs.3).
+
+- **Reference is always generated, never hand-edited**: commands and
+  flags, plus the exit codes and config keys a command's `Long`
+  states. It lands in `docs/reference/`, gitignored; a docs site
+  includes it verbatim.
+- **Narrative is hand-written under `docs/`**: concepts, workflows,
+  troubleshooting, why. It never restates flag defaults, syntax or
+  config keys; it names the command (`mytool help <command>`) or
+  links to the published reference (byob-user-docs.6).
+- **The test:** a narrative sentence that must change when a flag
+  changes belongs in cobra strings: the flag's usage, or the
+  command's `Long` or `Example`.
 
 The generator owns its output directories and empties each one before
 writing. `MkdirAll` alone leaves the pages of a renamed or removed
@@ -33,9 +46,8 @@ Generated directories hold generated files only, and the generator
 names them itself: never `RemoveAll` a path taken from the command
 line.
 
-Tradeoffs: no free-form structure in the reference. Write any
-narrative tutorial as a separate hand-maintained page and keep the
-generated reference authoritative.
+Tradeoffs: no free-form structure in the reference, and narrative
+writers can't state a flag default for emphasis.
 
 When not to use: single-command tools where `--help` suffices, or a
 docs style that doesn't map to one page per command.

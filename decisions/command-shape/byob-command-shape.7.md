@@ -21,8 +21,6 @@ Idea: implement `pflag.Value` on a custom type and register it with
 type name, every command reuses the type, and tests call `Set()`
 directly.
 
-Tradeoffs: a few extra lines per type.
-
 When not to use: a plain one-off value like an int `--count`; use
 `IntVar`.
 
@@ -37,21 +35,26 @@ const (
     FormatText Format = "text"
 )
 
+// The set is declared once; Set, the usage string and completion
+// all read it (byob-input-validation.7).
+var formats = []Format{FormatJSON, FormatYAML, FormatText}
+
+func FormatList() string { /* "json|yaml|text", joined from formats */ }
+
 func (f *Format) String() string { return string(*f) }
 func (f *Format) Type() string   { return "format" }
 func (f *Format) Set(s string) error {
-    switch Format(s) {
-    case FormatJSON, FormatYAML, FormatText:
-        *f = Format(s)
-        return nil
+    if !slices.Contains(formats, Format(s)) {
+        return fmt.Errorf("must be one of %s", FormatList())
     }
-    return fmt.Errorf("must be one of json|yaml|text")
+    *f = Format(s)
+    return nil
 }
 
 func NewCmdGet(f *cmdutil.Factory, runF func(context.Context, *Options) error) *cobra.Command {
     opts := &Options{Format: FormatText}
     cmd := &cobra.Command{Use: "get"}
-    cmd.Flags().Var(&opts.Format, "format", "output format (json|yaml|text)")
+    cmd.Flags().Var(&opts.Format, "format", "output format ("+FormatList()+")")
     return cmd
 }
 ```

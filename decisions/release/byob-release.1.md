@@ -1,11 +1,12 @@
 ---
 id: byob-release.1
-title: Version via -ldflags -X into a dedicated build package
+title: Version via -ldflags -X into a build package; --version and a version subcommand print it
 type: byob
 priority: 2
 status: open
 parent: byob-release
 labels:
+  - command-shape
   - concurrency
   - release
 revisions:
@@ -17,6 +18,10 @@ revisions:
     kind: correction
     summary: go install / go run builds get no ldflags, so Version stayed dev - fill it from debug.ReadBuildInfo's Main.Version whenever ldflags left the sentinel
     check: if the tool is distributed with go install or go run pkg@version, install a tagged release that way and run its version command; if it prints dev, the build package never reads info.Main.Version
+  - version: v0.5.0
+    kind: correction
+    summary: The version subcommand printed the raw Commit, which drops the -dirty and +unknown markers, and --version printed the bare version - print info.ShortCommit(), and set root.Version from info.String()
+    check: grep the version command and the root.Version assignment for build.Commit, Info().Commit or Info().Version used directly instead of ShortCommit() and String()
 ---
 
 ## Description
@@ -63,9 +68,20 @@ Idea: `internal/<bin>cmd/build` exposes `Version`, `Commit` and
   that dirty and clean builds render differently.
 - **`Info()` never mutates the package vars.** Compute into locals
   inside `sync.OnceValue`, or parallel callers race.
+- **Two displays, one source.** `--version` is cobra's `Version`
+  field, one line; a `version` subcommand prints the block a bug
+  report needs. Both read `build.Info()` and render the commit
+  through `ShortCommit()`, on `Out`: it's data a user greps.
 
-Tradeoffs: ldflags strings are verbose and easy to typo, which the
-single shared `LDFLAGS` variable contains.
+  ```
+  mytool <version> (<commit>) built <date>   # --version
+
+  mytool <version>                           # mytool version
+    commit: <short-sha>[-dirty]
+    built:  <iso-date>
+    go:     <go-version>
+    os:     <goos>/<goarch>
+  ```
 
 ## Design
 
@@ -158,4 +174,30 @@ Callers read `build.Info()` and display through `info.String()` and
 `info.ShortCommit()`, never the raw `Commit`. The Makefile's `LDFLAGS` (byob-release.3) and
 `.goreleaser.yml`'s template (byob-release.4) write the same three
 `-X` keys. No `init()` in this package.
+
+The two displays:
+
+```go
+// pkg/cmd/root/root.go — inside NewCmdRoot, after creating `root`:
+root.Version = build.Info().String()
+root.SetVersionTemplate("mytool {{.Version}}\n")
+root.AddCommand(cmdversion.NewCmdVersion(f))
+
+// pkg/cmd/version/version.go
+func NewCmdVersion(f *cmdutil.Factory) *cobra.Command {
+    return &cobra.Command{
+        Use:   "version",
+        Short: "Print version, commit, and build info",
+        RunE: func(c *cobra.Command, args []string) error {
+            info := build.Info()
+            fmt.Fprintf(f.IOStreams.Out, "mytool %s\n", info.Version)
+            fmt.Fprintf(f.IOStreams.Out, "  commit: %s\n", info.ShortCommit())
+            fmt.Fprintf(f.IOStreams.Out, "  built:  %s\n", info.Date)
+            fmt.Fprintf(f.IOStreams.Out, "  go:     %s\n", runtime.Version())
+            fmt.Fprintf(f.IOStreams.Out, "  os:     %s/%s\n", runtime.GOOS, runtime.GOARCH)
+            return nil
+        },
+    }
+}
+```
 

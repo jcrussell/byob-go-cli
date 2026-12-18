@@ -21,7 +21,7 @@ import (
 )
 
 // ErrNotTTY means stdin is not a terminal, so nobody can answer. Callers
-// turn it into "pass --yes" (byob-prompter.3).
+// turn it into "pass --yes" (byob-prompter.5).
 var ErrNotTTY = errors.New("no TTY available for prompting")
 
 // Prompter asks the user questions. Confirm returns def on an empty

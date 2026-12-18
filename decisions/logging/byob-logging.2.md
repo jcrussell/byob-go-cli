@@ -1,6 +1,6 @@
 ---
 id: byob-logging.2
-title: Logger on the Factory, injected into context
+title: slog, stdlib only; the logger lives on the Factory and rides the context
 type: byob
 priority: 2
 status: open
@@ -9,6 +9,10 @@ labels:
   - context
   - logging
 revisions:
+  - version: v0.5.0
+    kind: correction
+    summary: The Factory's handler reads a shared slog.LevelVar that PersistentPreRunE sets, and a handler swapped in for --log-file or --log-format is assigned back to f.Logger - a constant Level, or a rebuilt logger left in a local, means -v never reaches the logger commands use
+    check: grep slog.HandlerOptions for a constant Level (slog.LevelWarn) on the Factory's handler, and PersistentPreRunE for a slog.New result that is never assigned to f.Logger
   - version: v0.5.0
     kind: correction
     summary: Commands log through logs.From(ctx) - package-level slog.InfoContext uses the default logger and only passes ctx to the handler, so the per-run attributes stored in the context never print
@@ -21,26 +25,51 @@ revisions:
 
 ## Description
 
-Problem: threading `*slog.Logger` through every helper pollutes
-signatures; `slog.Default()` everywhere makes per-command attributes
-(command, run ID, host) impossible without stepping on other callers.
+Problem: a third-party logger (`logrus`, `zap`, `zerolog`) locks
+every call site into its API and dependency footprint. Threading
+`*slog.Logger` through every helper pollutes signatures, and
+`slog.Default()` everywhere makes per-command attributes (command,
+run ID, host) impossible without stepping on other callers.
 
-Idea: the Factory holds the root logger as an eager field,
-`f.Logger *slog.Logger`; it's one cheap handler over
-`f.IOStreams.ErrOut`, so
-it skips byob-factory-di.1's lazy-closure shape. The root's
-`PersistentPreRunE` (byob-command-shape.5) adds per-run attributes
-with `logger.With(...)` and stores the result in `cmd.Context()`,
-already threaded through every runFunc (byob-lifecycle.1). Commands
-log via `logs.From(ctx).InfoContext(ctx, ...)`. Package-level
-`slog.InfoContext` uses the default logger and drops the per-run
-attributes.
+Idea:
+
+- **Use stdlib `log/slog`** (byob-release.10): `TextHandler` and
+  `JSONHandler`, a four-method `Handler` interface for redaction,
+  routing and tests, and context-aware `InfoContext` methods.
+- **The Factory holds the root logger as an eager field**,
+  `f.Logger *slog.Logger`: one cheap handler over
+  `f.IOStreams.ErrOut`, so it skips byob-factory-di.1's lazy-closure
+  shape. Its handler reads a shared `*slog.LevelVar`, `f.LogLevel`,
+  so `-v` changes the level later without a rebuild
+  (byob-logging.3).
+- **The root's `PersistentPreRunE` adds per-run attributes**
+  (byob-command-shape.5) with `logger.With(...)` and stores the
+  result in `cmd.Context()`, already threaded through every runFunc
+  (byob-lifecycle.1).
+- **Commands log via `logs.From(ctx).InfoContext(ctx, ...)`.**
+  Package-level `slog.InfoContext` uses the default logger and drops
+  the per-run attributes.
 
 Tradeoffs: there's no stdlib `slog.FromContext`, so write a 5-line
 context-key helper, and keep a default logger for call sites with no
-ctx.
+ctx. slog has fewer pre-built handlers (OTLP, Sentry, file rotation);
+you'll occasionally write one.
 
 ## Design
+
+```go
+// In the Factory constructor (byob-factory-di.1): one text handler
+// over ErrOut (byob-iostreams.3), reading the shared LevelVar.
+lvl := new(slog.LevelVar)
+lvl.Set(slog.LevelWarn) // quiet by default
+f.LogLevel = lvl
+f.Logger = slog.New(slog.NewTextHandler(f.IOStreams.ErrOut,
+    &slog.HandlerOptions{Level: lvl}))
+slog.SetDefault(f.Logger)
+
+// In command code:
+logs.From(ctx).InfoContext(ctx, "fetching items", "count", len(ids), "host", cfg.Host)
+```
 
 ```go
 // internal/logs/ctx.go

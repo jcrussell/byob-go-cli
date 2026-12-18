@@ -26,8 +26,8 @@ Idea: use `github.com/google/go-cmp/cmp` for non-trivial comparisons.
   generation. cmp's diff string composes with table-driven subtests,
   error wrapping and `got, want` message order.
 
-Tradeoffs: a third-party dependency. cmp panics on unexported fields:
-pass `cmpopts.IgnoreUnexported` or keep fixtures to exported shapes.
+Tradeoffs: cmp panics on unexported fields: pass
+`cmpopts.IgnoreUnexported` or keep fixtures to exported shapes.
 
 When not to use: comparing two ints or strings, where
 `if got != want` is clearer.

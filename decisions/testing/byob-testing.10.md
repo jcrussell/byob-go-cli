@@ -67,8 +67,12 @@ per project-specific resource, such as a large local database.
   `run.build-tags` lists every tag, so tagged files keep compiling
   and stay linted. Otherwise golangci builds only untagged files and
   nothing checks the tagged suites.
-- Each tag runs in a CI job that has its resource; byob-testing.9
-  has the exceptions.
+- **Every tagged or skip-unless-X test runs in some CI job that has
+  X.** The job builds with the tag, and any `-run` filter selects
+  the test. A check that skips without `node_modules`, in a suite
+  whose one job that installs them filters it out, never runs. Only
+  `network` and a project's own tags for resources that live on one
+  machine may stay manual, and the release checklist names them.
 - `-short` keeps the meaning `go help testflag` gives it: shorten a
   slow test that stays in the default suite. It is not a gate.
 

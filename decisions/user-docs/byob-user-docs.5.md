@@ -41,8 +41,6 @@ pointing at its anchor:
   heading stays and Symptom carries the new text. A heading no hint
   points at can be reworded.
 
-Tradeoffs: one more page to maintain, paid back in support load.
-
 ## Design
 
 ```markdown

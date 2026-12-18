@@ -7,6 +7,7 @@ status: open
 parent: byob-http-client
 labels:
   - http
+  - release
 ---
 
 ## Description
@@ -25,7 +26,12 @@ Outer → inner:
 UserAgent → Retry → Logging → *http.Transport (byob-http-client.2)
 ```
 
-- **UserAgent outermost**, so every retry inherits the header.
+- **UserAgent outermost**, so every retry inherits the header. It
+  sends `<tool>/<version> (<goos>; <goarch>)`, optionally followed
+  by ` commit=<short>`, built once at client construction from
+  `build.Info()` (byob-release.1) and nothing else. Servers key rate
+  limits, deprecation warnings and logs on it, and the default
+  `Go-http-client/1.1` tells them nothing.
 - **Retry in the middle**, so it sees per-attempt status and error
   and each attempt is logged separately.
 - **Logging innermost**, so it records wire events before retry
@@ -65,6 +71,15 @@ func (t *userAgentRT) RoundTrip(r *http.Request) (*http.Response, error) {
         r2.Header.Set("User-Agent", t.ua)
     }
     return t.next.RoundTrip(r2)
+}
+
+func userAgent() string {
+    info := build.Info()
+    ua := fmt.Sprintf("mytool/%s (%s; %s)", info.Version, runtime.GOOS, runtime.GOARCH)
+    if info.Commit != "" && info.Commit != build.CommitNone {
+        ua += " commit=" + info.Commit[:min(12, len(info.Commit))] // as byob-release.1
+    }
+    return ua
 }
 
 var sensitiveHeaders = map[string]bool{
