@@ -10,8 +10,9 @@ on:
       # `go run ./cmd/byob upgrade --as-version` instead.
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
-# Read-only by default (byob-security.5). Only the publish job, which
-# runs no repo code, can write: it uploads the asset the build job made.
+# Read-only by default (byob-security.5). The publish job, which runs
+# no repo code, can write: it uploads the asset the build job made. The
+# site job passes the Pages and OIDC grants on to pages.yml's deploy.
 permissions:
   contents: read
 
@@ -102,3 +103,13 @@ jobs:
             issues.jsonl
           fail_on_unmatched_files: true
           generate_release_notes: true
+
+  # After publish, so the site never shows a release that didn't ship.
+  # pages.yml checks out this tag.
+  site:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

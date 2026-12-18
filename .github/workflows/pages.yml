@@ -1,8 +1,10 @@
 name: pages
 
+# The site shows a release, not main: release.yml calls this after the
+# release publishes, so the site and `byob@vX.Y.Z` carry the same
+# decisions. Run it by hand, on a tag, to redeploy after a renderer fix.
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 # Read-only by default (byob-security.5); only deploy gets the Pages
