@@ -25,7 +25,7 @@ linters:
     errcheck:
       # Status lines to IOStreams: a failed write to the terminal has
       # nowhere better to be reported, and byob's sketches print them
-      # unchecked (byob-errors.1, byob-progress.2).
+      # unchecked (byob-errors.1, byob-progress.1).
       exclude-functions:
         - fmt.Fprint
         - fmt.Fprintf
