@@ -44,7 +44,7 @@ Cache → UserAgent → Retry → Logging → transport
   passes it straight to `Wrapped`.
 - **Entry layout:** a JSON meta file (status, headers, timestamp)
   and a raw body, each written atomically
-  (`atomic-rename-samedir`). Write the body first; meta is the
+  (byob-runtime-directories.3). Write the body first; meta is the
   commit. Meta-first would let a crash pair new validators with the
   old body and serve it as a hit forever.
 - **Discipline:** cache only 200s. Cap the body with `ReadAllLimit`
