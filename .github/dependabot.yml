@@ -1,6 +1,9 @@
 # byob-security.1: every ecosystem with a lockfile, dev tooling
 # included. Prefixes follow the Conventional Commits history
 # (byob-user-docs.4).
+#
+# Minor and patch bumps share one PR per ecosystem. A major version
+# arrives alone, to be read before it merges.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -10,6 +13,10 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      gomod:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -17,3 +24,9 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      # CI never runs release.yml's publish job or pages.yml's deploy,
+      # so a green PR says nothing about the actions only they use.
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
