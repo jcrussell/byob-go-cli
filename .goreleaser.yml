@@ -1,0 +1,56 @@
+# Publishes the release: attaches issues.jsonl, which release.yml's
+# build job made, and writes the notes from commit subjects
+# (byob-user-docs.4). byob ships no binaries; users run it with
+# go run ...@<tag>. No hooks: the publish job runs no repo code.
+version: 2
+
+project_name: byob-go-cli
+
+builds:
+  - skip: true
+
+checksum:
+  disable: true
+
+release:
+  header: |
+    Upgrade a seeded repo with `go run github.com/jcrussell/byob-go-cli/cmd/byob@{{ .Tag }} upgrade --dry-run`.
+  extra_files:
+    # Outside the checkout: an untracked file there is a dirty tree.
+    - glob: '{{ .Env.RELEASE_ASSET_DIR }}/issues.jsonl'
+
+# byob-user-docs.4's sketch, unchanged.
+changelog:
+  use: git                # local history; "github" calls the API per commit
+  sort: asc
+  filters:
+    exclude:
+      # Optional scope: '^test:' alone misses 'test(export):'. No bang:
+      # 'refactor(db)!:' must reach the Breaking changes group.
+      - '^docs(\([^)]+\))?:'
+      - '^test(\([^)]+\))?:'
+      - '^chore(\([^)]+\))?:'
+      - '^ci(\([^)]+\))?:'
+      - '^refactor(\([^)]+\))?:'
+      - '^style(\([^)]+\))?:'
+      - '^build(\([^)]+\))?:'   # covers build(deps): bump ...
+      - Merge pull request
+      - Merge branch
+  groups:
+    # Anchored like the excludes: a group sees only the subject. [^)]+
+    # so a scope with '/' or ',' still matches. First match wins, so
+    # 'feat(db)!:' is listed under Breaking changes only.
+    - title: 'Breaking changes'
+      regexp: '^\w+(\([^)]+\))?!:'
+      order: 0
+    - title: 'Features'
+      regexp: '^feat(\([^)]+\))?!?:'
+      order: 1
+    - title: 'Bug fixes'
+      regexp: '^fix(\([^)]+\))?!?:'
+      order: 2
+    - title: 'Performance'
+      regexp: '^perf(\([^)]+\))?!?:'
+      order: 3
+    - title: 'Other'   # should come out empty; if not, a type is missing
+      order: 999

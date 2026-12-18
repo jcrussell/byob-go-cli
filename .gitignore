@@ -20,3 +20,6 @@
 _site/
 bin/
 /byob
+
+# goreleaser output (.goreleaser.yml).
+dist/

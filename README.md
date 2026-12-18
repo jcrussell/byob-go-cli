@@ -202,6 +202,9 @@ Only `vMAJOR.MINOR.PATCH` tags release. The release workflow runs
 `make ci`, fails a tag whose revision entries name a later version,
 builds `issues.jsonl` from the committed markdown in an empty beads
 DB, attaches it to the GitHub release, and then publishes the site.
+goreleaser writes the release notes from the commit subjects since
+the last tag, grouped by type (byob-user-docs.4), so a subject is
+its release note.
 
 ## Site
 
