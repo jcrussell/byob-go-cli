@@ -9,13 +9,16 @@ run:
 linters:
   default: none
   enable:
+    - containedctx
     - errcheck
+    - errorlint
     - noctx
     - staticcheck
     - revive
     - gocritic
     - govet
     - ineffassign
+    - thelper
     - unused
 
   settings:
@@ -33,6 +36,7 @@ linters:
         - "-ST1000"  # package comment — not mandated on internal pkgs
     revive:
       rules:
+        - name: context-as-argument
         - name: exported
         - name: var-naming
         - name: receiver-naming

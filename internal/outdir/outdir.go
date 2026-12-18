@@ -146,7 +146,7 @@ func CheckOwned(dir, own string, valid func([]byte) error) error {
 		return err
 	}
 	if err := valid(data); err != nil {
-		return fmt.Errorf("%w: %s: %s: %v", ErrRefused, dir, own, err)
+		return fmt.Errorf("%w: %s: %s: %w", ErrRefused, dir, own, err)
 	}
 	return nil
 }
@@ -356,7 +356,7 @@ func (m Manifest) Read(dir string) ([]string, error) {
 	}
 	paths, err := m.Parse(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrRefused, name, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrRefused, name, err)
 	}
 	return paths, nil
 }

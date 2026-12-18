@@ -101,6 +101,7 @@ func byob(t *testing.T, bin string, c *corpus.Corpus, args ...string) (code int,
 
 // The "older release": what the target is seeded with.
 func olderRelease(t *testing.T) *corpus.Corpus {
+	t.Helper()
 	return cmdtest.Corpus(t,
 		map[string]string{
 			"x/byob-x.md":   cmdtest.Decision("byob-x", "", "Root.", ""),
@@ -116,6 +117,7 @@ func olderRelease(t *testing.T) *corpus.Corpus {
 // The release upgraded to: corrects byob-x.1, adds byob-x.3, retires
 // byob-x.2 and the old-tip memory.
 func newerRelease(t *testing.T) *corpus.Corpus {
+	t.Helper()
 	fix := "revisions:\n  - version: v0.2.0\n    kind: correction\n    summary: old advice was wrong\n    check: grep for the old advice\n"
 	return cmdtest.Corpus(t,
 		map[string]string{

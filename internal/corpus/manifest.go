@@ -56,7 +56,7 @@ func SplitShaped(dir string, recursive bool) ([]string, error) {
 func CheckManifest(dir string, recursive bool) []error {
 	listed, err := SplitManifest.Read(dir)
 	if err != nil {
-		return []error{fmt.Errorf("%w: %v", ErrStaleManifest, err)}
+		return []error{fmt.Errorf("%w: %w", ErrStaleManifest, err)}
 	}
 	if listed == nil {
 		if _, err = os.Stat(filepath.Join(dir, SplitManifest.Name)); errors.Is(err, fs.ErrNotExist) {

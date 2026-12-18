@@ -94,7 +94,9 @@ func printErr(w io.Writer, err error) {
 
 // onlyCancel reports whether err is nothing but context errors.
 func onlyCancel(err error) bool {
-	switch e := err.(type) {
+	// The walk and the == below are deliberate: errors.Is would match
+	// a join that also holds a real failure.
+	switch e := err.(type) { //nolint:errorlint // see above
 	case interface{ Unwrap() []error }:
 		for _, m := range e.Unwrap() {
 			if !onlyCancel(m) {
@@ -105,7 +107,7 @@ func onlyCancel(err error) bool {
 	case interface{ Unwrap() error }:
 		return onlyCancel(e.Unwrap())
 	}
-	return err == context.Canceled || err == context.DeadlineExceeded
+	return err == context.Canceled || err == context.DeadlineExceeded //nolint:errorlint // see above
 }
 
 // usagePrefixes are cobra's untyped usage-error messages (args.go,
