@@ -22,8 +22,9 @@ type Factory struct {
 	Prompter       prompt.Prompter
 
 	// Version is the main module version from the build info: "v0.4.0"
-	// under `go run …/cmd/byob@v0.4.0`, "(devel)" or a pseudo-version
-	// for a build from a checkout.
+	// under `go run …/cmd/byob@v0.4.0` or `go tool byob` with v0.4.0
+	// on the target's tool line, "(devel)" or a pseudo-version for a
+	// build from a checkout.
 	Version string
 
 	// BD returns a bd client that runs in dir (the target repo).

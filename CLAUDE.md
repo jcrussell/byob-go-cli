@@ -56,6 +56,10 @@ go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> upgrade --dry-run
 go run github.com/jcrussell/byob-go-cli/cmd/byob@<version> upgrade --yes
 ```
 
+If the target pins byob as a tool (a `cmd/byob` tool line in its
+`tools/go.mod`), run that pin instead:
+`go tool -modfile=tools/go.mod byob upgrade --dry-run`.
+
 Read the dry-run report first. If upgrade says the repo has no
 recorded version, it was seeded by hand or before v0.4.0: pass
 `--since` with the release it was seeded from (ask the owner, or

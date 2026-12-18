@@ -96,6 +96,17 @@ retired decisions, and retired memories. `upgrade` applies it after
 confirmation. A plain `bd import` can't do this: it never removes
 anything and reports every record as updated.
 
+To pin the release in the repo instead of retyping it, add byob as a
+tool next to your linter (byob-release.3):
+
+```bash
+go get -modfile=tools/go.mod -tool github.com/jcrussell/byob-go-cli/cmd/byob@v0.5.0
+go tool -modfile=tools/go.mod byob upgrade --dry-run
+```
+
+Dependabot's bump of that line is then the cue to upgrade. byob needs
+Go 1.26, so the pin raises an older `go` line in `tools/go.mod`.
+
 What `upgrade` does to your database:
 
 - Retired decisions are **closed**, not deleted, so your beads keep
