@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jcrussell/byob-go-cli/internal/beads"
 )
 
 func newRefSite() *Site {
@@ -247,5 +249,75 @@ func TestRepoLinks_relativeLinkPointsAtRepo(t *testing.T) {
 	want := "see [CLAUDE.md](https://example.com/r/blob/main/CLAUDE.md#x) and [web](https://a.b/c)\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A decision's revision entries render on its own page and on its
+// category's page; a decision with none gets no section.
+func TestRender_revisions(t *testing.T) {
+	tmp := t.TempDir()
+	s := newRefSite()
+	cat := &Category{
+		Slug: "demo",
+		Epic: &Decision{
+			ID: "byob-demo", Title: "Demo", Type: "byob", Path: "/decisions/demo/",
+			Revisions: []beads.Revision{
+				{Version: "v0.3.0", Kind: beads.KindExtension, Summary: "root gained a caveat"},
+			},
+		},
+		Children: []*Decision{
+			{
+				ID: "byob-demo.1", Title: "Revised", Type: "byob", Path: "/decisions/demo/byob-demo.1/",
+				Revisions: []beads.Revision{
+					{Version: "v0.4.0", Kind: beads.KindCorrection, Summary: "exit 2, not 1", Check: "grep the runner for return 1"},
+					{Version: "v0.5.0", Kind: beads.KindExtension, Summary: "also covers SIGTERM"},
+				},
+			},
+			{ID: "byob-demo.2", Title: "Unrevised", Type: "byob", Path: "/decisions/demo/byob-demo.2/"},
+		},
+	}
+	cat.Epic.Category = cat
+	for _, d := range cat.Children {
+		d.Category = cat
+	}
+	s.Categories = []*Category{cat}
+
+	if err := Render(s, tmp, "", "", false, nil); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	read := func(rel string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(tmp, "decisions", "demo", rel))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		return string(body)
+	}
+
+	revised := read(filepath.Join("byob-demo.1", "index.html"))
+	for _, want := range []string{
+		`<section class="revisions">`,
+		`<li class="revision correction">`,
+		"v0.4.0 · correction",
+		"exit 2, not 1",
+		"grep the runner for return 1",
+		`<li class="revision extension">`,
+		"v0.5.0 · extension",
+		"also covers SIGTERM",
+	} {
+		if !strings.Contains(revised, want) {
+			t.Errorf("revised decision page lacks %q", want)
+		}
+	}
+	if got := strings.Count(revised, `class="rev-check"`); got != 1 {
+		t.Errorf("revised decision page has %d check lines, want 1 (extensions carry none)", got)
+	}
+
+	if page := read(filepath.Join("byob-demo.2", "index.html")); strings.Contains(page, `class="revisions"`) {
+		t.Error("a decision with no entries rendered a revisions section")
+	}
+
+	if page := read("index.html"); !strings.Contains(page, "root gained a caveat") {
+		t.Error("category page lacks its root's revision entry")
 	}
 }
