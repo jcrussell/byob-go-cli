@@ -173,8 +173,10 @@ func printHint(w io.Writer, err error) {
 
 // onlyCancel reports whether err is nothing but context errors. A
 // join of real failures and ctx.Err() is not, so it still prints.
+// It walks the tree and compares with == on purpose: errors.Is would
+// match such a join. errorlint (byob-release.7) needs telling.
 func onlyCancel(err error) bool {
-    switch e := err.(type) {
+    switch e := err.(type) { //nolint:errorlint // see above
     case interface{ Unwrap() []error }:
         for _, m := range e.Unwrap() {
             if !onlyCancel(m) {
@@ -185,7 +187,7 @@ func onlyCancel(err error) bool {
     case interface{ Unwrap() error }:
         return onlyCancel(e.Unwrap())
     }
-    return err == context.Canceled || err == context.DeadlineExceeded
+    return err == context.Canceled || err == context.DeadlineExceeded //nolint:errorlint // see above
 }
 ```
 

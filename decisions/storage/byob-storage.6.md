@@ -107,6 +107,7 @@ func TestDocker_Store(t *testing.T) {
 }
 
 func truncate(t *testing.T) {
+    t.Helper()
     db, err := sql.Open("pgx", dsn)
     if err != nil { t.Fatal(err) }
     defer db.Close()

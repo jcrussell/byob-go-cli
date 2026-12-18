@@ -17,6 +17,9 @@ revisions:
   - version: v0.5.0
     kind: extension
     summary: run.build-tags lists every test tag so tagged files are linted; noctx is enabled, since its _test.go exclusion did nothing without it; the _test.go govet exclusion is narrowed to composites so nilness and shadow still run on tests
+  - version: v0.5.0
+    kind: extension
+    summary: Lint floor adds errorlint, thelper, containedctx and revive's context-as-argument, which take over the errors-wrap-w, errors-is-as, test-helper and context-first-param memories; byob-errors.1's onlyCancel, which walks the error tree itself, carries a reasoned nolint for errorlint
 ---
 
 ## Description
@@ -30,11 +33,12 @@ overrides (`noctx` off in `_test.go`, where helpers legitimately use
 a background context). It lands in the first commit, with the cobra
 scaffold, and its findings break the build from then on.
 
-- **Enable at minimum:** `errcheck`; `noctx`; `staticcheck`,
-  including the ST naming rules; `revive` with `exported`, `var-naming`,
-  `receiver-naming`, `unused-receiver`; `gocritic`; `govet` with
-  `nilness` and `shadow` (backing byob-errors.1); `ineffassign`,
-  `unused`; and the `goimports` formatter for stdlib / third-party /
+- **Enable at minimum:** `errcheck`; `errorlint`; `noctx`;
+  `containedctx`; `thelper`; `staticcheck`, including the ST naming
+  rules; `revive` with `context-as-argument`, `exported`,
+  `var-naming`, `receiver-naming`, `unused-receiver`; `gocritic`;
+  `govet` with `nilness` and `shadow` (backing byob-errors.1);
+  `ineffassign`, `unused`; and the `goimports` formatter for stdlib / third-party /
   project import groups. No linter checks a `Get` prefix, so
   `no-get-prefix` stays a memory enforced by review.
 - **Initialism casing (ST1003, revive `var-naming`).** `appID`,
@@ -52,6 +56,19 @@ scaffold, and its findings break the build from then on.
   punctuation, because they get wrapped into longer sentences. No
   embedded newlines or tabs either (review only); multi-line
   remediation belongs in a hint (byob-errors.2).
+- **Error chains (errorlint).** Wrap a returned error with `%w`,
+  never `%v` or `%s`; inspect with `errors.Is` and `errors.AsType`,
+  never `==` or a type assertion, which fail once any layer wraps.
+  `%v` is for log messages you build but don't return. Code that
+  walks the chain itself (byob-errors.1's `onlyCancel`) takes a
+  `//nolint:errorlint` naming why.
+- **Context (revive `context-as-argument`, containedctx).** `ctx
+  context.Context` is the first parameter and never a struct field:
+  a stored ctx ties every method's cancellation to whoever set it
+  and defeats `errgroup.WithContext`'s derived ctx. The name `ctx`
+  is by review.
+- **Test helpers (thelper)** call `t.Helper()` first, so a failure
+  points at the calling test.
 - **List every build tag under `run.build-tags`** (byob-testing.10),
   or tagged test files are never linted.
 - **Exclude vendored non-Go trees.** npm packages can ship stray
@@ -105,13 +122,16 @@ run:
 linters:
   default: none
   enable:
+    - containedctx
     - errcheck
+    - errorlint
     - noctx
     - staticcheck
     - revive
     - gocritic
     - govet
     - ineffassign
+    - thelper
     - unused
 
   settings:
@@ -121,6 +141,7 @@ linters:
         - "-ST1000"  # package comment — not mandated on internal pkgs
     revive:
       rules:
+        - name: context-as-argument
         - name: exported
         - name: var-naming
         - name: receiver-naming

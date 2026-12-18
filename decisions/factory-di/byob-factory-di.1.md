@@ -42,7 +42,7 @@ every command constructor. No command touches a global.
   first call's ctx opens the dependency and later calls reuse the
   result, which is fine with one root context per process
   (byob-lifecycle.2). The closure takes ctx as an argument and never
-  stores it (see the context-first memory).
+  stores it (byob-release.7's linters hold both).
 - **Post-parse values are getters.** Values known only after root
   parses persistent flags (`-v`, a unit or output-mode override)
   are `func() T` fields, or a `*slog.LevelVar` for log level, wired
